@@ -1,10 +1,33 @@
+<p align="center">
+  <img src="docs/assets/readme-header.gif" alt="Pixelator – your pixel art studio" width="100%">
+</p>
+
+<h1 align="center">Pixelator</h1>
+
+<p align="center">
+  A local pixel art editor with a built-in MCP server.<br>
+  Draw sprites, tilesets and animations yourself, or let your AI agents draw them.
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-e0638d"></a>
+  <a href="https://nodejs.org"><img alt="Node.js 24.13 or newer" src="https://img.shields.io/badge/Node.js-24.13%2B-2f9a5c"></a>
+  <a href="docs/mcp.md"><img alt="MCP server" src="https://img.shields.io/badge/MCP-server-2a5ea8"></a>
+</p>
+
+<p align="center">
+  <a href="#connect-mcp"><img alt="Claude Code" src="https://img.shields.io/badge/Claude%20Code-7a4398"></a>
+  <a href="#connect-mcp"><img alt="Codex" src="https://img.shields.io/badge/Codex-7a4398"></a>
+  <a href="#connect-mcp"><img alt="Antigravity" src="https://img.shields.io/badge/Antigravity-7a4398"></a>
+  <a href="docs/editor.md#export"><img alt="Aseprite" src="https://img.shields.io/badge/Aseprite-b0683f"></a>
+  <a href="docs/tiles.md#export"><img alt="Tiled" src="https://img.shields.io/badge/Tiled-b0683f"></a>
+  <a href="docs/tiles.md#export"><img alt="Godot" src="https://img.shields.io/badge/Godot-b0683f"></a>
+  <a href="docs/editor.md#export"><img alt="Unity" src="https://img.shields.io/badge/Unity-b0683f"></a>
+  <a href="https://www.typescriptlang.org"><img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-6e7199"></a>
+  <a href="https://react.dev"><img alt="React" src="https://img.shields.io/badge/React-6e7199"></a>
+</p>
+
 > I created this project to create 2D assets with my Claude agents.
-
-![Pixelator – your pixel art studio](docs/assets/readme-header.gif)
-
-# Pixelator
-
-Local pixel art editor with MCP for Codex, Claude and Antigravity. Requires Node.js **24.13 or newer**.
 
 ## Features
 
@@ -45,9 +68,19 @@ Local pixel art editor with MCP for Codex, Claude and Antigravity. Requires Node
 
 ## Horse Benchmark
 
-Claude, OpenAI and Google models get the same prompt and each draw a 300×300 pixel art horse in side view with Pixelator over MCP. [Prompt and rules](docs/horse-benchmark.md) · [Results](docs/horse-benchmark-results.md)
+Claude, OpenAI and Google models get the same prompt and each draw a 300×300 pixel art horse in side view with Pixelator over MCP.
+
+<p align="center">
+  <a href="docs/horse-benchmark-results.md"><img src="docs/assets/horse-benchmark/gpt-6.2-astra.png" alt="Horse drawn by gpt-6.2-astra" width="32%"></a>
+  <a href="docs/horse-benchmark-results.md"><img src="docs/assets/horse-benchmark/claude-opus-5-5.png" alt="Horse drawn by claude-opus-5-5" width="32%"></a>
+  <a href="docs/horse-benchmark-results.md"><img src="docs/assets/horse-benchmark/gemini-4-neon.png" alt="Horse drawn by gemini-4-neon" width="32%"></a>
+</p>
+
+From left to right: gpt-6.2-astra, claude-opus-5-5 and gemini-4-neon. [Prompt and rules](docs/horse-benchmark.md) · [Results](docs/horse-benchmark-results.md)
 
 ## Start
+
+Requires Node.js **24.13 or newer**.
 
 ```powershell
 npm install
