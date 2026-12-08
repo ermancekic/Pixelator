@@ -1,6 +1,8 @@
 import { msg } from './i18n';
-import { createDocument, getFrame, previewOperations } from '../src/engine';
+import { createDocument, fillRegion, getFrame, previewOperations, readIndices } from '../src/engine';
 import type { Operation, PixelDocument, Rect } from '../src/types';
+import { selectionContains } from './selection-helpers';
+import type { Selection } from './selection-helpers';
 import type { Point } from './view-helpers';
 
 export type ShapeOperation = Extract<Operation, { op: 'line' | 'rect' | 'ellipse' | 'polygon' }>;
@@ -90,6 +92,18 @@ export function patternPoints(region: Iterable<[number, number]>, pattern: Patte
     else if (secondary !== null) result.push([x, y, secondary]);
   }
   return result;
+}
+
+export interface DitheredFill { layerId: string; frameId: string; x: number; y: number; reference: 'layer' | 'composite'; contiguous: boolean; selection: Selection | null; pattern: Pattern; color: number; secondary: number | null }
+/** A bucket fill with a pattern: exactly the region the plain fill would fill from (x, y), bounded by the selection, colored with the pattern. */
+export function ditheredFill(doc: PixelDocument, { layerId, frameId, x, y, reference, contiguous, selection, pattern, color, secondary }: DitheredFill): Operation[] {
+  const indices = reference === 'composite' ? readIndices(doc, undefined, frameId) : getFrame(doc, frameId).cels[layerId];
+  const area = selection?.rect ?? { x: 0, y: 0, width: doc.width, height: doc.height };
+  const region = fillRegion(indices, doc.width, doc.height, x, y, { contiguous, area, writable: selection ? (px, py) => selectionContains(selection, px, py) : undefined });
+  const cells: [number, number][] = [];
+  for (let py = area.y; py < area.y + area.height; py++) for (let px = area.x; px < area.x + area.width; px++) if (region[py * doc.width + px]) cells.push([px, py]);
+  const points = patternPoints(cells, pattern, color, secondary);
+  return points.length ? [{ op: 'pixels', layerId, frameId, points }] : [];
 }
 
 export type ShadeRamp = 'palette' | 'luminance';
