@@ -27,8 +27,6 @@
   <a href="https://react.dev"><img alt="React" src="https://img.shields.io/badge/React-6e7199"></a>
 </p>
 
-> I created this project to create 2D assets with my Claude agents.
-
 ## Features
 
 - Projects and style profiles
