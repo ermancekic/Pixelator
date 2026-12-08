@@ -17,8 +17,11 @@
   },
   "dependencies": {
     "@fastify/static": "^8.3.0",
-    "@modelcontextprotocol/server": "^2.3.1",
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource-variable/space-grotesk": "^5.3.1",
+    "@fontsource/dm-mono": "^5.3.1",
     "@modelcontextprotocol/node": "^2.0.0",
+    "@modelcontextprotocol/server": "^2.3.1",
     "fastify": "^5.12.7",
     "pngjs": "^7.0.0",
     "react": "^19.2.0",

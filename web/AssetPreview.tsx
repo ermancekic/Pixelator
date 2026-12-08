@@ -101,7 +101,7 @@ export const AssetPreview = memo(function AssetPreview({ doc, frameId, playing =
       <label>{t('Hintergrund')}<select aria-label={t('Vorschau-Hintergrund')} value={background} onChange={event => setBackground(event.target.value)}><option value="checker">{t('Schachbrett')}</option><option value="dark">{t('Dunkel')}</option><option value="light">{t('Hell')}</option></select></label>
       <label className="preview-tile-option"><input type="checkbox" checked={tiled} onChange={event => setTiled(event.target.checked)} disabled={!doc}/> {t('Kacheln 3×3')}</label>
     </div>
-    <div ref={viewportRef} className={`preview-background preview-viewport${zoom === 'fit' ? ' is-fit' : ''} ${background === 'checker' ? 'checker' : `preview-${background}`}`} tabIndex={0} role="img" aria-label={tiled ? t('Gekachelte Vorschau, 3 mal 3') : t('Asset-Vorschau')}>
+    <div ref={viewportRef} className={`preview-viewport${zoom === 'fit' ? ' is-fit' : ''} ${background === 'checker' ? 'checker' : `preview-${background}`}`} tabIndex={0} role="img" aria-label={tiled ? t('Gekachelte Vorschau, 3 mal 3') : t('Asset-Vorschau')}>
       {doc ? <div className="preview-sheet" style={{ gridTemplateColumns: `repeat(${repeat}, ${cell.width}px)`, gridAutoRows: cell.height }}>
         {Array.from({ length: repeat * repeat }, (_, index) => <div key={index} className={`preview-cell${scale < 1 ? ' smooth' : ''}`} style={{ width: cell.width, height: cell.height }}><Miniature doc={doc} frameId={frameId}/></div>)}
       </div> : <span className="muted">{t('Kein Asset ausgewählt')}</span>}
