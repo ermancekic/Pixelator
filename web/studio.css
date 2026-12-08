@@ -117,6 +117,8 @@
   --press-scale: 0.97;
   --press-scale-large: 0.985;
   --motion-pop: 0.96;          /* scale an overlay enters from */
+  --motion-pop-small: 0.98;    /* scale a panel that drops from its trigger enters from */
+  --motion-grow: 1.12;         /* a slider thumb under the pointer */
   --motion-shift: 6px;         /* distance an overlay travels on entry */
 
   /* Shell metrics */
@@ -649,7 +651,7 @@ input[type="range"]:hover::-webkit-slider-thumb {
 }
 
 input[type="range"]:active::-webkit-slider-thumb {
-  transform: scale(1.12);
+  transform: scale(var(--motion-grow));
 }
 
 input[type="range"]::-moz-range-track {
@@ -3416,7 +3418,7 @@ button.zoom-value:hover {
 }
 
 @keyframes drop-in {
-  from { opacity: 0; transform: translateY(calc(var(--motion-shift) * -1)) scale(0.98); }
+  from { opacity: 0; transform: translateY(calc(var(--motion-shift) * -1)) scale(var(--motion-pop-small)); }
 }
 
 @keyframes pulse {
@@ -3437,6 +3439,8 @@ button.zoom-value:hover {
     --press-scale: 1;
     --press-scale-large: 1;
     --motion-pop: 1;
+    --motion-pop-small: 1;
+    --motion-grow: 1;
     --motion-shift: 0px;
   }
 
