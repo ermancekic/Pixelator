@@ -1,3 +1,4 @@
+import { fillRegion } from '../src/engine';
 import type { Rect } from '../src/types';
 import { t } from './i18n';
 import type { Point } from './view-helpers';
@@ -80,22 +81,9 @@ export function polygonSelection(points: Point[], width: number, height: number)
   return fromCanvasMask(flags, width, height);
 }
 
-/** Magic wand: the four-connected region of equal indices at (x, y), or every pixel of that index. */
+/** Magic wand: where a fill from (x, y) reaches on the whole canvas; the selection mode then combines it with the current selection. */
 export function wandSelection(indices: ArrayLike<number>, width: number, height: number, x: number, y: number, contiguous: boolean): Selection | null {
-  const flags = new Uint8Array(width * height); const from = indices[y * width + x];
-  if (!contiguous) {
-    for (let i = 0; i < flags.length; i++) if (indices[i] === from) flags[i] = 1;
-    return fromCanvasMask(flags, width, height);
-  }
-  const queue = [y * width + x]; flags[queue[0]] = 1;
-  for (let i = 0; i < queue.length; i++) {
-    const position = queue[i], px = position % width;
-    for (const next of [px > 0 ? position - 1 : -1, px + 1 < width ? position + 1 : -1, position - width, position + width]) {
-      if (next < 0 || next >= flags.length || flags[next] || indices[next] !== from) continue;
-      flags[next] = 1; queue.push(next);
-    }
-  }
-  return fromCanvasMask(flags, width, height);
+  return fromCanvasMask(fillRegion(indices, width, height, x, y, { contiguous }), width, height);
 }
 
 /** Mask rows for EditScope.mask, or undefined for a rectangular selection. */

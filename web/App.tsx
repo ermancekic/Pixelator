@@ -9,7 +9,7 @@ import type { LoopMode, OnionSettings, Playback } from './animation-helpers';
 import { TagEditor, Timeline } from './Timeline';
 import { ResizablePanel } from './ResizablePanel';
 import { Icon, IconButton } from './icons';
-import { appendStroke, brushOffsets, mirroredShapes, NO_WRAP, paintedRegion, PATTERNS, patternPoints, shadePoints, shadeRamp, strokePixels, wrappedRegion } from './drawing-helpers';
+import { appendStroke, brushOffsets, ditheredFill, mirroredShapes, NO_WRAP, paintedRegion, PATTERNS, patternPoints, shadePoints, shadeRamp, strokePixels, wrappedRegion } from './drawing-helpers';
 import type { BrushShape, Pattern, ShadeRamp, ShapeOperation, Wrap } from './drawing-helpers';
 import { KEY_LABELS, TilePanel } from './TilePanel';
 import type { TemplateHint } from './TilePanel';
@@ -523,11 +523,7 @@ export default function App() {
     if (selection && !selectionContains(selection, p.x, p.y)) return;
     const scope: EditScope = { layerIds: [layerId], frameIds: [frameId], ...(selection ? selectionScope(selection) : {}) }; const context = drawContext(base);
     if (context.pattern === 'solid') { void apply([{ op: 'fill', layerId, frameId, x: p.x, y: p.y, color, reference: fillReference, contiguous: fillContiguous }], t('Fläche gefüllt'), scope); return; }
-    // A dithered fill colors the region the bucket would fill, found like the magic wand does.
-    const region = wandSelection(fillReference === 'composite' ? readIndices(base, undefined, frameId) : getFrame(base, frameId).cels[layerId], base.width, base.height, p.x, p.y, fillContiguous);
-    const cells: [number, number][] = [];
-    if (region) for (let y = region.rect.y; y < region.rect.y + region.rect.height; y++) for (let x = region.rect.x; x < region.rect.x + region.rect.width; x++) if (selectionContains(region, x, y) && (!selection || selectionContains(selection, x, y))) cells.push([x, y]);
-    const operations = pixelsOperation(layerId, frameId, patternPoints(cells, context.pattern, color, context.secondary));
+    const operations = ditheredFill(base, { layerId, frameId, x: p.x, y: p.y, reference: fillReference, contiguous: fillContiguous, selection, pattern: context.pattern, color, secondary: context.secondary });
     if (operations.length) void apply(operations, t('Fläche mit Muster gefüllt'), scope);
   };
   const pointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {

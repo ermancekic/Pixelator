@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { applyOperations, createDocument } from '../src/engine.js';
-import { appendStroke, brushOffsets, mirroredShapes, paintedRegion, patternAt, patternPoints, shadePoints, shadeRamp, strokePixels, wrappedRegion } from '../web/drawing-helpers.js';
+import { appendStroke, brushOffsets, ditheredFill, mirroredShapes, paintedRegion, patternAt, patternPoints, shadePoints, shadeRamp, strokePixels, wrappedRegion } from '../web/drawing-helpers.js';
+import type { DitheredFill } from '../web/drawing-helpers.js';
+import { rectSelection, selectionScope } from '../web/selection-helpers.js';
+import type { Selection } from '../web/selection-helpers.js';
 import type { Pattern } from '../web/drawing-helpers.js';
 import type { Point } from '../web/view-helpers.js';
 import { cel } from './helpers.js';
@@ -147,5 +150,49 @@ describe('seamless drawing', () => {
     expect(wrappedRegion(4, 2, [{ op: 'line', layerId: 'a', x1: 2, y1: 0, x2: 5, y2: 0, color: 3 }], { x: true, y: false })).toEqual([[2, 0], [3, 0], [0, 0], [1, 0]]);
     expect(wrappedRegion(4, 4, [{ op: 'rect', layerId: 'a', x: -1, y: -1, width: 2, height: 2, color: 1 }], { x: true, y: true }).sort()).toEqual([[0, 0], [0, 3], [3, 0], [3, 3]]);
     expect(wrappedRegion(4, 4, [{ op: 'rect', layerId: 'a', x: -1, y: 0, width: 2, height: 1, color: 1 }], { x: true, y: true }, x => x === 0)).toEqual([[0, 0]]);
+  });
+});
+
+describe('dithered fill', () => {
+  const palette = ['#00000000', '#FF0000', '#00FF00', '#0000FF'];
+  /** Paints rows of palette indices onto the base layer. */
+  const drawn = (rows: string[]) => applyOperations(createDocument({ width: rows[0].length, height: rows.length, palette }), [{ op: 'rows', layerId: 'base', x: 0, y: 0, rows }], { layerIds: ['base'] }).document;
+  const fill = (rows: string[], options: Partial<DitheredFill>) => ditheredFill(drawn(rows), { layerId: 'base', frameId: 'frame-1', x: 0, y: 0, reference: 'layer', contiguous: true, selection: null, pattern: 'checker', color: 2, secondary: null, ...options });
+  const cells = (operations: ReturnType<typeof ditheredFill>) => operations.flatMap(operation => operation.op === 'pixels' ? operation.points.map(([x, y]) => `${x},${y}`) : []).sort();
+  /** Pixels the plain fill changes from (0, 0) with the scope the editor gives it. */
+  const solid = (rows: string[], selection: Selection) => {
+    const doc = drawn(rows); const after = applyOperations(doc, [{ op: 'fill', layerId: 'base', x: 0, y: 0, color: 2 }], { layerIds: ['base'], ...selectionScope(selection) }).document;
+    return cel(after).flatMap((index, i) => index !== cel(doc)[i] ? [`${i % doc.width},${Math.floor(i / doc.width)}`] : []).sort();
+  };
+  // A U of index 1: its arms meet only in the bottom row.
+  const u = ['1.1..', '1.1..', '111..'];
+
+  it('fills the same pixels as the plain fill when a selection splits a region', () => {
+    const top = rectSelection({ x: 0, y: 0, width: 3, height: 2 });
+    // A shaped selection over the whole canvas that leaves out the pixel joining the arms.
+    const notch: Selection = { rect: { x: 0, y: 0, width: 5, height: 3 }, mask: Uint8Array.from('11111' + '11111' + '10111', flag => Number(flag)) };
+    for (const [selection, region] of [[top, ['0,0', '0,1']], [notch, ['0,0', '0,1', '0,2']]] as const) {
+      const dithered = fill(u, { selection, secondary: 3 });
+      expect(cells(dithered)).toEqual(region);
+      expect(solid(u, selection)).toEqual(region);
+      // The batch stays inside the scope the editor sends with it.
+      expect(() => applyOperations(drawn(u), dithered, { layerIds: ['base'], ...selectionScope(selection) })).not.toThrow();
+    }
+  });
+
+  it('colors the region without a selection as before', () => {
+    const rows = ['11.1', '1..1', '..1.'];
+    expect(fill(rows, { secondary: 3 })).toEqual([{ op: 'pixels', layerId: 'base', frameId: 'frame-1', points: [[0, 0, 2], [1, 0, 3], [0, 1, 3]] }]);
+    expect(fill(rows, { contiguous: false })).toEqual([{ op: 'pixels', layerId: 'base', frameId: 'frame-1', points: [[0, 0, 2], [3, 1, 2], [2, 2, 2]] }]);
+    expect(fill(rows, { reference: 'composite', contiguous: false })).toEqual(fill(rows, { contiguous: false }));
+  });
+
+  it('still applies the pattern to the region', () => {
+    const selection = rectSelection({ x: 0, y: 0, width: 3, height: 2 });
+    expect(fill(u, { selection, pattern: 'lines-h' })).toEqual([{ op: 'pixels', layerId: 'base', frameId: 'frame-1', points: [[0, 0, 2]] }]);
+    expect(fill(u, { selection, pattern: 'lines-h', secondary: 3 })).toEqual([{ op: 'pixels', layerId: 'base', frameId: 'frame-1', points: [[0, 0, 2], [0, 1, 3]] }]);
+    expect(fill(u, { pattern: 'diagonal' })).toEqual([{ op: 'pixels', layerId: 'base', frameId: 'frame-1', points: [[0, 0, 2], [2, 2, 2]] }]);
+    // A plain fill with the region's own color changes nothing; the pattern still lays the secondary color into the gaps.
+    expect(fill(u, { selection, color: 1, secondary: 3 })).toEqual([{ op: 'pixels', layerId: 'base', frameId: 'frame-1', points: [[0, 0, 1], [0, 1, 3]] }]);
   });
 });

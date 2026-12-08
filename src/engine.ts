@@ -379,6 +379,35 @@ export function readIndices(doc: PixelDocument, layerId?: string, frameId?: stri
   return frame.cels[layerId];
 }
 
+/**
+ * Where a fill from (x, y) reaches, as one flag per canvas cell: the 4-connected pixels of the start's index, or with
+ * contiguous false every pixel of that index, inside area (default the canvas) and where writable allows. Pixels outside
+ * either bound stop the flood. A start outside them reaches nothing.
+ */
+export function fillRegion(indices: ArrayLike<number>, width: number, height: number, x: number, y: number, { contiguous = true, area = { x: 0, y: 0, width, height }, writable }: { contiguous?: boolean; area?: Rect; writable?: (x: number, y: number) => boolean } = {}): Uint8Array {
+  const region = new Uint8Array(width * height); const from = indices[y * width + x];
+  const reaches = (px: number, py: number) => indices[py * width + px] === from && (!writable || writable(px, py));
+  if (!inside(area, x, y) || !reaches(x, y)) return region;
+  if (!contiguous) {
+    for (let py = area.y; py < area.y + area.height; py++) for (let px = area.x; px < area.x + area.width; px++) if (reaches(px, py)) region[py * width + px] = 1;
+    return region;
+  }
+  const queue = [y * width + x]; region[queue[0]] = 1;
+  const visit = (px: number, py: number) => {
+    const position = py * width + px;
+    if (region[position] || !reaches(px, py)) return;
+    region[position] = 1; queue.push(position);
+  };
+  for (let i = 0; i < queue.length; i++) {
+    const px = queue[i] % width; const py = Math.floor(queue[i] / width);
+    if (px > area.x) visit(px - 1, py);
+    if (px + 1 < area.x + area.width) visit(px + 1, py);
+    if (py > area.y) visit(px, py - 1);
+    if (py + 1 < area.y + area.height) visit(px, py + 1);
+  }
+  return region;
+}
+
 type AppliedOperations = {
   document: PixelDocument; diff: PixelDiff; validation: ValidationReport;
 };
@@ -616,32 +645,10 @@ function editDocument(original: PixelDocument, operations: Operation[], editScop
         requireValue(inside(canvas, x, y), 'OUT_OF_BOUNDS', 'Fill start must be inside the canvas.');
         requireValue(writable(x, y), 'SCOPE_VIOLATION', 'Fill start must be inside the edit rectangle or mask.');
         const source = operation.reference === 'composite' ? compositeIndices(doc, target.frame) : target.pixels;
-        const from = source[y * doc.width + x];
-        if (from === value && operation.reference !== 'composite') break;
-        if (operation.contiguous === false) {
-          const area = scopeRect ?? canvas;
-          for (let py = area.y; py < area.y + area.height; py++) for (let px = area.x; px < area.x + area.width; px++) {
-            if (source[py * doc.width + px] === from && writable(px, py)) write(target, px, py, value);
-          }
-          break;
-        }
+        if (source[y * doc.width + x] === value && operation.reference !== 'composite') break;
         const area = scopeRect ?? canvas;
-        const queue: number[] = [];
-        const seen = operation.reference === 'composite' ? new Uint8Array(source.length) : undefined;
-        const enqueue = (position: number) => {
-          if (source[position] !== from || seen?.[position] || !writable(position % doc.width, Math.floor(position / doc.width))) return;
-          if (seen) seen[position] = 1;
-          write(target, position % doc.width, Math.floor(position / doc.width), value);
-          queue.push(position);
-        };
-        enqueue(y * doc.width + x);
-        for (let i = 0; i < queue.length; i++) {
-          const position = queue[i]; const px = position % doc.width; const py = Math.floor(position / doc.width);
-          if (px > area.x) enqueue(position - 1);
-          if (px + 1 < area.x + area.width) enqueue(position + 1);
-          if (py > area.y) enqueue(position - doc.width);
-          if (py + 1 < area.y + area.height) enqueue(position + doc.width);
-        }
+        const region = fillRegion(source, doc.width, doc.height, x, y, { contiguous: operation.contiguous !== false, area, writable });
+        for (let py = area.y; py < area.y + area.height; py++) for (let px = area.x; px < area.x + area.width; px++) if (region[py * doc.width + px]) write(target, px, py, value);
         break;
       }
       case 'move': case 'copy': case 'flip': case 'rotate': {

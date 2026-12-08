@@ -16,7 +16,7 @@ The project button at the top of the library opens the project overview. It show
 
 - **Brush:** Pencil, Eraser and Shade use 1–16 px, square or round (`<`/`>` or `[`/`]`). Pixel-Perfect only applies at 1 px.
 - **Secondary color:** right-click on a palette color or `Alt` + Eyedropper; `X` swaps both colors.
-- **Dithering:** Pencil, Line, Rectangle, Ellipse, Polygon and Fill support patterns (checkerboard, 12.5/25/75%, lines, diagonal). The patterns are aligned to the canvas, so strokes join seamlessly. With “Secondary color”, the gaps are filled; otherwise they stay unchanged.
+- **Dithering:** Pencil, Line, Rectangle, Ellipse, Polygon and Fill support patterns (checkerboard, 12.5/25/75%, lines, diagonal). The patterns are aligned to the canvas, so strokes join seamlessly. With “Secondary color”, the gaps are filled; otherwise they stay unchanged. A patterned fill covers exactly the area a plain fill would, also inside a selection.
 - **Shade** (`S`): shifts opaque pixels one step lighter or darker, along the palette order or sorted by brightness. Transparency stays untouched; each pixel changes at most once per stroke.
 - **Polygon** (`U`): Clicks set corners (at most 128); `Enter`, a double-click or a click on the starting point closes it, `Esc` cancels.
 - **Outline and replace color** (Layers tab): outline with or without corners around the active layer or all visible layers. Replace swaps the active color in the layer or in all unlocked layers, optionally in all frames.
