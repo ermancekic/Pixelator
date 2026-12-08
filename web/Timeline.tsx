@@ -27,25 +27,28 @@ export function Timeline({ doc, frameId, playingFrameId, editable, loop, onlyTag
   const lanes = tagLanes(doc.tags); const laneCount = Math.max(0, ...lanes.map(item => item.lane + 1));
   const grid = { gridTemplateColumns: `repeat(${doc.frames.length}, ${CELL}px)` } as CSSProperties;
   const commitDuration = (value: string) => { const durationMs = Number(value); if (Number.isInteger(durationMs) && durationMs >= 10 && durationMs <= 60000 && durationMs !== frame.durationMs) onDuration(durationMs); };
-  return <ResizablePanel id="timeline" label={t('Animationsleiste')} className="timeline" edge="top" minSize={105} flexiblePanel=".canvas-workspace">
-    <div className="timeline-bar">
-      <span className="timeline-title"><Icon name="film" size={14}/> Frame {index + 1}/{doc.frames.length}<span className="muted">{totalDuration(doc.frames)} ms</span></span>
-      <IconButton icon={playingFrameId ? 'pause' : 'play'} label={playingFrameId ? t('Pause (K)') : t('Abspielen (K)')} active={!!playingFrameId} disabled={doc.frames.length < 2} onClick={onTogglePlay}/>
-      <select aria-label={t('Wiedergabemodus')} value={loop} onChange={event => onLoop(event.target.value as LoopMode)}>{(Object.keys(loopLabels) as LoopMode[]).map(mode => <option key={mode} value={mode}>{t(loopLabels[mode])}</option>)}</select>
-      <label className="inline-check" title={t('Nur den Tag des aktuellen Frames abspielen')}><input type="checkbox" checked={onlyTag} onChange={event => onOnlyTag(event.target.checked)}/> {t('Nur Tag')}</label>
-      <span className="toolbar-divider"/>
-      <span className="timeline-onion" title={t('Zwiebelhaut: vorherige Frames blau, folgende rot (Umschalt+O)')}><Icon name="onion" size={14}/>
-        <select aria-label={t('Zwiebelhaut vorher')} value={onion.before} onChange={event => onOnion({ ...onion, before: Number(event.target.value) })}>{[0, 1, 2, 3].map(value => <option key={value} value={value}>−{value}</option>)}</select>
-        <select aria-label={t('Zwiebelhaut nachher')} value={onion.after} onChange={event => onOnion({ ...onion, after: Number(event.target.value) })}>{[0, 1, 2, 3].map(value => <option key={value} value={value}>+{value}</option>)}</select>
-      </span>
-      <span className="toolbar-spacer"/>
-      <label className="timeline-duration">{t('Dauer')}<input key={`${frame.id}-${frame.durationMs}`} type="number" aria-label={t('Frame-Dauer in Millisekunden')} min="10" max="60000" step="10" defaultValue={frame.durationMs} disabled={!editable} onBlur={event => commitDuration(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') commitDuration(event.currentTarget.value); }}/>ms</label>
-      <IconButton icon="plus" label={t('Leeren Frame einfügen')} disabled={!editable || doc.frames.length >= 64} onClick={onAdd}/>
-      <IconButton icon="copy" label={t('Frame duplizieren')} disabled={!editable || doc.frames.length >= 64} onClick={onDuplicate}/>
-      <IconButton icon="chevron-left" label={t('Frame nach links (früher)')} disabled={!editable || index === 0} onClick={() => onMove(-1)}/>
-      <IconButton icon="chevron-right" label={t('Frame nach rechts (später)')} disabled={!editable || index === doc.frames.length - 1} onClick={() => onMove(1)}/>
-      <IconButton icon="trash" label={t('Frame löschen')} disabled={!editable || doc.frames.length < 2} onClick={onRemove}/>
-      <IconButton icon="tag" label={t('Tags bearbeiten')} disabled={!editable} onClick={onEditTags}/>
+  return <ResizablePanel id="timeline" label={t('Animationsleiste')} className="editor-panel timeline" edge="top" minSize={105} flexiblePanel=".editor-workspace">
+    <div className="panel-bar">
+      <div className="bar-scroll">
+        <span className="panel-title"><Icon name="film" size={14}/> Frame {index + 1}/{doc.frames.length}<span className="muted">{totalDuration(doc.frames)} ms</span></span>
+        <IconButton icon={playingFrameId ? 'pause' : 'play'} label={playingFrameId ? t('Pause (K)') : t('Abspielen (K)')} active={!!playingFrameId} disabled={doc.frames.length < 2} onClick={onTogglePlay}/>
+        <select aria-label={t('Wiedergabemodus')} value={loop} onChange={event => onLoop(event.target.value as LoopMode)}>{(Object.keys(loopLabels) as LoopMode[]).map(mode => <option key={mode} value={mode}>{t(loopLabels[mode])}</option>)}</select>
+        <label className="inline-check" title={t('Nur den Tag des aktuellen Frames abspielen')}><input type="checkbox" checked={onlyTag} onChange={event => onOnlyTag(event.target.checked)}/> {t('Nur Tag')}</label>
+        <span className="toolbar-divider"/>
+        <span className="timeline-onion" title={t('Zwiebelhaut: vorherige Frames blau, folgende rot (Umschalt+O)')}><Icon name="onion" size={14}/>
+          <select aria-label={t('Zwiebelhaut vorher')} value={onion.before} onChange={event => onOnion({ ...onion, before: Number(event.target.value) })}>{[0, 1, 2, 3].map(value => <option key={value} value={value}>−{value}</option>)}</select>
+          <select aria-label={t('Zwiebelhaut nachher')} value={onion.after} onChange={event => onOnion({ ...onion, after: Number(event.target.value) })}>{[0, 1, 2, 3].map(value => <option key={value} value={value}>+{value}</option>)}</select>
+        </span>
+      </div>
+      <div className="bar-end">
+        <label className="timeline-duration">{t('Dauer')}<input key={`${frame.id}-${frame.durationMs}`} type="number" aria-label={t('Frame-Dauer in Millisekunden')} min="10" max="60000" step="10" defaultValue={frame.durationMs} disabled={!editable} onBlur={event => commitDuration(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') commitDuration(event.currentTarget.value); }}/>ms</label>
+        <IconButton icon="plus" label={t('Leeren Frame einfügen')} disabled={!editable || doc.frames.length >= 64} onClick={onAdd}/>
+        <IconButton icon="copy" label={t('Frame duplizieren')} disabled={!editable || doc.frames.length >= 64} onClick={onDuplicate}/>
+        <IconButton icon="chevron-left" label={t('Frame nach links (früher)')} disabled={!editable || index === 0} onClick={() => onMove(-1)}/>
+        <IconButton icon="chevron-right" label={t('Frame nach rechts (später)')} disabled={!editable || index === doc.frames.length - 1} onClick={() => onMove(1)}/>
+        <IconButton icon="trash" label={t('Frame löschen')} disabled={!editable || doc.frames.length < 2} onClick={onRemove}/>
+        <IconButton icon="tag" label={t('Tags bearbeiten')} disabled={!editable} onClick={onEditTags}/>
+      </div>
     </div>
     <div className="timeline-track">
       {laneCount > 0 && <div className="timeline-tags" style={{ ...grid, gridTemplateRows: `repeat(${laneCount}, 15px)` }}>
