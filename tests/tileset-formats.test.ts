@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PNG } from 'pngjs';
 import { applyOperations, createDocument } from '../src/engine.js';
-import { animatedTiles, godotTileset, renderTilesetImage, tiledTileset, tiledTilesetXml, tilesetLayout, unityTilesetManifest } from '../src/tileset-export.js';
+import { animatedTiles, godotTileset, tiledTileset, tiledTilesetXml, tilesetLayout, tilesetRgba, unityTilesetManifest } from '../src/tileset-formats.js';
 import type { EditScope, Operation, PixelDocument } from '../src/types.js';
 
 const palette = ['#00000000', '#FF0000', '#00FF00'];
@@ -28,10 +27,9 @@ describe('tileset export', () => {
   });
 
   it('extrudes tile edges into margin and spacing', () => {
-    const { png, layout } = renderTilesetImage(sample(), { extrude: 1, spacing: 2 });
+    const { rgba, layout } = tilesetRgba(sample(), { extrude: 1, spacing: 2 });
     expect(layout).toMatchObject({ margin: 1, spacing: 4, imageWidth: 10, imageHeight: 10 });
-    const image = PNG.sync.read(png);
-    const pixel = (x: number, y: number) => [...image.data.subarray((y * image.width + x) * 4, (y * image.width + x) * 4 + 4)];
+    const pixel = (x: number, y: number) => [...rgba.subarray((y * layout.imageWidth + x) * 4, (y * layout.imageWidth + x) * 4 + 4)];
     expect(pixel(0, 0)).toEqual([255, 0, 0, 255]);
     expect(pixel(3, 3)).toEqual([255, 0, 0, 255]);
     expect(pixel(4, 1)).toEqual([0, 0, 0, 0]);

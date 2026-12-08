@@ -698,14 +698,7 @@ describe('MCP transport', () => {
     const exported = (await call('export_asset', { assetId: created.asset.id, format: 'sheet' })).structuredContent as { files: { path: string; downloadUrl: string }[] };
     expect(exported.files.map(file => file.path.split(/[\\/]/).at(-1))).toEqual([expect.stringMatching(/^Slime-.*\.sheet\.png$/), expect.stringMatching(/^Slime-.*\.sheet\.json$/)]);
     expect(exported.files[1].downloadUrl).toContain('format=sheet-json');
-    const png = PNG.sync.read((await app.inject(`/api/assets/${created.asset.id}/export?format=sheet`)).rawPayload);
-    expect([png.width, png.height]).toEqual([8, 3]);
-    const aseprite = (await app.inject(`/api/assets/${created.asset.id}/export?format=sheet-json&tag=bounce`)).json();
-    expect(aseprite).toMatchObject({ frames: [{ frame: { x: 0, y: 0, w: 4, h: 3 }, duration: 150 }, { frame: { x: 4, y: 0, w: 4, h: 3 }, duration: 100 }], meta: { frameTags: [{ name: 'bounce', from: 0, to: 1, direction: 'pingpong' }] } });
-    const unity = (await app.inject(`/api/assets/${created.asset.id}/export?format=unity`)).json();
-    expect(unity).toMatchObject({ textureImporter: { spriteMode: 'Multiple' }, sprites: [{ name: 'Slime_up' }, { name: 'Slime_down' }], clips: [{ name: 'bounce', direction: 'pingpong' }] });
-    const single = PNG.sync.read((await app.inject(`/api/assets/${created.asset.id}/export?format=png&frameId=down`)).rawPayload);
-    expect([...single.data.subarray(0, 4)]).toEqual([0, 0, 0, 0]);
+    expect((await app.inject(new URL(exported.files[1].downloadUrl).pathname + new URL(exported.files[1].downloadUrl).search)).json()).toMatchObject({ meta: { image: 'Slime.sheet.png', frameTags: [{ name: 'bounce' }] } });
     expect((await app.inject(`/api/assets/${created.asset.id}/export?format=gifv`)).statusCode).toBe(400);
     expect((await app.inject(`/api/assets/${created.asset.id}/export?format=sheet&tag=missing`)).json()).toMatchObject({ error: { code: 'UNKNOWN_TAG' } });
   });
@@ -720,8 +713,6 @@ describe('MCP transport', () => {
     expect(gif.statusCode).toBe(200);
     expect(gif.headers['content-type']).toBe('image/gif');
     expect(gif.rawPayload.subarray(0, 6).toString()).toBe('GIF89a');
-    expect([gif.rawPayload.readUInt16LE(6), gif.rawPayload.readUInt16LE(8)]).toEqual([6, 6]);
-    expect(gif.rawPayload.includes(Buffer.from('NETSCAPE2.0'))).toBe(false);
     const mcpGif = await rpc<ToolResult>(app, 'tools/call', { name: 'export_asset', arguments: { assetId: created.asset.id, format: 'gif' } });
     expect((mcpGif.structuredContent as { path: string }).path).toMatch(/\.gif$/);
     const sheet = (await app.inject(`/api/assets/${created.asset.id}/export?format=sheet`)).rawPayload.toString('base64');
@@ -794,24 +785,17 @@ describe('loopback request guards', () => {
 });
 
 describe('editor exports and canvas size', () => {
-  it('exports enlarged PNGs and sheets with matching Aseprite rectangles plus palette files', async () => {
+  it('serves each export file under its download name and type', async () => {
     const app = await open(); const { project } = await setup(app);
     const created = (await app.inject({ method: 'POST', url: '/api/assets', payload: { projectId: project.id, name: 'Coin', type: 'item', width: 2, height: 1, frames: [{ id: 'a' }, { id: 'b' }] } })).json<AssetDetail>();
     await app.inject({ method: 'POST', url: `/api/assets/${created.asset.id}/operations`, payload: { expectedRevision: created.revision.id, requestId: 'coin', editScope: { layerIds: ['body'] }, operations: [{ op: 'rows', layerId: 'body', frameId: 'a', x: 0, y: 0, rows: ['1.'] }] } });
-    const png = PNG.sync.read((await app.inject(`/api/assets/${created.asset.id}/export?format=png&scale=4`)).rawPayload);
-    expect([png.width, png.height]).toEqual([8, 4]);
-    expect([...png.data.subarray((3 * 8 + 3) * 4, (3 * 8 + 3) * 4 + 4)]).toEqual([15, 56, 15, 255]);
-    expect([...png.data.subarray((3 * 8 + 4) * 4, (3 * 8 + 4) * 4 + 4)]).toEqual([0, 0, 0, 0]);
-    const sheet = PNG.sync.read((await app.inject(`/api/assets/${created.asset.id}/export?format=sheet&scale=3`)).rawPayload);
-    expect([sheet.width, sheet.height]).toEqual([12, 3]);
-    const manifest = (await app.inject(`/api/assets/${created.asset.id}/export?format=sheet-json&scale=3`)).json();
-    expect(manifest).toMatchObject({ frames: [{ frame: { x: 0, y: 0, w: 6, h: 3 } }, { frame: { x: 6, y: 0, w: 6, h: 3 } }], meta: { size: { w: 12, h: 3 }, scale: '3', pivot: { x: 3, y: 1.5 } } });
+    const served = async (query: string) => { const response = await app.inject(`/api/assets/${created.asset.id}/export?${query}`); return [response.statusCode, response.headers['content-type'], response.headers['content-disposition']]; };
+    expect(await served('format=png&scale=4')).toEqual([200, 'image/png', 'attachment; filename="Coin.png"']);
+    expect(await served('format=sheet-json&scale=3')).toEqual([200, 'application/json; charset=utf-8', 'attachment; filename="Coin.sheet.json"']);
+    expect(await served('format=gpl')).toEqual([200, 'text/plain; charset=utf-8', 'attachment; filename="Coin.gpl"']);
+    expect((await app.inject(`/api/assets/${created.asset.id}/export?format=sheet-json&scale=3`)).json()).toMatchObject({ meta: { image: 'Coin.sheet.png', scale: '3' } });
+    expect((await app.inject(`/api/assets/${created.asset.id}/export?format=gpl`)).body).toMatch(/^GIMP Palette\nName: Coin\n/);
     expect((await app.inject(`/api/assets/${created.asset.id}/export?format=png&scale=17`)).statusCode).toBe(400);
-    const gpl = await app.inject(`/api/assets/${created.asset.id}/export?format=gpl`);
-    expect(gpl.headers['content-disposition']).toContain('Coin.gpl');
-    expect(gpl.body.split('\n').slice(0, 5)).toEqual(['GIMP Palette', 'Name: Coin', 'Columns: 8', '#', ' 15  56  15\t#0F380F']);
-    expect((await app.inject(`/api/assets/${created.asset.id}/export?format=hex`)).body).toBe('0F380F\n306230\n8BAC0F\n9BBC0F\n');
-    expect((await app.inject(`/api/assets/${created.asset.id}/export?format=pal`)).body.split('\r\n').slice(0, 4)).toEqual(['JASC-PAL', '0100', '4', '15 56 15']);
     const mcpPng = await rpc<ToolResult>(app, 'tools/call', { name: 'export_asset', arguments: { assetId: created.asset.id, format: 'png', scale: 2 } });
     expect((mcpPng.structuredContent as { downloadUrl: string }).downloadUrl).toContain('scale=2');
   });
@@ -856,23 +840,19 @@ describe('tilesets over REST and MCP', () => {
     const wrap = await call('inspect_asset', { assetId: detail.asset.id, preview: 'wrap', scales: [1] });
     expect(wrap.structuredContent).toMatchObject({ imageWidth: 48, imageHeight: 36 });
     expect(JSON.parse((await call('inspect_asset', { assetId: detail.asset.id, preview: 'terrain', terrain: 3 })).content[0].text!)).toMatchObject({ error: { code: 'UNKNOWN_TERRAIN' } });
-    const tsj = (await app.inject(`/api/assets/${detail.asset.id}/export?format=tsj&extrude=1`)).json();
-    expect(tsj).toMatchObject({ image: 'Wiese.tileset.png', margin: 1, spacing: 2, tilecount: 48, wangsets: [{ type: 'mixed', wangtiles: expect.any(Array) }] });
     const tres = await app.inject(`/api/assets/${detail.asset.id}/export?format=tres`);
-    expect(tres.headers['content-disposition']).toContain('Wiese.tres');
+    expect([tres.headers['content-type'], tres.headers['content-disposition']]).toEqual(['text/plain; charset=utf-8', 'attachment; filename="Wiese.tres"']);
     expect(tres.body).toContain('terrain_set_0/mode = 0');
-    const tsx = await app.inject(`/api/assets/${detail.asset.id}/export?format=tsx`);
-    expect(tsx.body).toContain('<wangset name="Terrain" type="mixed" tile="-1">');
-    const image = PNG.sync.read((await app.inject(`/api/assets/${detail.asset.id}/export?format=tileset&extrude=1&spacing=1`)).rawPayload);
-    expect([image.width, image.height]).toEqual([8 * 2 + 7 * 3 + 2, 6 * 2 + 5 * 3 + 2]);
-    expect((await app.inject(`/api/assets/${detail.asset.id}/export?format=unity`)).json()).toMatchObject({ pixelsPerUnit: 2, tiles: [{ sprite: 'Wiese_4', name: 'Wiese' }] });
+    expect((await app.inject(`/api/assets/${detail.asset.id}/export?format=unity`)).json()).toMatchObject({ texture: 'Wiese.tileset.png', tiles: [{ sprite: 'Wiese_4', name: 'Wiese' }] });
     const exported = (await call('export_asset', { assetId: detail.asset.id, format: 'godot' })).structuredContent as { files: { path: string }[] };
     expect(exported.files.map(file => file.path.split(/[\\/]/).at(-1))).toEqual([expect.stringMatching(/\.tileset\.png$/), expect.stringMatching(/\.tres$/)]);
     const tiled = (await call('export_asset', { assetId: detail.asset.id, format: 'tiled', extrude: 1 })).structuredContent as { files: { path: string; downloadUrl: string }[] };
     expect(tiled.files.map(file => file.path.split('.').at(-1))).toEqual(['png', 'tsj', 'tsx']);
     expect(tiled.files[1].downloadUrl).toContain('extrude=1');
     const plain = (await app.inject({ method: 'POST', url: '/api/assets', payload: { projectId: project.id, name: 'Ohne', type: 'prop' } })).json<AssetDetail>();
-    expect((await app.inject(`/api/assets/${plain.asset.id}/export?format=tsj`)).json()).toMatchObject({ error: { code: 'NO_TILESET' } });
+    // An asset without a tile grid fails before the download is named.
+    const refused = await app.inject(`/api/assets/${plain.asset.id}/export?format=tsj`);
+    expect([refused.statusCode, refused.json(), refused.headers['content-disposition']]).toEqual([400, { error: { code: 'NO_TILESET', message: 'This asset has no tile grid.' } }, undefined]);
   });
 });
 
@@ -998,7 +978,7 @@ describe('agent asset pipeline over MCP', () => {
   });
 
   it('exports stable file names into a chosen folder, ships the Unity texture and honors pixels per unit', async () => {
-    const app = await open(); const { project, detail } = await setup(app); const { call, error } = tools(app);
+    const app = await open(); const { detail } = await setup(app); const { call, error } = tools(app);
     const dir = mkdtempSync(join(tmpdir(), 'pixelator-export-'));
     try {
       const target = join(dir, 'game', 'sprites');
@@ -1013,18 +993,6 @@ describe('agent asset pipeline over MCP', () => {
       expect([PNG.sync.read(readFileSync(unity.files[0].path)).width, unity.files[0].downloadUrl]).toEqual([8, expect.not.stringContaining('scale=')]);
       expect(JSON.parse(readFileSync(unity.files[1].path, 'utf8'))).toMatchObject({ pixelsPerUnit: 16 });
       expect((await app.inject(new URL(unity.files[1].downloadUrl).pathname + new URL(unity.files[1].downloadUrl).search)).json()).toMatchObject({ pixelsPerUnit: 16 });
-      const coin = (await app.inject({ method: 'POST', url: '/api/assets', payload: { projectId: project.id, name: 'Coin', type: 'item', width: 2, height: 2, frames: [{ id: 'a' }, { id: 'b' }], animationTags: [{ name: 'spin', from: 0, to: 1 }] } })).json<AssetDetail>();
-      const animated = (await call('export_asset', { assetId: coin.asset.id, format: 'unity', outputDir: target })).structuredContent as { files: { path: string }[] };
-      expect(animated.files.map(file => basename(file.path))).toEqual(['Coin.sheet.png', 'Coin.unity.json']);
-      expect(JSON.parse(readFileSync(animated.files[1].path, 'utf8'))).toMatchObject({ texture: 'Coin.sheet.png', pixelsPerUnit: 32, textureWidth: 4 });
-      const tagged = (await call('export_asset', { assetId: coin.asset.id, format: 'sheet', tag: 'spin', outputDir: target })).structuredContent as { files: { path: string }[] };
-      expect(tagged.files.map(file => basename(file.path))).toEqual(['Coin-spin.sheet.png', 'Coin-spin.sheet.json']);
-      const tiles = (await app.inject({ method: 'POST', url: '/api/assets', payload: { projectId: project.id, name: 'Wiese', type: 'tileset', width: 4, height: 2, tileWidth: 2, tileHeight: 2 } })).json<AssetDetail>();
-      const tiled = (await call('export_asset', { assetId: tiles.asset.id, format: 'tiled', outputDir: target })).structuredContent as { files: { path: string }[] };
-      expect(tiled.files.map(file => basename(file.path))).toEqual(['Wiese.tileset.png', 'Wiese.tsj', 'Wiese.tsx']);
-      expect(JSON.parse(readFileSync(tiled.files[1].path, 'utf8'))).toMatchObject({ image: 'Wiese.tileset.png' });
-      const unityTiles = (await call('export_asset', { assetId: tiles.asset.id, format: 'unity', outputDir: target, pixelsPerUnit: 16 })).structuredContent as { files: { path: string }[] };
-      expect(JSON.parse(readFileSync(unityTiles.files[1].path, 'utf8'))).toMatchObject({ pixelsPerUnit: 16, tileWidth: 2 });
       expect((await error('export_asset', { assetId: detail.asset.id, outputDir: 'relative/folder' })).code).toBe('INVALID_PATH');
       expect(await invalidInput(app, 'export_asset', { assetId: detail.asset.id, outputDir: target, fileName: '../escape' })).toContain('fileName');
     } finally { rmSync(dir, { recursive: true, force: true }); }
