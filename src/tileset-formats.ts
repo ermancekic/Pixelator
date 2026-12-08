@@ -3,7 +3,7 @@ import { AppError } from './errors.js';
 import { CENTER, effectiveTerrain, tileGrid, tileRect, WANG_POSITIONS } from './tiles.js';
 import type { PixelDocument, Tileset } from './types.js';
 
-// Browser-safe tileset layout and file formats, shared by the export endpoints and the editor's export preview.
+// Browser-safe tileset layout and file formats behind the export plan (export-plan.ts).
 export const TILED_VERSION = '1.10';
 export interface TilesetExportOptions { extrude?: number; spacing?: number }
 /**
@@ -51,9 +51,9 @@ export function tilesetLayout(doc: PixelDocument, { extrude = 0, spacing = 0 }: 
 }
 export const tileOrigin = (layout: TilesetLayout, id: number) => ({ x: layout.margin + id % layout.columns * (layout.tileWidth + layout.spacing), y: layout.margin + Math.floor(id / layout.columns) * (layout.tileHeight + layout.spacing) });
 
-/** The tileset image as RGBA: every tile at its grid place, edges repeated outward by extrude pixels against texture bleeding. */
-export function tilesetRgba(doc: PixelDocument, options: TilesetExportOptions = {}): { rgba: Uint8Array; layout: TilesetLayout } {
-  const tileset = requireTileset(doc); const layout = tilesetLayout(doc, options); const { tileWidth: tw, tileHeight: th, extrude: e } = layout;
+/** The tileset image as RGBA: every tile at its grid place, edges repeated outward by extrude pixels against texture bleeding. A layout already computed for these options is reused. */
+export function tilesetRgba(doc: PixelDocument, options: TilesetExportOptions = {}, layout = tilesetLayout(doc, options)): { rgba: Uint8Array; layout: TilesetLayout } {
+  const tileset = requireTileset(doc); const { tileWidth: tw, tileHeight: th, extrude: e } = layout;
   const rgba = new Uint8Array(layout.imageWidth * layout.imageHeight * 4);
   for (let f = 0; f < layout.frames; f++) {
     const frame = composite(doc, doc.frames[f].id);

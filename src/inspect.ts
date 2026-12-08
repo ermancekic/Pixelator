@@ -1,8 +1,8 @@
 import { PNG } from 'pngjs';
 import { composite } from './engine.js';
 import { AppError } from './errors.js';
+import { sheetRaster } from './export-layout.js';
 import type { SheetLayout } from './export-layout.js';
-import { sheetRaster } from './images.js';
 import type { PixelDocument, Rect } from './types.js';
 
 // Aids for agents that review an image: detail views, shape and brightness checks, backgrounds, coordinate rulers and contact sheets.

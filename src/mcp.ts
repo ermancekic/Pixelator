@@ -4,9 +4,12 @@ import { readFileSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import * as schema from './contracts.js';
 import { AppError, RUN_LIMITS, runBudget, Store } from './store.js';
-import { documentFromPng, framesFor, renderGif, renderPng, renderSheet, renderTerrainPreview, renderTileSheet, renderWrapPreview, sheetLayout, sheetManifest, unityManifest, unitySheetManifest } from './images.js';
+import { documentFromPng, renderTerrainPreview, renderTileSheet, renderWrapPreview } from './images.js';
+import { framesFor, sheetLayout } from './export-layout.js';
+import { encodeExport } from './export-encode.js';
+import { exportUrl, planExport } from './export-plan.js';
+import type { ExportRequest } from './export-plan.js';
 import { MAX_INSPECT_PIXELS, renderContactSheet, renderInspection, viewDocument, VISION_EDGE } from './inspect.js';
-import { godotTileset, renderTilesetImage, tiledTileset, tiledTilesetXml, unityTilesetManifest } from './tileset-export.js';
 import { MAX_FRAMES, MAX_TAGS, readIndices, STYLE_PRESETS, validateDocument } from './engine.js';
 import { encodeRows, MAX_COLORS, MAX_READ_CELLS, ROW_ALPHABET, rowEncodingFor, rowLegend } from './raster-text.js';
 import type { ApplyResult, ArtistRun, AssetDetail, Revision, ValidationReport } from './types.js';
@@ -64,6 +67,11 @@ const backgroundInput = z.union([z.literal('checker'), hexColor]);
 const jsonResult = (value: unknown) => {
   const structuredContent = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : { result: value };
   return { content: [{ type: 'text' as const, text: JSON.stringify(value) }], structuredContent };
+};
+/** export_asset's formats as export plan requests: tiled and godot are the tileset image plus their description files. */
+const EXPORT_FORMATS: Record<'png' | 'json' | 'unity' | 'sheet' | 'gif' | 'tiled' | 'godot', Pick<ExportRequest, 'format' | 'targets'>> = {
+  png: { format: 'png' }, json: { format: 'project' }, unity: { format: 'unity' }, sheet: { format: 'sheet' }, gif: { format: 'gif' },
+  tiled: { format: 'tileset', targets: ['tsj', 'tsx'] }, godot: { format: 'tileset', targets: ['tres'] },
 };
 const identifier = z.string().min(1).max(100);
 const assetIdInput = z.object({ assetId: identifier }).strict();
@@ -251,51 +259,20 @@ export function createMcpServer(store: Store, exportDir: string, baseUrl: string
   tool('restore_revision', 'Restore an earlier whole-asset state as a new revision. This is a global history operation, not a scoped drawing edit.', schema.restoreInput.omit({ actor: true }).extend({ assetId: identifier }), ({ assetId, ...input }) => detailSummary(store.restore(assetId, { ...input, actor: 'agent' })));
   tool('create_variant', 'Duplicate the current asset, retaining indexed raster, style and semantic layers. The new asset records its sourceAssetId.', assetIdInput.extend({ name: z.string().trim().min(1).max(160) }), input => detailSummary(store.createVariant(input.assetId, input.name)));
   tool('export_asset', 'Export to the local exports folder, or with outputDir straight into a game folder: png (one frame, default first, true transparency), json (editable project), unity (the PNG, or for animations the sheet PNG, plus import metadata; animations get one sprite per frame and one clip per tag; tilesets get the tileset PNG with one sprite per tile at one unit per tile), tiled (tileset PNG plus Tiled .tsj and .tsx with collision, names, tile animations and the terrain as Wang set), godot (tileset PNG plus Godot 4 TileSet .tres with terrain set, peering bits, physics polygons and animations; keep both files in one folder); extrude repeats tile edges outward and spacing adds gaps against texture bleeding, sheet (all frames or one tag as a horizontal sprite sheet PNG plus Aseprite-compatible JSON with durations and frame tags), gif (animated preview for sharing; a tag plays in its direction and loop mode). scale enlarges png, sheet and gif by nearest neighbor (the sheet JSON addresses the enlarged image; unity stays 1x). Without outputDir, file names carry asset and revision IDs; with outputDir (an absolute path, created if missing) they stay stable (fileName or the asset name, plus the tag) and overwrite the previous export of the same name, and descriptor files reference the image under that name. pixelsPerUnit sets the Unity value (default 32 for sprites, the tile width for tilesets); use one value for every asset of a game, usually its tile size. No preview overlays; no Unity project is modified.', assetIdInput.extend({ format: z.enum(['png', 'json', 'unity', 'sheet', 'gif', 'tiled', 'godot']).default('png'), frameId: identifier.optional(), tag: z.string().min(1).max(160).optional(), columns: z.number().int().min(1).max(MAX_FRAMES).optional(), scale: z.number().int().min(1).max(16).optional(), extrude: z.number().int().min(0).max(4).optional(), spacing: z.number().int().min(0).max(8).optional(), outputDir: z.string().min(1).max(1000).optional(), fileName: z.string().regex(/^[A-Za-z0-9_-]{1,80}$/, 'Use 1-80 letters, digits, _ or -, without extension.').optional(), pixelsPerUnit: z.number().int().min(1).max(4096).optional() }), input => {
-    const { asset, revision } = store.getAsset(input.assetId); const { document } = revision;
+    const detail = store.getAsset(input.assetId);
     if (input.outputDir !== undefined && !isAbsolute(input.outputDir)) throw new AppError('INVALID_PATH', 'outputDir must be an absolute path.');
-    const safe = (text: string, length: number) => text.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, length);
-    const stem = `${safe(asset.name, 80) || 'asset'}${input.outputDir ? '' : `-${asset.id.slice(-8)}-${revision.id.slice(-8)}`}${input.tag ? `-${safe(input.tag, 40)}` : ''}`;
-    const base = input.fileName ?? stem; const dir = input.outputDir ? resolve(input.outputDir) : exportDir;
-    const query = new URLSearchParams({ ...(input.frameId ? { frameId: input.frameId } : {}), ...(input.tag ? { tag: input.tag } : {}), ...(input.columns ? { columns: String(input.columns) } : {}), ...(input.scale ? { scale: String(input.scale) } : {}), ...(input.extrude ? { extrude: String(input.extrude) } : {}), ...(input.spacing ? { spacing: String(input.spacing) } : {}), ...(input.pixelsPerUnit ? { pixelsPerUnit: String(input.pixelsPerUnit) } : {}) });
-    const url = (format: string) => `${baseUrl}/api/assets/${asset.id}/export?${new URLSearchParams({ format, ...Object.fromEntries(query) })}`;
-    const sheet = () => renderSheet(document, { frameIds: framesFor(document, input.tag), columns: input.columns, scale: input.scale });
-    const files: { path: string; downloadUrl: string }[] = [];
-    // unscaled: Unity textures are written at 1x, so their download link drops scale.
-    const write = (filename: string, bytes: Buffer, format: string, unscaled = false) => {
-      const path = join(dir, filename); writeFileSync(path, bytes);
-      const downloadUrl = new URL(url(format)); if (unscaled) downloadUrl.searchParams.delete('scale');
-      files.push({ path, downloadUrl: downloadUrl.href });
-    };
+    const { assetId: _assetId, format, outputDir, fileName, ...options } = input;
+    const files = planExport(detail, { ...options, ...EXPORT_FORMATS[format] }, { place: outputDir ? 'folder' : 'exports', fileName });
+    const dir = outputDir ? resolve(outputDir) : exportDir;
+    // Links repeat the request; an extrude or spacing of 0 stays out of them.
+    const link = { ...options, extrude: options.extrude || undefined, spacing: options.spacing || undefined };
     mkdirSync(dir, { recursive: true });
-    if (input.format === 'png') write(`${base}.png`, renderPng(document, input.scale ?? 1, input.frameId), 'png');
-    else if (input.format === 'gif') write(`${base}.gif`, renderGif(document, { tag: input.tag, scale: input.scale }), 'gif');
-    else if (input.format === 'json') write(`${base}.pixelator.json`, Buffer.from(JSON.stringify(store.exportAsset(asset.id), null, 2)), 'json');
-    else if (input.format === 'tiled' || input.format === 'godot' || (input.format === 'unity' && document.tileset)) {
-      const rendered = renderTilesetImage(document, { extrude: input.extrude, spacing: input.spacing }); const image = `${base}.tileset.png`;
-      write(image, rendered.png, 'tileset');
-      if (input.format === 'tiled') {
-        write(`${base}.tsj`, Buffer.from(JSON.stringify(tiledTileset(document, asset.name, image, rendered.layout), null, 2)), 'tsj');
-        write(`${base}.tsx`, Buffer.from(tiledTilesetXml(document, asset.name, image, rendered.layout)), 'tsx');
-      } else if (input.format === 'godot') write(`${base}.tres`, Buffer.from(godotTileset(document, image, rendered.layout)), 'tres');
-      else write(`${base}.unity.json`, Buffer.from(JSON.stringify(unityTilesetManifest(asset.id, revision.id, asset.name, document, image, rendered.layout, input.pixelsPerUnit), null, 2)), 'unity');
-    } else if (input.format === 'unity') {
-      // The image comes along at 1x, so the manifest and its texture always match.
-      let manifest;
-      if (document.frames.length > 1) {
-        const rendered = renderSheet(document, { frameIds: framesFor(document, input.tag), columns: input.columns });
-        write(`${base}.sheet.png`, rendered.png, 'sheet', true);
-        manifest = unitySheetManifest(asset.id, revision.id, asset.name, document, { image: `${base}.sheet.png`, layout: rendered.layout }, input.pixelsPerUnit);
-      } else {
-        write(`${base}.png`, renderPng(document), 'png', true);
-        manifest = unityManifest(asset.id, revision.id, asset.name, document, input.pixelsPerUnit);
-      }
-      write(`${base}.unity.json`, Buffer.from(JSON.stringify(manifest, null, 2)), 'unity');
-    } else {
-      const rendered = sheet();
-      write(`${base}.sheet.png`, rendered.png, 'sheet');
-      write(`${base}.sheet.json`, Buffer.from(JSON.stringify(sheetManifest(asset.name, `${base}.sheet.png`, document, rendered.layout, input.scale), null, 2)), 'sheet-json');
-    }
-    return { assetId: asset.id, revisionId: revision.id, path: files[0].path, downloadUrl: files[0].downloadUrl, files };
+    const written = files.map(file => {
+      const content = file.content(); const path = join(dir, file.name);
+      writeFileSync(path, content.kind === 'image' || content.kind === 'gif' ? encodeExport(content) : Buffer.from(content.kind === 'text' ? content.text : JSON.stringify(content.kind === 'project' ? store.exportAsset(detail.asset.id) : content.value, null, 2)));
+      return { path, downloadUrl: `${baseUrl}${exportUrl(detail.asset.id, file, link)}` };
+    });
+    return { assetId: detail.asset.id, revisionId: detail.revision.id, path: written[0].path, downloadUrl: written[0].downloadUrl, files: written };
   });
   tool('start_run', 'Record an artist task and return the current Artist Guide to apply throughout this run. This does not start an AI model. Attach assetId for edits; for new art pass this runId to create_asset. quality sets the budget: draft for a quick sketch, standard (default), polished when the best achievable result matters more than time (more correction rounds and batches, no time target). The response shows the budget.', schema.runInput, input => ({ ...withBudget(store.startRun(input)), artistGuide: ARTIST_GUIDE }));
   tool('get_run', 'Read artist progress, the frames inspected in full for the current revision, reviews and budget usage.', runIdInput, input => withBudget(store.getRun(input.runId)), true);

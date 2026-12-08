@@ -1,9 +1,9 @@
-/** Palette files shared by the editor and the export endpoint; index 0 (transparency) is never written. */
+/** Palette files shared by the editor and the export plan; index 0 (transparency) is never written. */
 export type PaletteFormat = 'gpl' | 'hex' | 'pal';
-export const PALETTE_FORMATS: Record<PaletteFormat, { extension: string; mime: string; label: string }> = {
-  gpl: { extension: 'gpl', mime: 'text/plain', label: 'GIMP (.gpl)' },
-  hex: { extension: 'hex', mime: 'text/plain', label: 'Lospec/Hex (.hex)' },
-  pal: { extension: 'pal', mime: 'text/plain', label: 'JASC (.pal)' },
+export const PALETTE_FORMATS: Record<PaletteFormat, { label: string }> = {
+  gpl: { label: 'GIMP (.gpl)' },
+  hex: { label: 'Lospec/Hex (.hex)' },
+  pal: { label: 'JASC (.pal)' },
 };
 
 const channels = (hex: string) => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16));

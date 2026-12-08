@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { applyOperations, createDocument } from '../src/engine.js';
 import { encodeGif } from '../src/gif.js';
-import { renderGif } from '../src/images.js';
+import { encodeExport } from '../src/export-encode.js';
+import { planExport } from '../src/export-plan.js';
+import type { GifContent } from '../src/export-plan.js';
+import type { PixelDocument } from '../src/types.js';
 
 /** Minimal independent GIF reader for the subset the encoder writes. */
 function decodeGif(bytes: Buffer) {
@@ -47,6 +50,11 @@ function decodeGif(bytes: Buffer) {
   return { width, height, palette, frames, loop };
 }
 
+/** The frames a GIF export plans, which the export window plays as its preview. */
+const timeline = (document: PixelDocument, tag?: string, scale?: number) => planExport({ asset: { id: 'asset_1', name: 'Coin' }, revision: { id: 'rev_1', document } }, { format: 'gif', tag, scale })[0].content() as GifContent;
+/** The GIF file itself, encoded as the server writes it. */
+const gifFile = (document: PixelDocument, { tag, scale }: { tag?: string; scale?: number } = {}) => encodeExport(timeline(document, tag, scale));
+
 describe('animated GIF export', () => {
   it('round-trips indices through LZW, including long runs that grow and reset the code table', () => {
     const palette = ['#00000000', ...Array.from({ length: 32 }, (_, i) => `#${(i * 7 + 16).toString(16).padStart(2, '0')}2040`)];
@@ -71,18 +79,19 @@ describe('animated GIF export', () => {
       { op: 'rows', layerId: 'base', frameId: 'b', x: 0, y: 0, rows: ['.2'] },
       { op: 'rows', layerId: 'base', frameId: 'c', x: 0, y: 0, rows: ['12'] },
     ], { layerIds: ['base'] }).document;
-    const all = decodeGif(renderGif(doc));
+    const all = decodeGif(gifFile(doc));
     expect(all).toMatchObject({ width: 2, height: 1, loop: true });
     expect(all.frames.map(frame => [frame.indices, frame.delayCs, frame.transparentIndex, frame.disposal])).toEqual([[[1, 0], 12, 0, 2], [[0, 2], 2, 0, 2], [[1, 2], 30, 0, 2]]);
     expect(all.palette.slice(0, 3)).toEqual(['#000000', '#FF0000', '#0000FF']);
-    const bounce = decodeGif(renderGif(doc, { tag: 'bounce' }));
+    expect(timeline(doc, 'bounce')).toMatchObject({ loop: false, frames: [{ frameId: 'a', durationMs: 120 }, { frameId: 'b', durationMs: 15 }, { frameId: 'c', durationMs: 300 }, { frameId: 'b', durationMs: 15 }] });
+    const bounce = decodeGif(gifFile(doc, { tag: 'bounce' }));
     expect(bounce.loop).toBe(false);
     expect(bounce.frames.map(frame => frame.indices)).toEqual([[1, 0], [0, 2], [1, 2], [0, 2]]);
-    expect(decodeGif(renderGif(doc, { tag: 'back' })).frames.map(frame => frame.delayCs)).toEqual([30, 2]);
-    const scaled = decodeGif(renderGif(doc, { scale: 2 }));
+    expect(decodeGif(gifFile(doc, { tag: 'back' })).frames.map(frame => frame.delayCs)).toEqual([30, 2]);
+    const scaled = decodeGif(gifFile(doc, { scale: 2 }));
     expect([scaled.width, scaled.height]).toEqual([4, 2]);
     expect(scaled.frames[0].indices).toEqual([1, 1, 0, 0, 1, 1, 0, 0]);
-    expect(() => renderGif(doc, { scale: 17 })).toThrow(expect.objectContaining({ code: 'RENDER_SIZE' }));
-    expect(() => renderGif(doc, { tag: 'walk' })).toThrow(expect.objectContaining({ code: 'UNKNOWN_TAG' }));
+    expect(() => gifFile(doc, { scale: 17 })).toThrow(expect.objectContaining({ code: 'RENDER_SIZE' }));
+    expect(() => gifFile(doc, { tag: 'walk' })).toThrow(expect.objectContaining({ code: 'UNKNOWN_TAG' }));
   });
 });
