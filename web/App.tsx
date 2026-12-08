@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useAgentPulse } from './agent-pulse';
 import type { CSSProperties, FormEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import { getFrame, previewOperations, readIndices } from '../src/engine';
 import { readPalette } from '../src/palette-formats';
@@ -124,7 +125,7 @@ export default function App() {
   const [busy, setBusy] = useState(false); const [loading, setLoading] = useState(true); const [connected, setConnected] = useState(false); const [error, setError] = useState(''); const [notice, setNotice] = useState('');
   const [dialog, setDialog] = useState<Dialog>(null); const [rightTab, setRightTab] = useState<'layers' | 'history'>('layers');
   const [presets, setPresets] = useState<Record<PixelStyle, ProjectStyle> | null>(null);
-  const [mcpStatus, setMcpStatus] = useState<McpStatus | null>(null); const [mcpBusy, setMcpBusy] = useState(false); const [mcpError, setMcpError] = useState(''); const [mcpNow, setMcpNow] = useState(Date.now);
+  const [mcpStatus, setMcpStatus] = useState<McpStatus | null>(null); const mcpPulse = useAgentPulse(mcpStatus); const [mcpBusy, setMcpBusy] = useState(false); const [mcpError, setMcpError] = useState(''); const [mcpNow, setMcpNow] = useState(Date.now);
   const [newName, setNewName] = useState(''); const [newType, setNewType] = useState<AssetType>('character'); const [newSize, setNewSize] = useState({ width: 32, height: 32 });
   const [newPreset, setNewPreset] = useState<PixelStyle>('16-bit'); const [paletteText, setPaletteText] = useState(''); const [colorDraft, setColorDraft] = useState('');
   const canvasRef = useRef<HTMLCanvasElement>(null); const onionRef = useRef<HTMLCanvasElement>(null); const fitPending = useRef(false); const artboardRef = useRef<HTMLDivElement>(null); const stageRef = useRef<HTMLDivElement>(null); const modalRef = useRef<HTMLElement>(null); const fileRef = useRef<HTMLInputElement>(null); const projectFileRef = useRef<HTMLInputElement>(null);
@@ -775,7 +776,7 @@ export default function App() {
     <header className="topbar">
       <button className="brand" onClick={() => toggleSetting('showLibrary')} title={t('Bibliothek ein-/ausblenden')}><span className="brand-mark"><i/><i/><i/><i/><i/><i/><i/></span><span>pixelator<span className="brand-dot">.</span></span></button>
       <MenuBar menus={menus} label={t('Anwendungsmenü')}/>
-      <div className="top-actions"><button className={`connection mcp-trigger${connected && mcpStatus?.running ? '' : ' offline'}${connected && mcpStatus?.running && mcpStatus.activeRequests ? ' busy' : ''}`} onClick={() => showDialog('mcp')} aria-haspopup="dialog" aria-expanded={dialog === 'mcp'} aria-label={t('MCP-Server öffnen')} title={t('MCP-Server verwalten')}><Icon name="server" size={15}/><span>MCP</span><i/><span>{mcpLabel}</span><Icon name="arrow" size={13}/></button><IconButton icon="settings" label={t('Einstellungen (Strg+,)')} onClick={() => showDialog('settings')}/></div>
+      <div className="top-actions"><button className={`connection mcp-trigger${connected && mcpStatus?.running ? '' : ' offline'}${connected && mcpStatus?.running && mcpPulse ? ' busy' : ''}`} onClick={() => showDialog('mcp')} aria-haspopup="dialog" aria-expanded={dialog === 'mcp'} aria-label={t('MCP-Server öffnen')} title={t('MCP-Server verwalten')}><Icon name="server" size={15}/><span>MCP</span><i/><span>{mcpLabel}</span><Icon name="arrow" size={13}/></button><IconButton icon="settings" label={t('Einstellungen (Strg+,)')} onClick={() => showDialog('settings')}/></div>
     </header>
     <main className={`workspace${!settings.showLibrary ? ' library-collapsed' : ''}`}>
       {settings.showLibrary && <ResizablePanel as="aside" id="library" label={t('Assetbibliothek')} className="library" edge="right" minSize={190} flexiblePanel=".editor">
