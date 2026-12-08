@@ -8,7 +8,11 @@ export type Params = Record<string, string | number>;
 
 // The interface is written in German; German text is the key and English the translation, like gettext's source strings.
 let active: Language = 'en';
-export const setActiveLanguage = (language: Language) => { active = language; };
+/** Also the page language, so the browser hyphenates and screen readers pronounce in the language on screen. */
+export const setActiveLanguage = (language: Language) => {
+  active = language;
+  if (typeof document !== 'undefined' && document.documentElement.lang !== language) document.documentElement.lang = language;
+};
 const format = (text: string, params?: Params) => params ? text.replace(/\{(\w+)\}/g, (match, key: string) => key in params ? String(params[key]) : match) : text;
 export const translate = (language: Language, text: string, params?: Params) => format(language === 'en' ? EN[text] ?? text : text, params);
 /** Translation outside React, e.g. in request helpers; follows the language the editor last rendered with. */

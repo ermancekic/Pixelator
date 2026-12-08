@@ -1810,6 +1810,20 @@ button.zoom-value:hover {
   margin-left: auto;
 }
 
+/* While the tab section is as tall as its content (no size dragged), the whole inspector scrolls: the tab bar stays at
+   the top until its section has scrolled past. A dragged size scrolls inside the section instead. */
+.inspector-section.tabs-section:not(.has-panel-size),
+.inspector-section.tabs-section:not(.has-panel-size) > .panel-content {
+  overflow: visible;
+}
+
+.tabs-section .inspector-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--surface-panel);
+}
+
 .compact-details {
   font-size: var(--text-sm);
   color: var(--text-muted);
@@ -3768,6 +3782,11 @@ button.zoom-value:hover {
 
   .tabs-section, .asset-details {
     grid-column: 1 / -1;
+  }
+
+  /* The page scrolls here, under the sticky top bar */
+  .tabs-section .inspector-tabs {
+    top: var(--topbar-h);
   }
 
   .rail {
