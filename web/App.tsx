@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useAgentPulse } from './agent-pulse';
 import type { CSSProperties, FormEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
-import { getFrame, previewOperations, readIndices } from '../src/engine';
-import { readPalette } from '../src/palette-formats';
+import { getFrame, previewOperations, readIndices } from './core/engine';
+import { readPalette } from './core/palette-formats';
 import { AssetPreview, Miniature, paint, paintOnion } from './AssetPreview';
 import { nextFrameId, nextPlayback, playbackRange, totalDuration } from './animation-helpers';
 import type { LoopMode, OnionSettings, Playback } from './animation-helpers';
@@ -13,7 +13,7 @@ import { appendStroke, brushOffsets, ditheredFill, mirroredShapes, NO_WRAP, pain
 import type { BrushShape, Pattern, ShadeRamp, ShapeOperation, Wrap } from './drawing-helpers';
 import { KEY_LABELS, TilePanel } from './TilePanel';
 import type { TemplateHint } from './TilePanel';
-import { autotileLayout, tileAt, tileGrid, tileRect } from '../src/tiles';
+import { autotileLayout, tileAt, tileGrid, tileRect } from './core/tiles';
 import { combineSelections, polygonSelection, rectSelection, selectionContains, selectionOutline, selectionScope, transformSelection, unionRect, wandSelection } from './selection-helpers';
 import type { Selection, SelectionMode } from './selection-helpers';
 import { clipPng, copyPixels, imageClip, mapClipColors, pasteOperation, pastePosition, sameClip } from './clipboard';
@@ -31,7 +31,7 @@ import { loadSettings, resetPanelSizes, saveSettings } from './settings';
 import type { Settings } from './settings';
 import { createPanPreview, fitCanvas, MAX_ZOOM, MIN_ZOOM, panFromDrag, panTransform, resolveShortcut, zoomAt } from './view-helpers';
 import type { CanvasView, Point, Tool } from './view-helpers';
-import type { AnimationTagInput, ApplyResult, Asset, AssetDetail, AssetType, EditScope, McpStatus, Operation, Perspective, PixelDocument, PixelStyle, Project, ProjectStyle, Rect, Revision, RevisionSummary } from '../src/types';
+import type { AnimationTagInput, ApplyResult, Asset, AssetDetail, AssetType, EditScope, McpStatus, Operation, Perspective, PixelDocument, PixelStyle, Project, ProjectStyle, Rect, Revision, RevisionSummary } from './core/types';
 
 type Dialog = 'projects' | 'project' | 'asset' | 'variant' | 'delete-asset' | 'delete-project' | 'shortcuts' | 'mcp' | 'tags' | 'canvas' | 'export' | 'settings' | 'about' | null;
 /** Dialogs that only show or change interface state, so they stay available while a request runs. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyOperations, createDocument } from '../src/engine.js';
+import { applyOperations, createDocument } from '../web/core/engine.js';
 import { appendStroke, brushOffsets, ditheredFill, mirroredShapes, paintedRegion, patternAt, patternPoints, shadePoints, shadeRamp, strokePixels, wrappedRegion } from '../web/drawing-helpers.js';
 import type { DitheredFill } from '../web/drawing-helpers.js';
 import { rectSelection, selectionScope } from '../web/selection-helpers.js';

@@ -1,13 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { PNG } from 'pngjs';
-import { applyOperations, composite, createDocument, STYLE_PRESETS } from '../src/engine.js';
-import { encodeExport } from '../src/export-encode.js';
-import { exportFile, exportUrl, planExport } from '../src/export-plan.js';
-import type { ExportContent, ExportFile, ExportNaming, ExportRequest, ExportSubject, ImageContent } from '../src/export-plan.js';
-import { createApp } from '../src/server.js';
-import type { ApplyResult, AssetDetail, EditScope, Operation, PixelDocument, Project } from '../src/types.js';
+import { applyOperations, composite, createDocument, STYLE_PRESETS } from '../web/core/engine.js';
+import { exportFile, exportUrl, planExport } from '../web/core/export-plan.js';
+import type { ExportContent, ExportFile, ExportNaming, ExportRequest, ExportSubject, ImageContent } from '../web/core/export-plan.js';
+import type { EditScope, Operation, PixelDocument } from '../web/core/types.js';
 
 const palette = ['#00000000', '#FF0000', '#0000FF', '#FFFFFF'];
 const paint = (doc: PixelDocument, operations: Operation[]) => {
@@ -46,8 +41,9 @@ function data(file: ExportFile): Record<string, any> {
   return content.value as Record<string, any>;
 }
 const text = (file: ExportFile) => (file.content() as Extract<ExportContent, { kind: 'text' }>).text;
-const decode = (file: ExportFile) => PNG.sync.read(encodeExport(image(file)));
-const pixel = (png: PNG, x: number, y: number) => [...png.data.subarray((y * png.width + x) * 4, (y * png.width + x) * 4 + 4)];
+/** The image as the service writes it: the preview enlarged by its scale. */
+const decode = (file: ExportFile) => { const content = image(file); return { width: content.width * content.scale, height: content.height * content.scale, data: enlarged(content) }; };
+const pixel = (png: { width: number; data: Uint8Array }, x: number, y: number) => [...png.data.subarray((y * png.width + x) * 4, (y * png.width + x) * 4 + 4)];
 /** The preview enlarged by nearest neighbor, as the downloaded file shows it. */
 function enlarged({ rgba, width, height, scale }: ImageContent): Buffer {
   const out = Buffer.alloc(width * scale * height * scale * 4);
@@ -186,43 +182,5 @@ describe('export plan', () => {
     expect(file('gpl').split('\n').slice(0, 5)).toEqual(['GIMP Palette', 'Name: Coin', 'Columns: 8', '#', ' 15  56  15\t#0F380F']);
     expect(file('hex')).toBe('0F380F\n306230\n8BAC0F\n9BBC0F\n');
     expect(file('pal').split('\r\n').slice(0, 4)).toEqual(['JASC-PAL', '0100', '4', '15 56 15']);
-  });
-});
-
-describe('download links', () => {
-  it('serve exactly what the export window previews for png, sheet, unity and tileset', async () => {
-    const { app } = await createApp({ databasePath: ':memory:', dataDir: join(tmpdir(), 'pixelator-export-plan'), logger: false });
-    try {
-      const post = async <T>(url: string, payload: Record<string, unknown>) => {
-        const response = await app.inject({ method: 'POST', url, payload });
-        expect(response.statusCode, response.body).toBe(200);
-        return response.json<T>();
-      };
-      const project = await post<Project>('/api/projects', { name: 'Previews', preset: 'game-boy' });
-      const slime = await post<AssetDetail>('/api/assets', { projectId: project.id, name: 'Slime #2', type: 'character', width: 4, height: 3, frames: [{ id: 'up', durationMs: 150 }, { id: 'down' }, { id: 'land' }], animationTags: [{ name: 'hop', from: 1, to: 2 }] });
-      const hopping = await post<ApplyResult>(`/api/assets/${slime.asset.id}/operations`, { expectedRevision: slime.revision.id, requestId: 'slime', editScope: { layerIds: ['body'] }, operations: [
-        { op: 'rows', layerId: 'body', frameId: 'up', x: 0, y: 0, rows: ['.11.', '1221', '1111'] },
-        { op: 'rows', layerId: 'body', frameId: 'down', x: 0, y: 0, rows: ['....', '1331', '1111'] },
-        { op: 'rows', layerId: 'body', frameId: 'land', x: 0, y: 0, rows: ['....', '....', '4444'] },
-      ] });
-      const meadow = await post<AssetDetail>('/api/assets', { projectId: project.id, name: 'Meadow', type: 'tileset', width: 4, height: 2, tileWidth: 2, tileHeight: 2 });
-      const grown = await post<ApplyResult>(`/api/assets/${meadow.asset.id}/operations`, { expectedRevision: meadow.revision.id, requestId: 'meadow', editScope: { layerIds: ['body'] }, operations: [{ op: 'rows', layerId: 'body', x: 0, y: 0, rows: ['1234', '4321'] }] });
-      // The requests the export window builds for each format.
-      const cases: [ExportSubject, ExportRequest][] = [
-        [hopping, { format: 'png', frameId: 'down', scale: 1 }],
-        [hopping, { format: 'png', frameId: 'land', scale: 3 }],
-        [hopping, { format: 'sheet', tag: 'hop', columns: 1, scale: 2, sheetJson: true }],
-        [hopping, { format: 'unity', tag: 'hop' }],
-        [grown, { format: 'tileset', extrude: 1, spacing: 2, targets: ['tsx'] }],
-      ];
-      for (const [detail, request] of cases) {
-        const [file] = planExport(detail, request); const preview = image(file);
-        const response = await app.inject(exportUrl(detail.asset.id, file, request));
-        expect([response.statusCode, response.headers['content-type'], response.headers['content-disposition']]).toEqual([200, file.mime, `attachment; filename="${file.name}"`]);
-        const download = PNG.sync.read(response.rawPayload);
-        expect([download.width, download.height]).toEqual([preview.width * preview.scale, preview.height * preview.scale]);
-        expect(Buffer.from(download.data).equals(enlarged(preview)), `${file.name} differs from its preview`).toBe(true);
-      }
-    } finally { await app.close(); }
   });
 });

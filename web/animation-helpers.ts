@@ -1,4 +1,4 @@
-import type { AnimationTag, PixelFrame } from '../src/types';
+import type { AnimationTag, PixelFrame } from './core/types';
 
 export type LoopMode = 'once' | 'cycle' | 'pingpong';
 export interface Playback { index: number; direction: 1 | -1; playing: boolean }

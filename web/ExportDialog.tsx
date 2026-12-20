@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { composite } from '../src/engine';
-import { framesFor } from '../src/export-layout';
-import { exportUrl, planExport } from '../src/export-plan';
-import type { ExportFile, ExportFormat, ExportKey, ExportRequest, ImageContent, TilesetTarget } from '../src/export-plan';
-import { PALETTE_FORMATS } from '../src/palette-formats';
-import type { PaletteFormat } from '../src/palette-formats';
-import type { AssetDetail, PixelDocument } from '../src/types';
+import { composite } from './core/engine';
+import { framesFor } from './core/export-layout';
+import { exportUrl, planExport } from './core/export-plan';
+import type { ExportFile, ExportFormat, ExportKey, ExportRequest, ImageContent, TilesetTarget } from './core/export-plan';
+import { PALETTE_FORMATS } from './core/palette-formats';
+import type { PaletteFormat } from './core/palette-formats';
+import type { AssetDetail, PixelDocument } from './core/types';
 import { msg, useT } from './i18n';
 import { Icon, IconButton } from './icons';
 import { fitScale } from './view-helpers';
 
-export type { ExportFormat } from '../src/export-plan';
+export type { ExportFormat } from './core/export-plan';
 interface Options { scale: number; frameId: string; tag: string; columns: number; sheetJson: boolean; targets: TilesetTarget[]; extrude: number; spacing: number; palette: PaletteFormat; background: 'checker' | 'dark' | 'light' }
 const DEFAULTS: Options = { scale: 1, frameId: '', tag: '', columns: 0, sheetJson: true, targets: ['tsx', 'tres'], extrude: 0, spacing: 0, palette: 'gpl', background: 'checker' };
 const STORAGE = 'pixelator.export';

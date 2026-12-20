@@ -40,7 +40,7 @@ claude mcp add --scope user pixelator -- cmd /c npm --prefix C:\path\to\Pixelato
 codex mcp add pixelator -- cmd /c npm --prefix C:\path\to\Pixelator run -s mcp:stdio
 ```
 
-On macOS and Linux leave out `cmd /c`. `-s` keeps npm's own output off the protocol stream. `PIXELATOR_URL` changes the service address (local addresses only).
+On macOS and Linux leave out `cmd /c`. `-s` keeps npm's own output off the protocol stream. After `npm run build`, the built service starts faster as the bridge itself: `C:\path\to\Pixelator\target\release\pixelator.exe stdio`. `PIXELATOR_URL` changes the service address (local addresses only).
 
 ## Tools for agents
 

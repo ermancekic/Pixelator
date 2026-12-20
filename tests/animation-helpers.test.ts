@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { nextFrameId, nextPlayback, onionFrames, playbackRange, tagHue, tagLanes, totalDuration } from '../web/animation-helpers.js';
 import type { Playback } from '../web/animation-helpers.js';
-import type { AnimationTag, PixelFrame } from '../src/types.js';
+import type { AnimationTag, PixelFrame } from '../web/core/types.js';
 
 const tag = (name: string, from: number, to: number): AnimationTag => ({ name, from, to, direction: 'forward', loop: true });
 const play = (index: number, direction: 1 | -1 = 1): Playback => ({ index, direction, playing: true });

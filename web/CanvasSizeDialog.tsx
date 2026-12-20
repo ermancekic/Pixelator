@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import type { Operation, PixelDocument, Rect } from '../src/types';
+import type { Operation, PixelDocument, Rect } from './core/types';
 import { msg, useT } from './i18n';
 import { anchorOffset } from './view-helpers';
 

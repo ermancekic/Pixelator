@@ -1,0 +1,19 @@
+[package]
+name = "pixelator-render"
+description = "Pixelator's images and files: PNG import and rendering, inspection sheets, GIF, sprite sheets and tileset formats"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+pixelator-engine.workspace = true
+indexmap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+png = "0.18"
+miniz_oxide = "0.8"
+
+[dev-dependencies]
+base64 = "0.23"

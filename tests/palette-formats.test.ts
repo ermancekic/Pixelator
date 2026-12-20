@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readPalette, writePalette } from '../src/palette-formats.js';
+import { readPalette, writePalette } from '../web/core/palette-formats.js';
 
 const palette = ['#00000000', '#0F380F', '#8bac0f', '#FFFFFF'];
 

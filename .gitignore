@@ -5,3 +5,4 @@ artifacts/
 *.sqlite*
 *.log
 .env
+target/

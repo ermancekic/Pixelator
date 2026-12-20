@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { applyOperations, createDocument } from '../src/engine.js';
-import { animatedTiles, godotTileset, tiledTileset, tiledTilesetXml, tilesetLayout, tilesetRgba, unityTilesetManifest } from '../src/tileset-formats.js';
-import type { EditScope, Operation, PixelDocument } from '../src/types.js';
+import { applyOperations, createDocument } from '../web/core/engine.js';
+import { animatedTiles, godotTileset, tiledTileset, tiledTilesetXml, tilesetLayout, tilesetRgba, unityTilesetManifest } from '../web/core/tileset-formats.js';
+import type { EditScope, Operation, PixelDocument } from '../web/core/types.js';
 
 const palette = ['#00000000', '#FF0000', '#00FF00'];
 const scope = (doc: PixelDocument): EditScope => ({ layerIds: doc.layers.map(layer => layer.id), allowLayerChanges: true, allowFrameChanges: true });

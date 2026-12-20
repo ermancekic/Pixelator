@@ -12,6 +12,7 @@
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-e0638d"></a>
   <a href="https://nodejs.org"><img alt="Node.js 24.13 or newer" src="https://img.shields.io/badge/Node.js-24.13%2B-2f9a5c"></a>
+  <a href="https://www.rust-lang.org/tools/install"><img alt="Rust 1.89 or newer" src="https://img.shields.io/badge/Rust-1.89%2B-2f9a5c"></a>
   <a href="docs/mcp.md"><img alt="MCP server" src="https://img.shields.io/badge/MCP-server-2a5ea8"></a>
 </p>
 
@@ -23,6 +24,7 @@
   <a href="docs/tiles.md#export"><img alt="Tiled" src="https://img.shields.io/badge/Tiled-b0683f"></a>
   <a href="docs/tiles.md#export"><img alt="Godot" src="https://img.shields.io/badge/Godot-b0683f"></a>
   <a href="docs/editor.md#export"><img alt="Unity" src="https://img.shields.io/badge/Unity-b0683f"></a>
+  <a href="https://www.rust-lang.org"><img alt="Rust" src="https://img.shields.io/badge/Rust-6e7199"></a>
   <a href="https://www.typescriptlang.org"><img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-6e7199"></a>
   <a href="https://react.dev"><img alt="React" src="https://img.shields.io/badge/React-6e7199"></a>
 </p>
@@ -78,7 +80,7 @@ From left to right: gpt-6.2-astra, claude-opus-5-5 and gemini-4-neon. [Prompt an
 
 ## Start
 
-Requires Node.js **24.13 or newer**.
+Requires Node.js **24.13 or newer** for the editor and Rust **1.89 or newer** with a C compiler for the service (it builds SQLite in).
 
 ```powershell
 npm install

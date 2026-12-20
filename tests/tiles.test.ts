@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { autotileLayout, blobMasks, composeTile, cornerMasks, edgeMasks, effectiveTerrain, missingCombinations, renderTerrainMap, templateRows, terrainMap, tileAt, tileGrid, tileRect, wangOf } from '../src/tiles.js';
-import type { KeyTile } from '../src/tiles.js';
-import type { Tileset } from '../src/types.js';
+import { autotileLayout, blobMasks, composeTile, cornerMasks, edgeMasks, effectiveTerrain, missingCombinations, renderTerrainMap, templateRows, terrainMap, tileAt, tileGrid, tileRect, wangOf } from '../web/core/tiles.js';
+import type { KeyTile } from '../web/core/tiles.js';
+import type { Tileset } from '../web/core/types.js';
 
 const keys = (): Record<KeyTile, number[]> => ({ single: [1, 1, 1, 1], horizontal: [2, 2, 2, 2], vertical: [3, 3, 3, 3], cross: [4, 4, 4, 4], fill: [5, 5, 5, 5] });
 const N = 1, NE = 2, E = 4, SE = 8, S = 16, SW = 32, W = 64, NW = 128;

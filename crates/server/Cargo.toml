@@ -1,0 +1,35 @@
+[package]
+name = "pixelator"
+description = "Pixelator's local service: HTTP API for the editor, MCP server for agents, SQLite storage and the stdio bridge"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "pixelator"
+path = "src/main.rs"
+
+[dependencies]
+pixelator-engine.workspace = true
+pixelator-render.workspace = true
+indexmap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time", "io-std", "io-util", "fs"] }
+futures-util = "0.3"
+tower-http = { version = "0.7", features = ["fs"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+sha2 = "0.11"
+uuid = { version = "1", features = ["v4"] }
+base64 = "0.23"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+regex = "1"
+ureq = { version = "3", default-features = false }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"

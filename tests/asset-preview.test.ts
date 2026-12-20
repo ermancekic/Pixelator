@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { applyOperations, createDocument } from '../src/engine.js';
+import { applyOperations, createDocument } from '../web/core/engine.js';
 import { onionPixels, paint } from '../web/AssetPreview.js';
 import { cel } from './helpers.js';
 
