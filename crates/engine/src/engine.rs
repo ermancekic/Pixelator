@@ -389,6 +389,8 @@ fn issue_at(code: &str, message: String, layer_id: Option<&str>, frame_id: Optio
     }
 }
 
+const INVALID_PIXELS: &str = "Pixels must contain exactly one valid palette index per canvas cell.";
+
 fn palette_issues(palette: &[String], max_colors: i64) -> Option<Issue> {
     let issue = |message: String| Some(Issue::error("INVALID_PALETTE", message));
     if palette.len() < 2 || palette.len() as i64 > max_colors + 1 {
@@ -882,8 +884,7 @@ fn validate_structure(doc: &PixelDocument) -> ValidationReport {
             if !valid {
                 issues.push(issue_at(
                     "INVALID_PIXELS",
-                    "Pixels must contain exactly one valid palette index per canvas cell."
-                        .to_string(),
+                    INVALID_PIXELS.to_string(),
                     Some(id),
                     Some(&frame.id),
                 ));
@@ -3357,15 +3358,7 @@ impl<'a> Edit<'a> {
                                 format!("Palette would change locked layer {}.", layer.id),
                             );
                         }
-                        // An index an earlier operation of the batch left outside the palette: TypeScript read
-                        // palette[index].toUpperCase() of undefined and failed with a TypeError, an internal error.
-                        None => {
-                            return Err(AppError::with_status(
-                                "INTERNAL_ERROR",
-                                "Cannot read properties of undefined (reading 'toUpperCase')",
-                                500,
-                            ));
-                        }
+                        None => return fail("INVALID_PIXELS", INVALID_PIXELS),
                     }
                 }
             }
@@ -3376,12 +3369,10 @@ impl<'a> Edit<'a> {
                 for layer in layers.iter() {
                     if let Some(pixels) = frame.cels.get_mut(&layer.id) {
                         for pixel in pixels.iter_mut() {
-                            // An index an earlier operation of the batch left outside the palette has no mapping;
-                            // TypeScript wrote undefined there, which fails validation. 255 lies outside every palette
-                            // shorter than 256 entries, so the batch fails the same way.
-                            *pixel = mapping
+                            let mapped = mapping
                                 .get(*pixel as usize)
-                                .map_or(u8::MAX, |&mapped| mapped as u8);
+                                .ok_or_else(|| AppError::new("INVALID_PIXELS", INVALID_PIXELS))?;
+                            *pixel = *mapped as u8;
                         }
                     }
                 }

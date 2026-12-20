@@ -74,6 +74,8 @@ function requireValue(condition: unknown, code: string, message: string): assert
   if (!condition) fail(code, message);
 }
 
+const INVALID_PIXELS = 'Pixels must contain exactly one valid palette index per canvas cell.';
+
 function paletteIssues(palette: unknown, maxColors: number): Issue[] {
   const issue = (message: string): Issue[] => [{ code: 'INVALID_PALETTE', severity: 'error', message }];
   if (!Array.isArray(palette) || palette.length < 2 || palette.length > maxColors + 1) return issue(`Palette must contain transparency and 1..${maxColors} opaque colors.`);
@@ -175,7 +177,7 @@ export function removeFrameFromTags(tags: AnimationTag[], index: number): Animat
   return tags.flatMap(tag => index < tag.from ? [{ ...tag, from: tag.from - 1, to: tag.to - 1 }] : index > tag.to ? [tag] : tag.from === tag.to ? [] : [{ ...tag, to: tag.to - 1 }]);
 }
 
-function compositeIndices(doc: PixelDocument, frame: PixelFrame): Uint8Array {
+export function compositeIndices(doc: PixelDocument, frame: PixelFrame): Uint8Array {
   const result = new Uint8Array(doc.width * doc.height);
   for (const layer of doc.layers) {
     if (!layer.visible) continue;
@@ -187,7 +189,7 @@ function compositeIndices(doc: PixelDocument, frame: PixelFrame): Uint8Array {
   return result;
 }
 
-function renderUnchecked(doc: PixelDocument, frame: PixelFrame): Uint8Array {
+export function renderUnchecked(doc: PixelDocument, frame: PixelFrame): Uint8Array {
   const result = new Uint8Array(doc.width * doc.height * 4);
   const pixels = new Uint32Array(result.buffer);
   const paletteBytes = new Uint8Array(doc.palette.length * 4);
@@ -250,7 +252,7 @@ function validateStructure(doc: PixelDocument): ValidationReport {
         const pixel = pixels[i];
         if (!integer(pixel) || pixel < 0 || pixel >= doc.palette.length) { pixelsValid = false; break; }
       }
-      if (!pixelsValid) error('INVALID_PIXELS', 'Pixels must contain exactly one valid palette index per canvas cell.', { layerId: id, frameId: frame.id });
+      if (!pixelsValid) error('INVALID_PIXELS', INVALID_PIXELS, { layerId: id, frameId: frame.id });
     }
   }
   issues.push(...tagIssues(doc.tags, doc.frames.length));
@@ -301,7 +303,7 @@ export function validateDocument(doc: PixelDocument): ValidationReport {
   return report;
 }
 
-function assertDocument(doc: PixelDocument): void {
+export function assertDocument(doc: PixelDocument): void {
   const report = validateStructure(doc);
   const error = report.issues.find(issue => issue.severity === 'error');
   if (error) fail(error.code, error.message);
@@ -958,11 +960,15 @@ function editDocument(original: PixelDocument, operations: Operation[], editScop
         requireValue(operation.remap === undefined || operation.remap === 'index' || operation.remap === 'nearest', 'INVALID_OPERATION', 'Palette remap must be index or nearest.');
         // index keeps every pixel's index; nearest moves each color to the closest color of the new palette.
         const mapping = doc.palette.map((hex, index) => operation.remap !== 'nearest' || index === 0 ? index : nearestColor(hex, operation.colors));
+        const mapped = (index: number) => {
+          requireValue(mapping[index] !== undefined, 'INVALID_PIXELS', INVALID_PIXELS);
+          return mapping[index];
+        };
         for (const layer of doc.layers) {
           if (!layer.locked) continue;
-          for (const frame of doc.frames) requireValue(frame.cels[layer.id].every(index => doc.palette[index].toUpperCase() === operation.colors[mapping[index]]?.toUpperCase()), 'LAYER_LOCKED', `Palette would change locked layer ${layer.id}.`);
+          for (const frame of doc.frames) requireValue(frame.cels[layer.id].every(index => operation.colors[mapped(index)]?.toUpperCase() === doc.palette[index].toUpperCase()), 'LAYER_LOCKED', `Palette would change locked layer ${layer.id}.`);
         }
-        if (operation.remap === 'nearest') for (const frame of doc.frames) for (const layer of doc.layers) frame.cels[layer.id] = frame.cels[layer.id].map(index => mapping[index]);
+        if (operation.remap === 'nearest') for (const frame of doc.frames) for (const layer of doc.layers) frame.cels[layer.id] = frame.cels[layer.id].map(mapped);
         // Roles belong to palette slots: an index-preserving change keeps them, a remapped palette starts without them.
         requireValue(operation.names === undefined || (Array.isArray(operation.names) && operation.names.length <= operation.colors.length && operation.names.every(item => item === null || (typeof item === 'string' && item.length <= MAX_COLOR_NAME))), 'INVALID_PALETTE_NAMES', `names runs parallel to colors, with texts of at most ${MAX_COLOR_NAME} characters or null.`);
         const given = paletteInfoIssues(undefined, operation.ramps, operation.colors.length);

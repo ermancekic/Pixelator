@@ -363,6 +363,38 @@ fn serves_one_file_per_route_key_named_and_described_as_in_its_full_export() {
 }
 
 #[test]
+fn gif_checks_scaled_dimensions_and_preserves_source_timing() {
+    let doc = create(CreateDocumentInput {
+        frames: Some(frames(&[("a", Some(10)), ("b", Some(35))])),
+        tags: Some(tags(json!([{"name":"once","from":0,"to":1,"loop":false}]))),
+        ..input(4096, 1)
+    });
+    let too_large = plan(&doc, json!({"format":"gif","scale":16}));
+    let error = too_large[0].content().unwrap_err();
+    assert_eq!(error.code, "RENDER_SIZE");
+    assert_eq!(
+        error.message,
+        "Scaled GIF dimensions must be between 1 and 65535 pixels."
+    );
+    let valid = plan(&doc, json!({"format":"gif","scale":8,"tag":"once"}));
+    let ExportContent::Gif(gif) = valid[0].content().unwrap() else {
+        panic!("expected GIF")
+    };
+    assert!(!gif.looping);
+    assert_eq!(
+        (gif.frames[0].duration_ms, gif.frames[1].duration_ms),
+        (10, 35)
+    );
+}
+
+#[test]
+fn picks_an_unused_gutter_when_all_preferred_colors_are_taken() {
+    use pixelator_render::export_layout::{GUTTER_CANDIDATES, gutter_color_for};
+    let palette = strings(&GUTTER_CANDIDATES);
+    assert_eq!(gutter_color_for(&palette, Some("#ff00fe")), "#FF00FD");
+}
+
+#[test]
 fn writes_unity_textures_at_1x_and_leaves_scale_out_of_their_links_only() {
     let walk = walk();
     let files = plan(
@@ -385,12 +417,12 @@ fn writes_unity_textures_at_1x_and_leaves_scale_out_of_their_links_only() {
         ..ExportOptions::default()
     };
     assert_eq!(
-        export_url("asset_1", texture.key, texture.unscaled, &link),
-        "/api/assets/asset_1/export?format=sheet&tag=walk"
+        texture.url(&link),
+        "/api/assets/asset_0123456789abcdef/export?format=sheet&revisionId=rev_fedcba9876543210&assetName=Hero+Knight+%231&tag=walk"
     );
     assert_eq!(
-        export_url("asset_1", manifest.key, manifest.unscaled, &link),
-        "/api/assets/asset_1/export?format=unity&tag=walk&scale=4"
+        manifest.url(&link),
+        "/api/assets/asset_0123456789abcdef/export?format=unity&revisionId=rev_fedcba9876543210&assetName=Hero+Knight+%231&tag=walk&scale=4"
     );
     let still = still();
     let single = &plan(&still, json!({ "format": "unity", "scale": 4 }))[0];
@@ -418,8 +450,13 @@ fn writes_unity_textures_at_1x_and_leaves_scale_out_of_their_links_only() {
         frame_id: Some(String::new()),
     };
     assert_eq!(
-        export_url("a", ExportKey::Tileset, false, &options),
-        "/api/assets/a/export?format=tileset&columns=2&scale=3&extrude=1&spacing=0&pixelsPerUnit=16"
+        export_url(
+            subject(&walk, "Hero Knight #1"),
+            ExportKey::Tileset,
+            false,
+            &options
+        ),
+        "/api/assets/asset_0123456789abcdef/export?format=tileset&revisionId=rev_fedcba9876543210&assetName=Hero+Knight+%231&columns=2&scale=3&extrude=1&spacing=0&pixelsPerUnit=16"
     );
 }
 

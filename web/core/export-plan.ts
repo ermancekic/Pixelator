@@ -1,4 +1,5 @@
-import { composite, readIndices } from './engine.js';
+import { assertDocument, composite, compositeIndices, getFrame } from './engine.js';
+import { AppError } from './errors.js';
 import { framesFor, gifFrameIds, sheetLayout, sheetRaster } from './export-layout.js';
 import type { SheetLayout } from './export-layout.js';
 import { writePalette } from './palette-formats.js';
@@ -122,21 +123,34 @@ export function exportFile(subject: ExportSubject, key: ExportKey, options: Expo
 }
 
 /** The download route for one file: its key, then the given options in route order without empty ones; unscaled files drop scale, so the link serves what was written. */
-export function exportUrl(assetId: string, file: Pick<ExportFile, 'key' | 'unscaled'>, options: ExportOptions = {}): string {
-  const query = new URLSearchParams({ format: file.key });
+export function exportUrl({ asset, revision }: ExportSubject, file: Pick<ExportFile, 'key' | 'unscaled'>, options: ExportOptions = {}): string {
+  const query = new URLSearchParams({ format: file.key, revisionId: revision.id, assetName: asset.name });
   for (const option of LINK_OPTIONS) {
     const value = options[option];
     if (value !== undefined && value !== '' && !(option === 'scale' && file.unscaled)) query.append(option, String(value));
   }
-  return `/api/assets/${assetId}/export?${query}`;
+  return `/api/assets/${asset.id}/export?${query}`;
+}
+
+/** The GIF encoder rounds to hundredths of a second and clamps short frames to 20 ms. */
+export const gifDelayMs = (durationMs: number) => Math.max(2, Math.round(durationMs / 10)) * 10;
+
+export function gifScaleFits(doc: PixelDocument, scale: number): boolean {
+  return doc.width >= 1 && doc.height >= 1 && Math.max(doc.width, doc.height) * scale <= 65535;
 }
 
 /** All frames or one tag in its playback direction; a tag's loop flag decides whether the GIF loops. */
 function gifContent(document: PixelDocument, tagName: string | undefined, scale: number): GifContent {
+  if (!Number.isInteger(scale) || scale < 1 || scale > 16) throw new AppError('RENDER_SIZE', 'GIF zoom must be a whole number from 1 to 16.');
+  if (!gifScaleFits(document, scale)) throw new AppError('RENDER_SIZE', 'Scaled GIF dimensions must be between 1 and 65535 pixels.');
+  assertDocument(document);
   const tag = tagName === undefined ? undefined : document.tags.find(item => item.name === tagName);
   return {
     kind: 'gif', width: document.width, height: document.height, palette: document.palette, scale, loop: tag?.loop ?? true,
-    frames: gifFrameIds(document, tagName).map(id => ({ frameId: id, durationMs: document.frames.find(frame => frame.id === id)!.durationMs, indices: () => readIndices(document, undefined, id) })),
+    frames: gifFrameIds(document, tagName).map(id => {
+      const frame = getFrame(document, id);
+      return { frameId: id, durationMs: frame.durationMs, indices: () => compositeIndices(document, frame) };
+    }),
   };
 }
 

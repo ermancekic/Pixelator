@@ -1,7 +1,7 @@
 //! Tileset layout and file formats behind the export plan (export_plan.rs).
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use pixelator_engine::engine::{composite, read_indices};
+use pixelator_engine::engine::{assert_document, composite_indices, render_frame};
 use pixelator_engine::errors::{AppError, AppResult};
 use pixelator_engine::tiles::{CENTER, WANG_POSITIONS, effective_terrain, tile_grid, tile_rect};
 use pixelator_engine::types::{PixelDocument, Rect, TerrainMode, TileInfo, Tileset};
@@ -59,11 +59,12 @@ pub fn animated_tiles(doc: &PixelDocument) -> AppResult<Vec<i64>> {
     if doc.frames.len() < 2 {
         return Ok(Vec::new());
     }
+    assert_document(doc)?;
     let rasters = doc
         .frames
         .iter()
-        .map(|frame| read_indices(doc, None, Some(&frame.id)))
-        .collect::<AppResult<Vec<_>>>()?;
+        .map(|frame| composite_indices(doc, frame))
+        .collect::<Vec<_>>();
     let width = doc.width as usize;
     let mut result = Vec::new();
     for id in 0..count {
@@ -154,9 +155,10 @@ pub fn tileset_rgba(
     };
     let tileset = require_tileset(doc)?;
     let (tw, th, e) = (layout.tile_width, layout.tile_height, layout.extrude);
+    assert_document(doc)?;
     let mut rgba = vec![0u8; (layout.image_width * layout.image_height * 4) as usize];
     for f in 0..layout.frames {
-        let frame = composite(doc, Some(&doc.frames[f as usize].id))?;
+        let frame = render_frame(doc, &doc.frames[f as usize]);
         for local in 0..layout.tiles_per_frame {
             let source = tile_rect(tileset.tile_width, tileset.tile_height, doc.width, local);
             let (ox, oy) = tile_origin(&layout, local + f * layout.tiles_per_frame);
@@ -516,12 +518,13 @@ pub fn godot_tileset(
 ) -> AppResult<String> {
     let tileset = require_tileset(doc)?;
     let (tw, th) = (layout.tile_width, layout.tile_height);
+    assert_document(doc)?;
     let rasters = doc
         .frames
         .iter()
         .take(layout.frames.max(0) as usize)
-        .map(|frame| read_indices(doc, None, Some(&frame.id)))
-        .collect::<AppResult<Vec<_>>>()?;
+        .map(|frame| composite_indices(doc, frame))
+        .collect::<Vec<_>>();
     let width = doc.width as usize;
     let used = |id: i64| {
         let area = tile_rect(tileset.tile_width, tileset.tile_height, doc.width, id);

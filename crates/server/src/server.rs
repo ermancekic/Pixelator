@@ -787,8 +787,21 @@ async fn update_asset(
     ok_json(with_store(&state, move |store, _| store.update_asset(&id, input)).await?)
 }
 
-async fn delete_asset(State(state): State<Shared>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    ok_json(with_store(&state, move |store, _| store.delete_asset(&id)).await?)
+async fn delete_asset(
+    State(state): State<Shared>,
+    UrlPath(id): UrlPath<String>,
+    RawQuery(query): RawQuery,
+) -> ApiResult {
+    let query = parse_with(
+        &schema::object(vec![("expectedName", crate::contracts::name().optional())]),
+        query_object(query),
+    )?;
+    ok_json(
+        with_store(&state, move |store, _| {
+            store.delete_asset(&id, mcp::opt_str(&query, "expectedName"))
+        })
+        .await?,
+    )
 }
 
 async fn apply(

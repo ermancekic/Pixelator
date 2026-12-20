@@ -453,7 +453,7 @@ pub fn render_tile_sheet(
     let mut rgba = composite(document, frame_id)?;
     fill_transparent(&mut rgba, background);
     let gutter_color = gutter_color_for(&document.palette, background);
-    let gutter = rgba_of(gutter_color);
+    let gutter = rgba_of(&gutter_color);
     let mut out = vec![0u8; (width.max(0) * height.max(0) * 4) as usize];
     for pixel in out.as_chunks_mut::<4>().0 {
         pixel.copy_from_slice(&gutter);
@@ -470,7 +470,7 @@ pub fn render_tile_sheet(
         png: encode_png(width, height, &out, scale)?,
         width: width * scale,
         height: height * scale,
-        gutter_color: Some(gutter_color.to_string()),
+        gutter_color: Some(gutter_color),
         map: None,
     })
 }

@@ -250,6 +250,16 @@ describe('local edit guarantees and atomicity', () => {
     expect(() => previewOperations(doc, operations, scope)).toThrow('INVALID_PIXELS');
   });
 
+  it('rejects a missing palette mapping even when 255 is a valid index', () => {
+    const doc = make(1, 1); cel(doc)[0] = 2;
+    const ops: Operation[] = [{ op: 'palette', colors: big(1) }, { op: 'palette', colors: big(255), maxColors: 255, remap: 'nearest' }];
+    const scope = { layerIds: ['base'], allowPaletteChanges: true };
+    for (const apply of [applyOperations, previewOperations]) {
+      expect(() => apply(doc, ops, scope)).toThrow('INVALID_PIXELS: operations[1] (palette): Pixels must contain exactly one valid palette index per canvas cell.');
+    }
+    expect(cel(doc)[0]).toBe(2);
+  });
+
   it('includes rendered visibility changes and stored palette changes in the pixel diff', () => {
     const doc = createDocument({ width: 3, height: 1, palette, layers: [{ id: 'base', name: 'Base' }, { id: 'top', name: 'Top' }] });
     setCel(doc, 0, [1, 0, 1]); setCel(doc, 1, [2, 2, 0]);

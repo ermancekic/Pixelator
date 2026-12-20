@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { collisionPatch, terrainOperations } from '../web/TilePanel.js';
+import { applyOperations, createDocument } from '../web/core/engine.js';
 import { autotileLayout, blobMasks, composeTile, cornerMasks, edgeMasks, effectiveTerrain, missingCombinations, renderTerrainMap, templateRows, terrainMap, tileAt, tileGrid, tileRect, wangOf } from '../web/core/tiles.js';
 import type { KeyTile } from '../web/core/tiles.js';
 import type { Tileset } from '../web/core/types.js';
@@ -7,6 +9,33 @@ const keys = (): Record<KeyTile, number[]> => ({ single: [1, 1, 1, 1], horizonta
 const N = 1, NE = 2, E = 4, SE = 8, S = 16, SW = 32, W = 64, NW = 128;
 
 describe('tile grid and terrain sets', () => {
+  it('preserves collision rectangles when renaming a tile or editing the first rectangle', () => {
+    const first = { x: 0, y: 0, width: 4, height: 1 };
+    const second = { ...first, y: 2 };
+    const current = [first, second];
+    expect(collisionPatch(current, 'custom', { ...first }, 4, 4)).toEqual({});
+    const changed = { ...first, width: 2 };
+    expect(collisionPatch(current, 'custom', changed, 4, 4)).toEqual({ collision: [changed, second] });
+    expect(collisionPatch(current, 'none', first, 4, 4)).toEqual({ collision: null });
+  });
+
+  it('keeps terrain identities across simultaneous deletions, additions, mode changes and renames', () => {
+    const doc = createDocument({ width: 3, height: 1, tileSize: { width: 1, height: 1 } });
+    const grid = doc.tileset!;
+    grid.terrains = ['Grass', 'Sand', 'Water'].map(name => ({ name, color: '#AABBCC' }));
+    grid.tiles = [
+      { id: 0, terrain: [1, 0, 0, 0, 0, 0, 0, 0, 1] },
+      { id: 1, name: 'Beach', terrain: [2, 0, 0, 0, 0, 0, 0, 0, 2] },
+      { id: 2, terrain: [3, 3, 0, 0, 0, 0, 0, 0, 3] },
+    ];
+    const operations = terrainOperations(grid, 'edge', [
+      { ...grid.terrains[0], source: 1 }, { ...grid.terrains[2], source: 3, name: 'Lake' }, { ...grid.terrains[1], source: 0 },
+    ]);
+    const result = applyOperations(doc, operations, { layerIds: ['base'], allowLayerChanges: true }).document.tileset!;
+    expect(result.terrains.map(item => item.name)).toEqual(['Grass', 'Lake', 'Sand']);
+    expect(result.tiles).toEqual([grid.tiles[0], { id: 1, name: 'Beach' }, { id: 2, terrain: [2, 0, 0, 0, 0, 0, 0, 0, 2] }]);
+  });
+
   it('addresses tiles row by row', () => {
     const grid = { tileWidth: 16, tileHeight: 8 };
     expect(tileGrid(grid, 64, 24)).toEqual({ columns: 4, rows: 3, count: 12 });

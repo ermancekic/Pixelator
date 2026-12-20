@@ -5,6 +5,17 @@ export interface Playback { index: number; direction: 1 | -1; playing: boolean }
 export interface FrameRange { first: number; last: number }
 export interface OnionSettings { before: number; after: number }
 
+/** A confirmed strip includes all square cells, even fully transparent ones at the end. */
+export function stripFrames(base64: string) {
+  const header = atob(base64.slice(0, 32));
+  if (header.length < 24 || !header.startsWith('\x89PNG')) return null;
+  const view = new DataView(Uint8Array.from(header, byte => byte.charCodeAt(0)).buffer);
+  const width = view.getUint32(16), height = view.getUint32(20);
+  const size = Math.min(width, height), frameCount = Math.max(width, height) / size;
+  if (!Number.isInteger(frameCount) || frameCount < 2 || frameCount > 64) return null;
+  return { frameWidth: size, frameHeight: size, frameCount };
+}
+
 /** All frames, or with onlyTag the first tag containing the current frame (Pixelorama's calculate_start_end). */
 export function playbackRange(frameCount: number, tags: AnimationTag[], index: number, onlyTag: boolean): FrameRange {
   const tag = onlyTag ? tags.find(item => index >= item.from && index <= item.to) : undefined;

@@ -1,6 +1,6 @@
 //! Layout and pixels of frames in a sheet, shared by the export plan and the inspection images.
 //! Onion tints follow Pixelorama's blue (previous) / red (next) mode and fade with distance.
-use pixelator_engine::engine::{composite, read_indices};
+use pixelator_engine::engine::{assert_document, composite_indices, render_frame};
 use pixelator_engine::errors::{AppError, AppResult};
 use pixelator_engine::types::{PixelDocument, PixelFrame, TagDirection};
 use serde::{Deserialize, Serialize};
@@ -42,7 +42,7 @@ pub struct SheetOptions {
 }
 
 /// The first gutter candidate that is neither a palette color nor the inspection background.
-pub fn gutter_color_for(palette: &[String], background: Option<&str>) -> &'static str {
+pub fn gutter_color_for(palette: &[String], background: Option<&str>) -> String {
     let taken: Vec<String> = palette
         .iter()
         .map(String::as_str)
@@ -51,8 +51,10 @@ pub fn gutter_color_for(palette: &[String], background: Option<&str>) -> &'stati
         .collect();
     GUTTER_CANDIDATES
         .into_iter()
-        .find(|color| !taken.iter().any(|taken| taken == color))
-        .unwrap_or(GUTTER_CANDIDATES[0])
+        .map(str::to_owned)
+        .chain((0..=taken.len()).map(|index| format!("#{:06X}", 0xFF00FE - index)))
+        .find(|color| !taken.contains(color))
+        .expect("one more candidate than occupied colors")
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -114,8 +116,8 @@ pub fn sheet_layout(document: &PixelDocument, options: &SheetOptions) -> AppResu
         ));
     }
     let rows = (total + count - 1) / count;
-    let gutter_color = (gutter != 0)
-        .then(|| gutter_color_for(&document.palette, options.background.as_deref()).to_string());
+    let gutter_color =
+        (gutter != 0).then(|| gutter_color_for(&document.palette, options.background.as_deref()));
     Ok(SheetLayout {
         columns: count,
         rows,
@@ -224,6 +226,7 @@ pub fn sheet_raster(
     transform: Option<PixelTransform<'_>>,
 ) -> AppResult<SheetRaster> {
     let layout = sheet_layout(document, options)?;
+    assert_document(document)?;
     let (width, height) = (layout.width, layout.height);
     let mut out = vec![0u8; (width * height * 4) as usize];
     if let Some(gutter) = &layout.gutter_color {
@@ -247,8 +250,9 @@ pub fn sheet_raster(
             .frames
             .iter()
             .position(|frame| frame.id == cell.frame_id)
-            .map_or(-1, |index| index as i64);
-        let mut rgba = composite(document, Some(&cell.frame_id))?;
+            .expect("layout contains document frames") as i64;
+        let frame = &document.frames[index as usize];
+        let mut rgba = render_frame(document, frame);
         if let Some(transform) = transform {
             transform(&mut rgba);
         }
@@ -271,9 +275,9 @@ pub fn sheet_raster(
                 }
                 distance -= 1;
             }
-            let visible = read_indices(document, None, Some(&cell.frame_id))?;
+            let visible = composite_indices(document, frame);
             for (frame, color) in ghosts {
-                let mask = read_indices(document, None, Some(&document.frames[frame].id))?;
+                let mask = composite_indices(document, &document.frames[frame]);
                 let color = rgba_of(color);
                 for (i, (&ghost, &shown)) in mask.iter().zip(visible.iter()).enumerate() {
                     if ghost != 0 && shown == 0 {

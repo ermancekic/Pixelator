@@ -1,12 +1,34 @@
 import { describe, expect, it } from 'vitest';
 import { applyOperations, createDocument } from '../web/core/engine.js';
-import { appendStroke, brushOffsets, ditheredFill, mirroredShapes, paintedRegion, patternAt, patternPoints, shadePoints, shadeRamp, strokePixels, wrappedRegion } from '../web/drawing-helpers.js';
+import { appendStroke, brushOffsets, ditheredFill, mirroredShapes, paintedRegion, patternAt, patternPoints, replaceOperations, shadePoints, shadeRamp, strokePixels, wrappedRegion } from '../web/drawing-helpers.js';
 import type { DitheredFill } from '../web/drawing-helpers.js';
 import { rectSelection, selectionScope } from '../web/selection-helpers.js';
 import type { Selection } from '../web/selection-helpers.js';
 import type { Pattern } from '../web/drawing-helpers.js';
 import type { Point } from '../web/view-helpers.js';
 import { cel } from './helpers.js';
+
+describe('color replacement', () => {
+  it('replaces across 816 frame and layer pairs in one batch', () => {
+    const layers = Array.from({ length: 17 }, (_, i) => ({ id: 'l' + i, name: 'Layer ' + i }));
+    const frames = Array.from({ length: 48 }, (_, i) => ({ id: 'f' + i }));
+    const doc = createDocument({ width: 1, height: 1, layers, frames });
+    const ops = replaceOperations(doc, doc.layers, doc.frames, 0, 1, null);
+    expect(ops).toHaveLength(17);
+    const result = applyOperations(doc, ops, { layerIds: layers.map(layer => layer.id) });
+    expect(result.document.frames.flatMap(frame => Object.values(frame.cels).map(raster => raster[0]))).toEqual(Array(816).fill(1));
+  });
+
+  it('only includes matches inside the selection on unlocked layers', () => {
+    const doc = createDocument({ width: 2, height: 1, layers: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], frames: [{ id: 'one' }, { id: 'two' }] });
+    doc.layers[1].locked = true;
+    doc.frames[0].cels.a[0] = 1;
+    const selection: Selection = { rect: { x: 0, y: 0, width: 2, height: 1 }, mask: new Uint8Array([1, 0]) };
+    expect(replaceOperations(doc, doc.layers, doc.frames, 0, 1, selection)).toEqual([
+      { op: 'replace', layerId: 'a', frameIds: ['two'], from: 0, to: 1, rect: selection.rect },
+    ]);
+  });
+});
 
 describe('drawing symmetry', () => {
   it('reflects coordinates around even and odd canvas centers without duplicate middle pixels', () => {

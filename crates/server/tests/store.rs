@@ -120,6 +120,11 @@ mod durable_revisions_and_request_replay {
             .unwrap();
         store.record_review(&run.id, json!({ "revisionId": painted.revision.id, "observations": "The body is visible; the sword is unfinished.", "issues": ["Add sword"] })).unwrap();
         let history = store.list_revisions(&detail.asset.id).unwrap();
+        let Err(failure) = Store::open(path) else {
+            panic!("a second owner ran recovery")
+        };
+        assert_eq!(failure.code, "DATABASE_IN_USE");
+        assert_eq!(store.get_run(&run.id).unwrap().status, RunStatus::Active);
         drop(store);
 
         let reopened = open(path);
@@ -142,6 +147,67 @@ mod durable_revisions_and_request_replay {
             &json_of(&reopened.resume_run(&run.id).unwrap()),
             &json!({ "status": "active", "inspectedRevisionId": ABSENT }),
         );
+    }
+
+    #[test]
+    fn replay_keeps_the_original_metadata_after_a_resize_and_rename() {
+        let (store, _, detail) = setup();
+        let id = &detail.asset.id;
+        let edit = request(&detail.revision.id, "paint", json!({}));
+        let first = store.apply(id, edit.clone()).unwrap();
+        store
+            .apply(
+                id,
+                request(
+                    &first.revision.id,
+                    "resize",
+                    json!({
+                        "editScope": { "layerIds": ["body"], "allowLayerChanges": true },
+                        "operations": [{ "op": "resize_canvas", "width": 12, "height": 10 }]
+                    }),
+                ),
+            )
+            .unwrap();
+        store
+            .update_asset(id, json!({"name":"Renamed","tags":["later"]}))
+            .unwrap();
+        assert_eq!(parts(store.apply(id, edit.clone()).unwrap()), parts(first));
+
+        store
+            .db()
+            .execute("UPDATE requests SET data=json_remove(data,'$.asset')", [])
+            .unwrap();
+        let legacy = store.apply(id, edit).unwrap();
+        assert_eq!(
+            (legacy.asset.style.width, legacy.asset.style.height),
+            (8, 8)
+        );
+    }
+
+    #[test]
+    fn maximum_length_labels_round_trip_after_restore_including_legacy_bundles() {
+        let (store, project, detail) = setup();
+        let id = &detail.asset.id;
+        let label = format!("{}💎{}", "x".repeat(289), "y".repeat(9));
+        let painted = store
+            .apply(
+                id,
+                request(&detail.revision.id, "long", json!({"label":label})),
+            )
+            .unwrap();
+        let restored = store.restore(id, json!({
+            "revisionId": painted.revision.id, "expectedRevision": painted.revision.id, "requestId": "restore"
+        })).unwrap();
+        assert_eq!(
+            restored.revision.label,
+            format!("Restored: {}", "x".repeat(289))
+        );
+        let mut bundle = bundle_of(&store, &project.id);
+        store.import_project(bundle.clone()).unwrap();
+        bundle["revisions"][0]["label"] = json!(format!("Restored: Restored: {label}"));
+        store.import_project(bundle.clone()).unwrap();
+        bundle["revisions"][0]["label"] = json!("x".repeat(301));
+        app_error(store.import_project(bundle), "INVALID_INPUT", 400);
     }
 
     #[test]
@@ -272,7 +338,7 @@ mod asset_and_project_deletion {
         let changes = changes_of(&mut store);
 
         assert_json_eq(
-            &store.delete_asset(&detail.asset.id).unwrap(),
+            &store.delete_asset(&detail.asset.id, None).unwrap(),
             &json!({ "id": detail.asset.id, "projectId": project.id }),
         );
         app_error(store.get_asset(&detail.asset.id), "NOT_FOUND", 404);
@@ -296,7 +362,7 @@ mod asset_and_project_deletion {
             &json!(*changes.lock().unwrap()),
             &json!([{ "type": "asset-deleted", "projectId": project.id, "assetId": detail.asset.id }]),
         );
-        app_error(store.delete_asset(&detail.asset.id), "NOT_FOUND", 404);
+        app_error(store.delete_asset(&detail.asset.id, None), "NOT_FOUND", 404);
         assert_eq!(changes.lock().unwrap().len(), 1);
         assert_ne!(
             store
@@ -392,7 +458,7 @@ mod asset_and_project_deletion {
             .unwrap();
 
         let failure = if target == "asset" {
-            store.delete_asset(&detail.asset.id)
+            store.delete_asset(&detail.asset.id, None)
         } else {
             store.delete_project(&project.id)
         }
@@ -1044,7 +1110,7 @@ mod documents_stored_before_animation_support {
         );
         assert_json_eq(
             &serde_json::from_str(&stored[0]).unwrap(),
-            &json!({ "revisionId": painted.revision.id, "diff": json_of(&painted.diff) }),
+            &json!({ "revisionId": painted.revision.id, "asset": painted.asset, "diff": json_of(&painted.diff) }),
         );
         // Requests saved before compact replay records held the whole response, including a version 1 document.
         let legacy_response = json!({

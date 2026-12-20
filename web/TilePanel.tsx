@@ -3,7 +3,7 @@ import type { CSSProperties, MouseEvent as ReactMouseEvent } from 'react';
 import { readIndices } from './core/engine';
 import { activeSlots, blobMasks, CENTER, cornerMasks, edgeMasks, KEY_TILES, MAX_TERRAINS, missingCombinations, PREVIEW_SHAPE, renderTerrainMap, TEMPLATE_COLUMNS, templateRows, TERRAIN_COLORS, terrainMap, tileGrid } from './core/tiles';
 import type { AutotileTemplate } from './core/tiles';
-import type { Operation, PixelDocument, Rect, TerrainMode, TerrainType, TileInfo } from './core/types';
+import type { Operation, PixelDocument, Rect, TerrainMode, TerrainType, TileInfo, TileInfoInput, Tileset } from './core/types';
 import { msg, useT } from './i18n';
 import { Icon } from './icons';
 
@@ -25,6 +25,33 @@ const presetOf = (collision: Rect[] | undefined, w: number, h: number): Collisio
   if (collision.length > 1) return 'custom';
   return (['full', 'top', 'bottom', 'left', 'right'] as const).find(preset => JSON.stringify(presetRect(preset, w, h)) === JSON.stringify(collision[0])) ?? 'custom';
 };
+/** Only the first custom rectangle is editable here. A preset explicitly replaces the whole list. */
+export function collisionPatch(current: Rect[] | undefined, choice: Collision, custom: Rect, w: number, h: number): Pick<TileInfoInput, 'collision'> {
+  if (choice === presetOf(current, w, h) && (choice !== 'custom' || JSON.stringify(custom) === JSON.stringify(current?.[0]))) return {};
+  if (choice === 'custom') return { collision: [custom, ...current?.slice(1) ?? []] };
+  const rect = presetRect(choice, w, h);
+  return { collision: rect ? [rect] : null };
+}
+
+type TerrainDraft = TerrainType & { source: number };
+const terrainDrafts = (list: TerrainType[]) => list.map((item, index) => ({ ...item, source: index + 1 }));
+
+/** Names and colors are editable. Only the original slot identifies a surviving terrain. */
+export function terrainOperations(tileset: Tileset, mode: TerrainMode, drafts: TerrainDraft[]): Operation[] {
+  const terrains = drafts.map(({ name, color }) => ({ name: name.trim(), color }));
+  const operations: Operation[] = [{ op: 'tileset', terrainMode: mode, terrains }];
+  const positions = new Map(drafts.map(({ source }, index) => [source, index + 1]));
+  const slots = activeSlots(mode);
+  const patches: TileInfoInput[] = [];
+  for (const tile of tileset.tiles) {
+    if (!tile.terrain) continue;
+    const terrain = tile.terrain.map((value, slot) => value && (slot === CENTER || slots.includes(slot)) ? positions.get(value) ?? 0 : 0);
+    if (terrain.some((value, slot) => value !== tile.terrain![slot])) patches.push({ id: tile.id, terrain: terrain.some(Boolean) ? terrain : null });
+  }
+  for (let i = 0; i < patches.length; i += 4096) operations.push({ op: 'tile_properties', tiles: patches.slice(i, i + 4096) });
+  return operations;
+}
+
 // Edited test maps survive switching assets during the session.
 const shapes = new Map<string, string[]>();
 
@@ -34,11 +61,11 @@ export function TilePanel({ assetId, doc, frameId, layerId, editable, canDraw, t
 }) {
   const t = useT(); const tileset = doc.tileset;
   const [size, setSize] = useState({ width: tileset?.tileWidth ?? 16, height: tileset?.tileHeight ?? 16 });
-  const [mode, setMode] = useState<TerrainMode>(tileset?.terrainMode ?? 'mixed'); const [terrains, setTerrains] = useState<TerrainType[]>(tileset?.terrains ?? []);
+  const [mode, setMode] = useState<TerrainMode>(tileset?.terrainMode ?? 'mixed'); const [terrains, setTerrains] = useState(() => terrainDrafts(tileset?.terrains ?? []));
   const [template, setTemplate] = useState<AutotileTemplate>('blob'); const [origin, setOrigin] = useState({ x: 0, y: 0 }); const [terrain, setTerrain] = useState(1); const [showKeys, setShowKeys] = useState(false);
   const [previewTerrain, setPreviewTerrain] = useState(1);
   const [shape, setShape] = useState<string[]>(() => shapes.get(assetId) ?? PREVIEW_SHAPE);
-  useEffect(() => { setSize({ width: tileset?.tileWidth ?? 16, height: tileset?.tileHeight ?? 16 }); setMode(tileset?.terrainMode ?? 'mixed'); setTerrains(tileset?.terrains ?? []); }, [tileset?.tileWidth, tileset?.tileHeight, tileset?.terrainMode, JSON.stringify(tileset?.terrains)]);
+  useEffect(() => { setSize({ width: tileset?.tileWidth ?? 16, height: tileset?.tileHeight ?? 16 }); setMode(tileset?.terrainMode ?? 'mixed'); setTerrains(terrainDrafts(tileset?.terrains ?? [])); }, [tileset?.tileWidth, tileset?.tileHeight, tileset?.terrainMode, JSON.stringify(tileset?.terrains)]);
   useEffect(() => { setShape(shapes.get(assetId) ?? PREVIEW_SHAPE); }, [assetId]);
   useEffect(() => { onHint(showKeys && tileset ? { template, ...origin } : null); }, [showKeys, template, origin.x, origin.y, !!tileset]);
   useEffect(() => () => onHint(null), []);
@@ -52,14 +79,20 @@ export function TilePanel({ assetId, doc, frameId, layerId, editable, canDraw, t
   const grid = tileGrid(tileset, doc.width, doc.height); const info: TileInfo | undefined = tile === null ? undefined : tileset.tiles.find(item => item.id === tile);
   const rows = templateRows(template); const fits = origin.x + TEMPLATE_COLUMNS <= grid.columns && origin.y + rows <= grid.rows;
   const grow: Operation[] = fits ? [] : [{ op: 'resize_canvas', width: Math.max(grid.columns, origin.x + TEMPLATE_COLUMNS) * tileset.tileWidth, height: Math.max(grid.rows, origin.y + rows) * tileset.tileHeight }];
-  const terrainsChanged = mode !== tileset.terrainMode || JSON.stringify(terrains) !== JSON.stringify(tileset.terrains);
+  const terrainsChanged = mode !== tileset.terrainMode || JSON.stringify(terrains) !== JSON.stringify(terrainDrafts(tileset.terrains));
+  const saveTerrains = async () => {
+    if (!await onApply(terrainOperations(tileset, mode, terrains), t('Terrains geändert'))) return;
+    const updated = (old: number) => Math.max(1, terrains.findIndex(item => item.source === old) + 1);
+    setTerrain(updated); setPreviewTerrain(updated);
+    setTerrains(terrainDrafts(terrains));
+  };
   return <section className="inspector-section tile-section">
     <div className="section-heading"><span>{t('KACHELN')}</span><span className="muted">{tileset.tileWidth} × {tileset.tileHeight} · {grid.columns} × {grid.rows}</span></div>
     {tile !== null && tile < grid.count ? <TileEditor key={`${tile}-${JSON.stringify(info)}`} id={tile} columns={grid.columns} info={info} doc={doc} editable={editable} onApply={onApply}/> : <p className="tile-hint">{t('Mit dem Kachel-Werkzeug eine Kachel wählen, um Name, Klasse, Kollision und Terrain festzulegen.')} <kbd>T</kbd></p>}
     <details className="compact-details"><summary>{t('Terrains')} <span className="preset-badge">{t(MODES.find(item => item.id === tileset.terrainMode)!.short)}</span></summary>
       <label>{t('Modus')}<select value={mode} onChange={event => setMode(event.target.value as TerrainMode)} disabled={!editable}>{MODES.map(item => <option key={item.id} value={item.id}>{t(item.label)}</option>)}</select></label>
       {terrains.map((item, i) => <div className="terrain-row" key={i}><input type="color" aria-label={t('Farbe von Terrain {number}', { number: i + 1 })} value={item.color} disabled={!editable} onChange={event => setTerrains(list => list.map((entry, j) => j === i ? { ...entry, color: event.target.value.toUpperCase() } : entry))}/><input aria-label={t('Name von Terrain {number}', { number: i + 1 })} value={item.name} maxLength={160} disabled={!editable} onChange={event => setTerrains(list => list.map((entry, j) => j === i ? { ...entry, name: event.target.value } : entry))}/><button className="icon-button" aria-label={t('Terrain {number} entfernen', { number: i + 1 })} title={t('Entfernen')} disabled={!editable} onClick={() => setTerrains(list => list.filter((_, j) => j !== i))}><Icon name="close" size={14}/></button></div>)}
-      <div className="palette-actions"><button className="button small" disabled={!editable || terrains.length >= MAX_TERRAINS} onClick={() => setTerrains(list => [...list, { name: `Terrain ${list.length + 1}`, color: TERRAIN_COLORS[list.length] }])}>{t('Terrain hinzufügen')}</button><button className="button small" disabled={!editable || !terrainsChanged || terrains.some(item => !item.name.trim())} onClick={() => void onApply([{ op: 'tileset', terrainMode: mode, terrains: terrains.map(item => ({ ...item, name: item.name.trim() })) }], t('Terrains geändert'))}>{t('Übernehmen')}</button></div>
+      <div className="palette-actions"><button className="button small" disabled={!editable || terrains.length >= MAX_TERRAINS} onClick={() => setTerrains(list => [...list, { source: 0, name: `Terrain ${list.length + 1}`, color: TERRAIN_COLORS[list.length] }])}>{t('Terrain hinzufügen')}</button><button className="button small" disabled={!editable || !terrainsChanged || terrains.some(item => !item.name.trim())} onClick={() => void saveTerrains()}>{t('Übernehmen')}</button></div>
       <p>{t('Entfernte Terrains und Positionen, die der Modus nicht liest, werden aus den Kacheln gelöscht.')}</p>
     </details>
     <details className="compact-details" onToggle={event => setShowKeys((event.target as HTMLDetailsElement).open)}><summary>{t('Autotile-Vorlage')}</summary>
@@ -87,11 +120,11 @@ function TileEditor({ id, columns, info, doc, editable, onApply }: { id: number;
   const [terrain, setTerrain] = useState<number[]>(info?.terrain ?? new Array(9).fill(0));
   const slots = activeSlots(tileset.terrainMode); const count = tileset.terrains.length;
   const cycle = (slot: number, step: number) => setTerrain(current => current.map((value, i) => i === slot ? (value + step + count + 1) % (count + 1) : value));
-  const rect = collision === 'custom' ? custom : presetRect(collision, w, h);
   const customValid = collision !== 'custom' || (custom.width >= 1 && custom.height >= 1 && custom.x >= 0 && custom.y >= 0 && custom.x + custom.width <= w && custom.y + custom.height <= h);
   const save = () => void onApply([{ op: 'tile_properties', tiles: [{
     id, name: name.trim() || null, type: type.trim() || null, probability: Number(probability) === 1 ? null : Number(probability),
-    collision: rect ? [rect] : null, terrain: terrain.some(Boolean) ? terrain : null,
+    ...collisionPatch(info?.collision, collision, custom, w, h),
+    terrain: terrain.some(Boolean) ? terrain : null,
   }] }], t('Kachel {id} geändert', { id }));
   return <div className="tile-editor">
     <div className="tile-editor-heading"><strong>{t('Kachel {id}', { id })}</strong><span className="muted">{t('Spalte {column} · Zeile {row}', { column: id % columns, row: Math.floor(id / columns) })}</span></div>
@@ -99,6 +132,7 @@ function TileEditor({ id, columns, info, doc, editable, onApply }: { id: number;
     <label title={t('Klasse bzw. Typ, den Engines auswerten (Tiled: type)')}>{t('Klasse')}<input value={type} maxLength={80} placeholder={t('z. B. ground')} disabled={!editable} onChange={event => setType(event.target.value)}/></label>
     <label title={t('Gewichtung, wenn mehrere Kacheln dasselbe Terrain-Muster haben')}>{t('Häufigkeit')}<input type="number" min="0" max="1000" step="0.1" value={probability} disabled={!editable} onChange={event => setProbability(event.target.value)}/></label>
     <label>{t('Kollision')}<select value={collision} disabled={!editable} onChange={event => setCollision(event.target.value as Collision)}>{COLLISIONS.map(item => <option key={item.id} value={item.id}>{t(item.label)}</option>)}</select></label>
+    {collision === 'custom' && (info?.collision?.length ?? 0) > 1 && <p className="tile-hint">{t('Hier bearbeitest du das erste Rechteck. Eine andere Vorgabe ersetzt alle Rechtecke.')}</p>}
     {collision === 'custom' && <div className="collision-fields">{(['x', 'y', 'width', 'height'] as const).map(key => <input key={key} type="number" min={key === 'x' || key === 'y' ? 0 : 1} aria-label={t('Kollision {field}', { field: key })} title={key} value={custom[key]} disabled={!editable} onChange={event => setCustom(current => ({ ...current, [key]: Number(event.target.value) }))}/>)}</div>}
     <div className="terrain-field"><span>{t('Terrain')}{!count && <small> {t('(zuerst Terrains anlegen)')}</small>}</span>
       <div className="terrain-widget" role="group" aria-label={t('Terrain-Labels der Kachel')}>{WIDGET.map(slot => {
