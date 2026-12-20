@@ -1,7 +1,7 @@
-import { nearestColor } from '../src/engine';
+import { nearestColor } from './core/engine';
 import { t } from './i18n';
-import { ROW_ALPHABET, rowSymbol } from '../src/raster-text';
-import type { Operation, Rect } from '../src/types';
+import { ROW_ALPHABET, rowSymbol } from './core/raster-text';
+import type { Operation, Rect } from './core/types';
 import { fromCanvasMask, selectionContains } from './selection-helpers';
 import type { Selection } from './selection-helpers';
 

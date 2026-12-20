@@ -1,5 +1,5 @@
-import { fillRegion } from '../src/engine';
-import type { Rect } from '../src/types';
+import { fillRegion } from './core/engine';
+import type { Rect } from './core/types';
 import { t } from './i18n';
 import type { Point } from './view-helpers';
 

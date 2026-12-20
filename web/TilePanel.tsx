@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, MouseEvent as ReactMouseEvent } from 'react';
-import { readIndices } from '../src/engine';
-import { activeSlots, blobMasks, CENTER, cornerMasks, edgeMasks, KEY_TILES, MAX_TERRAINS, missingCombinations, PREVIEW_SHAPE, renderTerrainMap, TEMPLATE_COLUMNS, templateRows, TERRAIN_COLORS, terrainMap, tileGrid } from '../src/tiles';
-import type { AutotileTemplate } from '../src/tiles';
-import type { Operation, PixelDocument, Rect, TerrainMode, TerrainType, TileInfo } from '../src/types';
+import { readIndices } from './core/engine';
+import { activeSlots, blobMasks, CENTER, cornerMasks, edgeMasks, KEY_TILES, MAX_TERRAINS, missingCombinations, PREVIEW_SHAPE, renderTerrainMap, TEMPLATE_COLUMNS, templateRows, TERRAIN_COLORS, terrainMap, tileGrid } from './core/tiles';
+import type { AutotileTemplate } from './core/tiles';
+import type { Operation, PixelDocument, Rect, TerrainMode, TerrainType, TileInfo } from './core/types';
 import { msg, useT } from './i18n';
 import { Icon } from './icons';
 

@@ -1,6 +1,6 @@
 # Testing and acceptance
 
-The automated checks run with `npm run typecheck`, `npm test` and `npm run build`. Passing them proves neither artistic quality nor image delivery to an agent client. The real run-throughs below are a separate acceptance; this document does not claim that it has already taken place.
+The automated checks run with `npm run typecheck`, `npm test` (the editor's tests with Vitest, the service's with `cargo test`) and `npm run build`. Passing them proves neither artistic quality nor image delivery to an agent client. The real run-throughs below are a separate acceptance; this document does not claim that it has already taken place.
 
 ## Technical integrity
 
@@ -37,7 +37,7 @@ The automated checks run with `npm run typecheck`, `npm test` and `npm run build
 | Clipboard | Copy/paste within an asset is pixel-identical; between palettes, colors are matched exactly, appended or approximated. Pasting as a layer is one revision; external PNGs from the system clipboard are read. |
 | Brushes, patterns, shading | Brush sizes and shapes, canvas-aligned patterns with an optional secondary color, and shading along palette/brightness; transparency stays unchanged when shading. A patterned fill covers exactly the pixels a plain fill would, also when a selection splits a region. |
 | Palette files and export | GPL/PAL/HEX/TXT are read and GPL/PAL/HEX are written; “Map pixels” replaces each pixel with the closest color. PNG, sheet and GIF can be exported at 1–16×; the sheet JSON addresses the enlarged image. |
-| Export window | Each format lists its files with their server URLs; the PNG, sheet, Unity and tileset preview is pixel-identical to the downloaded file, text formats show the file contents. The window, the download route and `export_asset` read one export plan (`src/export-plan.ts`), so file names, the Unity 1× rule and image references agree. Multiple files are all downloaded; unsuitable formats (sheet/GIF without animation, tileset without grid) are disabled. Settings persist. |
+| Export window | Each format lists its files with their server URLs; the PNG, sheet, Unity and tileset preview is pixel-identical to the downloaded file, text formats show the file contents. The download route and `export_asset` read one export plan (`crates/render/src/export_plan.rs`) and the window its TypeScript twin (`web/core/export-plan.ts`), so file names, the Unity 1× rule and image references agree. Multiple files are all downloaded; unsuitable formats (sheet/GIF without animation, tileset without grid) are disabled. Settings persist. |
 | Menu bar and settings | Menus via mouse and keyboard; items trigger the same commands as toolbars and shortcuts. Library, properties, timeline and grids can be hidden; language and view survive a reload. |
 | Language | English is the default. Every interface text has an English translation with the same placeholders; no German text appears in the English interface. Server messages are in English and translated in the German interface. |
 | Reference image | Behind/above the drawing, opacity and fit adjustable; no change to the document, revisions or exports. |

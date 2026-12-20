@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import type { Project, ProjectOverview } from '../src/types';
+import type { Project, ProjectOverview } from './core/types';
 import { localeOf, useLanguage, useT } from './i18n';
 import type { Translate } from './i18n';
 import { Icon, IconButton } from './icons';

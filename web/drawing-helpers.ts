@@ -1,6 +1,6 @@
 import { msg } from './i18n';
-import { createDocument, fillRegion, getFrame, previewOperations, readIndices } from '../src/engine';
-import type { Operation, PixelDocument, Rect } from '../src/types';
+import { createDocument, fillRegion, getFrame, previewOperations, readIndices } from './core/engine';
+import type { Operation, PixelDocument, Rect } from './core/types';
 import { selectionContains } from './selection-helpers';
 import type { Selection } from './selection-helpers';
 import type { Point } from './view-helpers';

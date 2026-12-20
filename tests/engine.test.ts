@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyOperations, composite, createDocument, DEFAULT_PALETTE, frameView, insertFrameIntoTags, nearestColor, previewOperations, readIndices, removeFrameFromTags, STYLE_PRESETS, upgradeDocument, validateDocument } from '../src/engine.js';
-import type { AnimationTag, EditScope, LegacyPixelDocument, Operation, PixelDocument } from '../src/types.js';
+import { applyOperations, composite, createDocument, DEFAULT_PALETTE, frameView, insertFrameIntoTags, nearestColor, previewOperations, readIndices, removeFrameFromTags, STYLE_PRESETS, upgradeDocument, validateDocument } from '../web/core/engine.js';
+import type { AnimationTag, EditScope, LegacyPixelDocument, Operation, PixelDocument } from '../web/core/types.js';
 import { cel, setCel } from './helpers.js';
 
 const palette = ['#00000000', '#FF0000', '#0000FF', '#FFFFFF'];

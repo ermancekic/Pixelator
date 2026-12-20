@@ -6,7 +6,7 @@ import { tagHue, tagLanes, totalDuration } from './animation-helpers';
 import type { LoopMode, OnionSettings } from './animation-helpers';
 import { msg, useT } from './i18n';
 import { Icon, IconButton } from './icons';
-import type { AnimationTag, AnimationTagInput, PixelDocument, TagDirection } from '../src/types';
+import type { AnimationTag, AnimationTagInput, PixelDocument, TagDirection } from './core/types';
 
 const CELL = 54;
 const loopLabels: Record<LoopMode, string> = { once: msg('Einmal'), cycle: msg('Schleife'), pingpong: 'Ping-Pong' };

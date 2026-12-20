@@ -1,7 +1,7 @@
 import { ResizablePanel } from './ResizablePanel';
 import { memo, useEffect, useRef, useState } from 'react';
-import { composite, getFrame, readIndices } from '../src/engine';
-import type { PixelDocument } from '../src/types';
+import { composite, getFrame, readIndices } from './core/engine';
+import type { PixelDocument } from './core/types';
 import { onionFrames } from './animation-helpers';
 import type { OnionSettings } from './animation-helpers';
 import { useT } from './i18n';
