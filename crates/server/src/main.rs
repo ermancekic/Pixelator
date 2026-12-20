@@ -33,10 +33,10 @@ async fn serve() -> Result<(), String> {
         port,
         web_dir: Some(root.join("dist").join("web")),
     };
-    let (app, state) = server::create_app(options).map_err(|error| error.to_string())?;
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
         .await
         .map_err(|error| format!("Cannot listen on 127.0.0.1:{port}: {error}"))?;
+    let (app, state) = server::create_app(options).map_err(|error| error.to_string())?;
     println!("Pixelator listening at http://127.0.0.1:{port}");
     server::spawn_session_cleanup(state.clone());
     let stopping = state.clone();

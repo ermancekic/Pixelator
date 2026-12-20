@@ -1,10 +1,9 @@
 //! The bytes of an image or GIF export file: PNG enlarged by nearest neighbor, or a GIF with index 0 transparent.
-use pixelator_engine::errors::{AppError, AppResult};
+use pixelator_engine::errors::AppResult;
 
 use crate::export_plan::{ExportContent, GifContent, ImageContent};
 use crate::gif::{GifFrame, encode_gif};
 use crate::images::encode_png;
-use crate::js;
 
 /// Image and GIF contents as file bytes. Data, text and project contents are written by the caller (JSON or text);
 /// passing one here is a caller bug and fails as an internal error.
@@ -24,14 +23,7 @@ pub fn encode_image(content: &ImageContent) -> AppResult<Vec<u8>> {
 /// The animated GIF: every timeline frame enlarged by nearest neighbor, index 0 transparent.
 pub fn encode_gif_content(content: &GifContent<'_>) -> AppResult<Vec<u8>> {
     let scale = content.scale;
-    if !(1..=16).contains(&scale) {
-        return Err(AppError::new(
-            "RENDER_SIZE",
-            "GIF zoom must be a whole number from 1 to 16.",
-        ));
-    }
-    let width = content.width * scale;
-    let height = content.height * scale;
+    let (width, height) = crate::gif::dimensions(content.width, content.height, scale)?;
     let mut rasters = Vec::with_capacity(content.frames.len());
     for frame in &content.frames {
         let source = content.indices(frame)?;
@@ -48,8 +40,8 @@ pub fn encode_gif_content(content: &GifContent<'_>) -> AppResult<Vec<u8>> {
         } else {
             source
         };
-        // Browsers treat delays below 2/100 s as 1/10 s, so shorter frames are clamped to 20 ms.
-        let delay_cs = (js::round(frame.duration_ms as f64 / 10.0) as i64).max(2);
+        // GIF measures time in hundredths. Browsers stretch delays below 20 ms.
+        let delay_cs = ((frame.duration_ms + 5) / 10).max(2);
         rasters.push((indices, delay_cs));
     }
     let frames: Vec<GifFrame<'_>> = rasters

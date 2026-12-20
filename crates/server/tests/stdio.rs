@@ -164,6 +164,35 @@ async fn scripted(
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn bridge_reads_responses_past_the_default_ten_mib_limit() {
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+        .await
+        .unwrap();
+    let port = listener.local_addr().unwrap().port();
+    // JSON whitespace exercises the reader's limit without a huge test result on stdout.
+    let app = axum::Router::new().fallback(|| async {
+        " ".repeat(10 * 1024 * 1024) + r#"{"jsonrpc":"2.0","id":7,"result":{"ok":true}}"#
+    });
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let mut bridge = Bridge::spawn(&format!("http://127.0.0.1:{port}/mcp"));
+    let stdout = Collected::start(bridge.0.stdout.take().unwrap());
+    let stderr = Collected::start(bridge.0.stderr.take().unwrap());
+    writeln!(
+        bridge.0.stdin.take().unwrap(),
+        "{}",
+        json!({"jsonrpc":"2.0","id":7,"method":"tools/call"})
+    )
+    .unwrap();
+    let code = bridge
+        .exited(Duration::from_secs(10), || stderr.so_far())
+        .await;
+    assert_eq!(code, Some(0), "{}", stderr.finish());
+    let response: Value = serde_json::from_str(&stdout.finish()).unwrap();
+    assert_eq!(response["result"]["ok"], true, "{response}");
+    server.abort();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn rejects_invalid_envelopes_reconnects_expired_sessions_wraps_http_failures_and_disconnects_on_exit()
  {
     let script = Arc::new(Mutex::new(Script::default()));

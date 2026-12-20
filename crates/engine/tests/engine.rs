@@ -815,6 +815,25 @@ mod local_edit_guarantees_and_atomicity {
     }
 
     #[test]
+    fn rejects_a_missing_palette_mapping_even_when_255_is_a_valid_index() {
+        let mut doc = make(1, 1);
+        cel_mut(&mut doc, 0, 0)[0] = 2;
+        let ops = [
+            op(json!({"op":"palette", "colors":big(1)})),
+            op(json!({"op":"palette", "colors":big(255), "maxColors":255, "remap":"nearest"})),
+        ];
+        let edit = scope(json!({"layerIds":["base"],"allowPaletteChanges":true}));
+        let error = run_in(&doc, ops.to_vec(), &edit).unwrap_err();
+        assert_eq!(error.code, "INVALID_PIXELS");
+        assert!(
+            error
+                .message
+                .contains("Pixels must contain exactly one valid palette index per canvas cell.")
+        );
+        assert_eq!(cel(&doc, 0, 0)[0], 2);
+    }
+
+    #[test]
     fn includes_rendered_visibility_changes_and_stored_palette_changes_in_the_pixel_diff() {
         let mut doc = create_document(&CreateDocumentInput {
             layers: layers(&[("base", "Base"), ("top", "Top")]),

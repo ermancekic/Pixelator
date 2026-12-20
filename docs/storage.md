@@ -2,6 +2,8 @@
 
 All projects, assets, revisions and runs live in `data/pixelator.sqlite`; exports go to `data/exports/`. Set `PIXELATOR_DATA_DIR` to use another folder. For a backup, stop the app and copy the folder.
 
+Only one Pixelator process can open a database at a time. The adjacent `pixelator.sqlite.lock` file can stay in place after shutdown. The operating system releases the lock when the process exits.
+
 ## Revisions
 
 Every revision keeps the complete document, so any earlier state can be shown or restored. Rasters repeat heavily across frames and layers, which is why revisions are stored gzip-compressed. Revisions written by earlier versions are plain JSON text; they stay readable and are left as they are.

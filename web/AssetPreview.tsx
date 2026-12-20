@@ -1,6 +1,6 @@
 import { ResizablePanel } from './ResizablePanel';
 import { memo, useEffect, useRef, useState } from 'react';
-import { composite, getFrame, readIndices } from './core/engine';
+import { assertDocument, compositeIndices, getFrame, renderUnchecked } from './core/engine';
 import type { PixelDocument } from './core/types';
 import { onionFrames } from './animation-helpers';
 import type { OnionSettings } from './animation-helpers';
@@ -22,7 +22,7 @@ export function paint(canvas: HTMLCanvasElement, doc: PixelDocument, { frameId, 
   if (canvas.height !== height) canvas.height = height;
   const context = canvas.getContext('2d');
   if (!context) return;
-  if (cachedDocument !== doc) { cachedDocument = doc; rendered = new Map(); }
+  if (cachedDocument !== doc) { assertDocument(doc); cachedDocument = doc; rendered = new Map(); }
   const frame = getFrame(doc, frameId);
   const key = `${frame.id}\n${layerId ?? ''}\n${thumbnail}`;
   let data = rendered.get(key);
@@ -30,13 +30,13 @@ export function paint(canvas: HTMLCanvasElement, doc: PixelDocument, { frameId, 
     data = context.createImageData(width, height);
     if (thumbnail) {
       const colors = doc.palette.map(color => [parseInt(color.slice(1, 3), 16), parseInt(color.slice(3, 5), 16), parseInt(color.slice(5, 7), 16), 255]);
-      const indices = layerId ? frame.cels[layerId] : readIndices(doc, undefined, frame.id);
+      const indices = layerId ? frame.cels[layerId] : compositeIndices(doc, frame);
       // Sample thumbnail pixels directly to avoid full-size image buffers for every layer and frame.
       for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
         const index = indices[Math.floor((y + .5) * doc.height / height) * doc.width + Math.floor((x + .5) * doc.width / width)];
         if (index !== 0) data.data.set(colors[index], (y * width + x) * 4);
       }
-    } else data.data.set(composite(doc, frame.id));
+    } else data.data.set(renderUnchecked(doc, frame));
     rendered.set(key, data);
   }
   context.putImageData(data, 0, 0);
@@ -48,10 +48,11 @@ const ONION_OPACITY = 0.6;
 
 /** RGBA ghosts of neighboring frames for the editor canvas; a pure view that never touches the document. */
 export function onionPixels(doc: PixelDocument, frameId: string, settings: OnionSettings): Uint8ClampedArray {
+  assertDocument(doc);
   const result = new Uint8ClampedArray(doc.width * doc.height * 4);
   const index = doc.frames.findIndex(frame => frame.id === frameId);
   for (const ghost of onionFrames(index, doc.frames.length, settings)) {
-    const indices = readIndices(doc, undefined, doc.frames[ghost.index].id);
+    const indices = compositeIndices(doc, doc.frames[ghost.index]);
     const [r, g, b] = ONION_RGB[ghost.side]; const alpha = Math.round(255 * ONION_OPACITY / ghost.distance);
     for (let i = 0; i < indices.length; i++) if (indices[i]) result.set([r, g, b, alpha], i * 4);
   }

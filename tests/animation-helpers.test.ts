@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextFrameId, nextPlayback, onionFrames, playbackRange, tagHue, tagLanes, totalDuration } from '../web/animation-helpers.js';
+import { nextFrameId, nextPlayback, onionFrames, playbackRange, stripFrames, tagHue, tagLanes, totalDuration } from '../web/animation-helpers.js';
 import type { Playback } from '../web/animation-helpers.js';
 import type { AnimationTag, PixelFrame } from '../web/core/types.js';
 
@@ -11,6 +11,12 @@ function steps(start: Playback, count: number, loop: Parameters<typeof nextPlayb
   for (let i = 0; i < count && state.playing; i++) { state = nextPlayback(state, range, loop); seen.push(state.index); }
   return { seen, state };
 }
+
+it('sends an explicit frame count for a PNG strip ending in a blank frame', () => {
+  // A 2 × 1 sheet exported by Pixelator. The second pixel is transparent.
+  const strip = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGNiYGD4z8DAwAAABRYBApoR+rgAAAAASUVORK5CYII=';
+  expect(stripFrames(strip)).toEqual({ frameWidth: 1, frameHeight: 1, frameCount: 2 });
+});
 
 describe('animation playback', () => {
   it('plays all frames or only the tag around the current frame', () => {

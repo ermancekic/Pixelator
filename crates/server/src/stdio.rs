@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+const RESPONSE_LIMIT: u64 = 128 * 1024 * 1024;
 const DEFAULT_URL: &str = "http://127.0.0.1:4317/mcp";
 
 struct Bridge {
@@ -56,7 +57,12 @@ impl Bridge {
             .get("mcp-session-id")
             .and_then(|value| value.to_str().ok())
             .map(str::to_string);
-        let body = response.into_body().read_to_string().map_err(describe)?;
+        let body = response
+            .into_body()
+            .into_with_config()
+            .limit(RESPONSE_LIMIT)
+            .read_to_string()
+            .map_err(describe)?;
         Ok(Reply {
             status,
             session_id,
@@ -76,7 +82,7 @@ impl Bridge {
         {
             self.session_id = None;
             let reconnected = self.send(&initialization)?;
-            if !(200..300).contains(&reply_status(&reconnected)) {
+            if !(200..300).contains(&reconnected.status) {
                 return Err(format!("HTTP {}", reconnected.status));
             }
             let initialized: Value =
@@ -130,17 +136,16 @@ impl Bridge {
     }
 }
 
-fn reply_status(reply: &Reply) -> u16 {
-    reply.status
-}
-
-/// Error text like Node's fetch gave it.
 fn describe(error: ureq::Error) -> String {
     match error {
         ureq::Error::Timeout(_) => "The operation was aborted due to timeout".into(),
         ureq::Error::Io(_) | ureq::Error::ConnectionFailed | ureq::Error::HostNotFound => {
-            "fetch failed".into()
+            "Pixelator service unreachable. Run npm start.".into()
         }
+        ureq::Error::BodyExceedsLimit(limit) => format!(
+            "Pixelator response exceeds {} MiB. Request fewer frames with frameIds or use read_pixels for a region.",
+            limit / 1024 / 1024
+        ),
         other => other.to_string(),
     }
 }
@@ -212,7 +217,7 @@ pub fn run() -> Result<(), String> {
                 if let Some(id) = id {
                     write_line(
                         &mut stdout,
-                        &json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32603, "message": format!("Pixelator service unreachable. Run npm start. {message}") } }),
+                        &json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32603, "message": message } }),
                     );
                 }
             }

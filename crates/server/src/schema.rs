@@ -145,7 +145,6 @@ enum Kind {
 pub enum UnknownKeys {
     Strict,
     Strip,
-    Passthrough,
 }
 
 #[derive(Clone, Debug)]
@@ -360,12 +359,6 @@ impl Schema {
     pub fn strip_unknown(mut self) -> Self {
         if let Kind::Object(object) = &mut self.kind {
             object.unknown = UnknownKeys::Strip;
-        }
-        self
-    }
-    pub fn passthrough(mut self) -> Self {
-        if let Kind::Object(object) = &mut self.kind {
-            object.unknown = UnknownKeys::Passthrough;
         }
         self
     }
@@ -1021,7 +1014,6 @@ fn run_object(
                 });
             }
             UnknownKeys::Strip => {}
-            UnknownKeys::Passthrough => output.extend(entries),
         }
     }
     if let Some(refine) = object.refine

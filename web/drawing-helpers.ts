@@ -7,6 +7,25 @@ import type { Point } from './view-helpers';
 
 export type ShapeOperation = Extract<Operation, { op: 'line' | 'rect' | 'ellipse' | 'polygon' }>;
 
+/** The service applies one replace to many frames. Skip untouched layers and frames entirely. */
+export function replaceOperations(doc: PixelDocument, layers: PixelDocument['layers'], frames: PixelDocument['frames'], from: number, to: number, selection: Selection | null): Operation[] {
+  const operations: Operation[] = [];
+  for (const layer of layers) {
+    if (layer.locked) continue;
+    const frameIds = frames.filter(frame => {
+      const pixels = frame.cels[layer.id];
+      if (!selection) return pixels.includes(from);
+      const area = selection.rect;
+      for (let y = area.y; y < area.y + area.height; y++) for (let x = area.x; x < area.x + area.width; x++) {
+        if (pixels[y * doc.width + x] === from && selectionContains(selection, x, y)) return true;
+      }
+      return false;
+    }).map(frame => frame.id);
+    if (frameIds.length) operations.push({ op: 'replace', layerId: layer.id, frameIds, from, to, ...(selection ? { rect: selection.rect } : {}) });
+  }
+  return operations;
+}
+
 export function appendStroke(points: Point[], from: Point, to: Point, pixelPerfect = false): void {
   let x = from.x, y = from.y;
   const dx = Math.abs(to.x - x), dy = Math.abs(to.y - y);

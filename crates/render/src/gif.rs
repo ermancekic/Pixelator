@@ -120,6 +120,23 @@ fn word(value: i64) -> [u8; 2] {
     [(value & 0xff) as u8, ((value >> 8) & 0xff) as u8]
 }
 
+pub(crate) fn dimensions(width: i64, height: i64, scale: i64) -> AppResult<(i64, i64)> {
+    if !(1..=16).contains(&scale) {
+        return Err(AppError::new(
+            "RENDER_SIZE",
+            "GIF zoom must be a whole number from 1 to 16.",
+        ));
+    }
+    let valid = 1..=i64::from(u16::MAX) / scale;
+    if !valid.contains(&width) || !valid.contains(&height) {
+        return Err(AppError::new(
+            "RENDER_SIZE",
+            "Scaled GIF dimensions must be between 1 and 65535 pixels.",
+        ));
+    }
+    Ok((width * scale, height * scale))
+}
+
 /// GIF89a with one global palette, binary transparency at index 0 and full-frame redraws (disposal 2).
 pub fn encode_gif(
     width: i64,
@@ -134,6 +151,7 @@ pub fn encode_gif(
             "At least one frame and at most 256 colors are required.",
         ));
     }
+    dimensions(width, height, 1)?;
     // Math.max(1, Math.ceil(Math.log2(palette.length))): the smallest table of at least two entries that holds the palette.
     let mut bits = 1u32;
     while (1usize << bits) < palette.len() {

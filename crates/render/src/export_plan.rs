@@ -1,7 +1,7 @@
 //! Which files an export writes, what each one is called and what it contains. export_asset writes the files, the
 //! download route serves one of them and the export window lists and previews them, so all three read this plan.
 //! export_encode.rs turns image and GIF contents into bytes.
-use pixelator_engine::engine::{composite, read_indices};
+use pixelator_engine::engine::{assert_document, composite, composite_indices, get_frame};
 use pixelator_engine::errors::AppResult;
 use pixelator_engine::types::{
     AnimationTag, Asset, AssetDetail, PixelDocument, Revision, TagDirection,
@@ -270,7 +270,10 @@ pub struct GifContent<'a> {
 impl GifContent<'_> {
     /// The visible palette indices of one timeline frame at 1×.
     pub fn indices(&self, frame: &GifTimelineFrame) -> AppResult<Vec<u8>> {
-        Ok(read_indices(self.document, None, Some(&frame.frame_id))?.to_vec())
+        Ok(composite_indices(
+            self.document,
+            get_frame(self.document, Some(&frame.frame_id))?,
+        ))
     }
 }
 
@@ -357,7 +360,7 @@ pub struct ExportFile<'a> {
 impl<'a> ExportFile<'a> {
     /// The download route for this file with the given link options (export_url with the subject's asset ID).
     pub fn url(&self, options: &ExportOptions) -> String {
-        export_url(self.subject.asset_id, self.key, self.unscaled, options)
+        export_url(self.subject, self.key, self.unscaled, options)
     }
 
     /// Renders the file. Frame and tag options are checked here; the tile grid is checked while planning.
@@ -701,12 +704,17 @@ fn form_encode(text: &str) -> String {
 /// The download route for one file: its key, then the given options in route order without empty ones; unscaled
 /// files drop scale, so the link serves what was written.
 pub fn export_url(
-    asset_id: &str,
+    subject: ExportSubject<'_>,
     key: ExportKey,
     unscaled: bool,
     options: &ExportOptions,
 ) -> String {
-    let mut query = vec![("format", key.as_str().to_string())];
+    let asset_id = subject.asset_id;
+    let mut query = vec![
+        ("format", key.as_str().to_string()),
+        ("revisionId", subject.revision_id.to_string()),
+        ("assetName", subject.asset_name.to_string()),
+    ];
     let numbers = [
         ("columns", options.columns),
         ("scale", options.scale),
@@ -742,6 +750,8 @@ fn gif_content<'a>(
     tag_name: Option<&str>,
     scale: i64,
 ) -> AppResult<GifContent<'a>> {
+    crate::gif::dimensions(document.width, document.height, scale)?;
+    assert_document(document)?;
     let tag = tag_name.and_then(|name| document.tags.iter().find(|tag| tag.name == name));
     let frames = gif_frame_ids(document, tag_name)?
         .into_iter()
@@ -765,7 +775,7 @@ fn gif_content<'a>(
 }
 
 /// Tags fully contained in the exported frames, re-indexed to the sheet order.
-fn exported_tags(document: &PixelDocument, frame_ids: &[&str]) -> Vec<AnimationTag> {
+pub fn exported_tags(document: &PixelDocument, frame_ids: &[&str]) -> Vec<AnimationTag> {
     document
         .tags
         .iter()

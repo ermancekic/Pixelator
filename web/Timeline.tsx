@@ -65,15 +65,18 @@ export function Timeline({ doc, frameId, playingFrameId, editable, loop, onlyTag
 }
 
 /** Editable copy of the tag list; frame numbers are shown one-based like the timeline. */
-export function TagEditor({ doc, frameIndex, busy, onSave, onCancel }: { doc: PixelDocument; frameIndex: number; busy: boolean; onSave: (tags: AnimationTagInput[]) => void; onCancel: () => void }) {
+export function TagEditor({ doc, revisionId, frameIndex, busy, onSave, onCancel }: { doc: PixelDocument; revisionId: string; frameIndex: number; busy: boolean; onSave: (tags: AnimationTagInput[]) => void; onCancel: () => void }) {
   const t = useT();
-  const [tags, setTags] = useState<AnimationTag[]>(() => doc.tags.map(tag => ({ ...tag })));
+  const [source, setSource] = useState(revisionId);
+  const stale = source !== revisionId;
+  const [tags, setTags] = useState<AnimationTag[]>(doc.tags);
   const update = (index: number, change: Partial<AnimationTag>) => setTags(list => list.map((tag, i) => i === index ? { ...tag, ...change } : tag));
   const names = tags.map(tag => tag.name.trim());
   const invalid = names.some((name, i) => !name || names.indexOf(name) !== i) || tags.some(tag => tag.from > tag.to);
   const frameOptions = doc.frames.map((frame, i) => <option key={frame.id} value={i}>{i + 1}</option>);
-  return <form onSubmit={event => { event.preventDefault(); if (!invalid) onSave(tags.map(tag => ({ ...tag, name: tag.name.trim() }))); }}>
+  return <form onSubmit={event => { event.preventDefault(); if (!stale && !invalid && !busy) onSave(tags.map(tag => ({ ...tag, name: tag.name.trim() }))); }}>
     <p>{t('Tags benennen Frame-Bereiche, zum Beispiel idle oder walk. Sie erscheinen im Sprite-Sheet-JSON und als Unity-Clips.')}</p>
+    {stale && <p className="form-error" role="alert">{t('Das Asset wurde geändert. Lade die aktuellen Tags, bevor du weiterarbeitest.')} <button type="button" className="button small" onClick={() => { setTags(doc.tags); setSource(revisionId); }}>{t('Tags neu laden')}</button></p>}
     <div className="tag-rows">
       {!tags.length && <p className="empty-small">{t('Noch keine Tags.')}</p>}
       {tags.map((tag, i) => <div className="tag-row" key={i} style={{ '--tag-hue': tagHue(tag.name) } as CSSProperties}>
@@ -88,6 +91,6 @@ export function TagEditor({ doc, frameIndex, busy, onSave, onCancel }: { doc: Pi
     </div>
     <button type="button" className="button small" disabled={tags.length >= 32} onClick={() => setTags(list => [...list, { name: `tag-${list.length + 1}`, from: frameIndex, to: frameIndex, direction: 'forward', loop: true }])}><Icon name="plus" size={14}/> {t('Tag für aktuellen Frame')}</button>
     {invalid && <p className="form-error" role="alert">{t('Jeder Tag braucht einen eindeutigen Namen und einen Bereich mit erstem ≤ letztem Frame.')}</p>}
-    <div className="modal-actions"><button className="button" type="button" onClick={onCancel} disabled={busy}>{t('Abbrechen')}</button><button className="button primary" type="submit" disabled={busy || invalid}><Icon name="check" size={16}/>{t('Tags speichern')}</button></div>
+    <div className="modal-actions"><button className="button" type="button" onClick={onCancel} disabled={busy}>{t('Abbrechen')}</button><button className="button primary" type="submit" disabled={busy || stale || invalid}><Icon name="check" size={16}/>{t('Tags speichern')}</button></div>
   </form>;
 }

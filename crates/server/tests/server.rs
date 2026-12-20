@@ -106,6 +106,11 @@ mod local_rest_editing {
             )
             .await
             .parse();
+        let stale = app
+            .delete(&format!("/api/assets/{id}?expectedName=Previous"))
+            .await;
+        assert_eq!(stale.status, 409);
+        assert_eq!(stale.json()["error"]["code"], "ASSET_RENAMED");
         let deleted = app.delete(&format!("/api/assets/{id}")).await;
         assert_eq!(deleted.status, 200, "{}", deleted.text());
         assert_json_eq(
@@ -1645,6 +1650,7 @@ mod mcp_transport {
             &filtered["revision"]["document"]["frames"][0]["cels"]["body"],
             &json!([0, 0, 0, 0, 1, 2, 2, 1, 1, 1, 1, 1]),
         );
+        assert_eq!(filtered["revision"]["document"]["tags"], json!([]));
         let unknown = app
             .call(
                 "get_asset",
@@ -2077,10 +2083,17 @@ mod tilesets_over_rest_and_mcp {
             "{}",
             applied["content"][0]["text"]
         );
+        let run = app
+            .ok(
+                "start_run",
+                json!({ "assetId": id, "projectId": project.id, "prompt": "Review tiles" }),
+            )
+            .await;
+        let run_id = &run["structuredContent"]["id"];
         let terrain = app
             .call(
                 "inspect_asset",
-                json!({ "assetId": id, "preview": "terrain", "scale": 2 }),
+                json!({ "assetId": id, "preview": "terrain", "scale": 2, "runId": run_id }),
             )
             .await;
         assert_match(
@@ -2089,17 +2102,17 @@ mod tilesets_over_rest_and_mcp {
         );
         assert_match(
             &terrain["structuredContent"],
-            &json!({ "view": { "preview": "terrain", "terrain": 1, "columns": 14, "rows": 9, "missingCells": 0 }, "imageWidth": 56, "imageHeight": 36 }),
+            &json!({ "inspection":{"recorded":false}, "view": { "preview": "terrain", "terrain": 1, "columns": 14, "rows": 9, "missingCells": 0 }, "imageWidth": 56, "imageHeight": 36 }),
         );
         let tiles = app
             .call(
                 "inspect_asset",
-                json!({ "assetId": id, "preview": "tiles" }),
+                json!({ "assetId": id, "preview": "tiles", "runId": run_id }),
             )
             .await;
         assert_match(
             &tiles["structuredContent"],
-            &json!({ "view": { "preview": "tiles", "gutterColor": "#FF00FF" } }),
+            &json!({ "inspection":{"recorded":true}, "view": { "preview": "tiles", "gutterColor": "#FF00FF" } }),
         );
         let wrap = app
             .call(
@@ -2504,6 +2517,124 @@ mod agent_asset_pipeline_over_mcp {
                 .status,
             404
         );
+    }
+
+    #[tokio::test]
+    async fn revision_listing_reads_cached_validation_and_falls_back_for_older_rows() {
+        let app = TestApp::open();
+        let (_, detail) = setup(&app).await;
+        let id = &detail.asset.id;
+        let edited = app
+            .state
+            .store()
+            .apply(id, paint(&detail.revision.id, "paint"))
+            .unwrap();
+        {
+            let store = app.state.store();
+            let db = store.db();
+            db.execute(
+                "UPDATE revisions SET summary=json_remove(summary,'$.validation') WHERE id=?",
+                [&detail.revision.id],
+            )
+            .unwrap();
+            db.execute(
+                "UPDATE revisions SET data='listing must not read the raster' WHERE id=?",
+                [&edited.revision.id],
+            )
+            .unwrap();
+        }
+        let history = app.ok("list_revisions", json!({"assetId":id})).await;
+        let revisions = &history["structuredContent"]["revisions"];
+        assert_eq!(
+            ids(revisions),
+            [json!(edited.revision.id), json!(detail.revision.id)]
+        );
+        assert_eq!(
+            revisions[0]["validation"],
+            json!(edited.revision.validation)
+        );
+        assert_eq!(
+            revisions[1]["validation"],
+            json!(detail.revision.validation)
+        );
+        assert!(revisions[0].get("assetId").is_none());
+    }
+
+    #[tokio::test]
+    async fn filtered_tags_only_reference_the_frames_returned_by_get_asset() {
+        let app = TestApp::open();
+        let (project, _) = setup(&app).await;
+        let created: AssetDetail = app
+            .post(
+                "/api/assets",
+                json!({
+                    "projectId":project.id, "name":"Test", "type":"prop", "width":2, "height":1,
+                    "frames":[{"id":"a"},{"id":"b"},{"id":"c"}],
+                    "animationTags":[{"name":"all","from":0,"to":2},{"name":"end","from":1,"to":2}]
+                }),
+            )
+            .await
+            .parse();
+        let result = app
+            .ok(
+                "get_asset",
+                json!({"assetId":created.asset.id,"frameIds":["c","b"]}),
+            )
+            .await;
+        let doc = &result["structuredContent"]["revision"]["document"];
+        assert_eq!(ids(&doc["frames"]), [json!("b"), json!("c")]);
+        assert_eq!(
+            doc["tags"],
+            json!([{"name":"end","from":0,"to":1,"direction":"forward","loop":true}])
+        );
+    }
+
+    #[tokio::test]
+    async fn failed_sheet_replacement_preserves_both_files_and_old_links_use_the_same_revision() {
+        use std::fs;
+        let app = TestApp::open();
+        let (_, detail) = setup(&app).await;
+        let id = &detail.asset.id;
+        let dir = TempDir::new("pixelator-export-");
+        let input =
+            json!({"assetId": id, "format":"sheet","outputDir":dir.path(),"fileName":"hero"});
+        let first = app.ok("export_asset", input.clone()).await;
+        let files = &first["structuredContent"]["files"];
+        let image = dir.join("hero.sheet.png");
+        let manifest = dir.join("hero.sheet.json");
+        let old_image = fs::read(&image).unwrap();
+        let old_json = fs::read(&manifest).unwrap();
+        let urls = [0, 1].map(|i| path_of(text(&files[i]["downloadUrl"])));
+        let first_json = app.get(&urls[1]).await.json();
+        let resize = app
+            .post(
+                &format!("/api/assets/{id}/operations"),
+                json!({
+                    "expectedRevision": detail.revision.id, "requestId": "resize",
+                    "editScope": { "layerIds": ["body","sword"], "allowLayerChanges": true },
+                    "operations": [{ "op": "resize_canvas", "width": 12, "height": 10 }]
+                }),
+            )
+            .await;
+        assert_eq!(resize.status, 200, "{}", resize.text());
+        let original = fs::metadata(&manifest).unwrap().permissions();
+        let mut locked = original.clone();
+        locked.set_readonly(true);
+        fs::set_permissions(&manifest, locked).unwrap();
+        let failed = app.call("export_asset", input.clone()).await;
+        fs::set_permissions(&manifest, original).unwrap();
+        assert_eq!(failed["isError"], true);
+        assert_eq!(fs::read(&image).unwrap(), old_image);
+        assert_eq!(fs::read(&manifest).unwrap(), old_json);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+        app.ok("export_asset", input).await;
+        assert_ne!(fs::read(&image).unwrap(), old_image);
+        assert_ne!(fs::read(&manifest).unwrap(), old_json);
+        assert_eq!(app.get(&urls[0]).await.body, old_image);
+        assert_eq!(app.get(&urls[1]).await.json(), first_json);
+        app.patch(&format!("/api/assets/{id}"), json!({"name":"Renamed"}))
+            .await;
+        assert_eq!(app.get(&urls[1]).await.status, 409);
     }
 
     #[tokio::test]

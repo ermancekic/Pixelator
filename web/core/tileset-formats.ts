@@ -1,4 +1,4 @@
-import { composite, readIndices } from './engine.js';
+import { assertDocument, compositeIndices, renderUnchecked } from './engine.js';
 import { AppError } from './errors.js';
 import { CENTER, effectiveTerrain, tileGrid, tileRect, WANG_POSITIONS } from './tiles.js';
 import type { PixelDocument, Tileset } from './types.js';
@@ -25,7 +25,8 @@ const requireTileset = (doc: PixelDocument): Tileset => {
 export function animatedTiles(doc: PixelDocument): number[] {
   const tileset = requireTileset(doc); const { count } = tileGrid(tileset, doc.width, doc.height);
   if (doc.frames.length < 2) return [];
-  const rasters = doc.frames.map(frame => readIndices(doc, undefined, frame.id));
+  assertDocument(doc);
+  const rasters = doc.frames.map(frame => compositeIndices(doc, frame));
   const result: number[] = [];
   for (let id = 0; id < count; id++) {
     const area = tileRect(tileset, doc.width, id); let changed = false;
@@ -54,9 +55,10 @@ export const tileOrigin = (layout: TilesetLayout, id: number) => ({ x: layout.ma
 /** The tileset image as RGBA: every tile at its grid place, edges repeated outward by extrude pixels against texture bleeding. A layout already computed for these options is reused. */
 export function tilesetRgba(doc: PixelDocument, options: TilesetExportOptions = {}, layout = tilesetLayout(doc, options)): { rgba: Uint8Array; layout: TilesetLayout } {
   const tileset = requireTileset(doc); const { tileWidth: tw, tileHeight: th, extrude: e } = layout;
+  assertDocument(doc);
   const rgba = new Uint8Array(layout.imageWidth * layout.imageHeight * 4);
   for (let f = 0; f < layout.frames; f++) {
-    const frame = composite(doc, doc.frames[f].id);
+    const frame = renderUnchecked(doc, doc.frames[f]);
     for (let local = 0; local < layout.tilesPerFrame; local++) {
       const source = tileRect(tileset, doc.width, local); const origin = tileOrigin(layout, local + f * layout.tilesPerFrame);
       for (let y = -e; y < th + e; y++) for (let x = -e; x < tw + e; x++) {
@@ -131,7 +133,8 @@ const godotColor = (hex: string) => `Color(${[1, 3, 5].map(at => +(parseInt(hex.
  */
 export function godotTileset(doc: PixelDocument, image: string, layout: TilesetLayout): string {
   const tileset = requireTileset(doc); const { tileWidth: tw, tileHeight: th } = layout;
-  const rasters = doc.frames.slice(0, layout.frames).map(frame => readIndices(doc, undefined, frame.id));
+  assertDocument(doc);
+  const rasters = doc.frames.slice(0, layout.frames).map(frame => compositeIndices(doc, frame));
   const used = (id: number) => { const area = tileRect(tileset, doc.width, id); return rasters.some(raster => { for (let y = area.y; y < area.y + area.height; y++) for (let x = area.x; x < area.x + area.width; x++) if (raster[y * doc.width + x]) return true; return false; }); };
   const named = tileset.tiles.some(tile => tile.name); const typed = tileset.tiles.some(tile => tile.type); const colliding = tileset.tiles.some(tile => tile.collision?.length);
   const atlas = ['[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_1"]', 'texture = ExtResource("1_texture")',

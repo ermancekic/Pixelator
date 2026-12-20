@@ -429,11 +429,13 @@ fn actor() -> Schema {
     enumeration(&["human", "agent"])
 }
 
+pub const LABEL_LIMIT: usize = 300;
+
 pub fn apply_request() -> Schema {
     object(vec![
         ("expectedRevision", id()),
         ("requestId", id()),
-        ("label", string().max(300).optional()),
+        ("label", string().max(LABEL_LIMIT as f64).optional()),
         ("actor", actor().optional()),
         ("runId", id().optional()),
         ("editScope", edit_scope()),
@@ -505,7 +507,7 @@ pub fn restore_input() -> Schema {
         ("revisionId", id()),
         ("expectedRevision", id()),
         ("requestId", id()),
-        ("label", string().max(300).optional()),
+        ("label", string().max(LABEL_LIMIT as f64).optional()),
         ("actor", actor().optional()),
     ])
 }
@@ -581,7 +583,7 @@ fn revision_import() -> Schema {
         ("assetId", id()),
         ("parentId", id().nullable()),
         ("document", document()),
-        ("label", string().max(300)),
+        ("label", string().max(LABEL_LIMIT as f64)),
         ("actor", enumeration(&["human", "agent", "import"])),
         ("runId", id().optional()),
         ("operations", array(operation()).max(512)),

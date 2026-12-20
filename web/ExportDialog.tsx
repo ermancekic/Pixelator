@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { composite } from './core/engine';
+import { getFrame, renderUnchecked } from './core/engine';
 import { framesFor } from './core/export-layout';
-import { exportUrl, planExport } from './core/export-plan';
-import type { ExportFile, ExportFormat, ExportKey, ExportRequest, ImageContent, TilesetTarget } from './core/export-plan';
+import { exportUrl, gifDelayMs, gifScaleFits, planExport } from './core/export-plan';
+import type { ExportFile, ExportFormat, ExportKey, ExportRequest, GifContent, ImageContent, TilesetTarget } from './core/export-plan';
 import { PALETTE_FORMATS } from './core/palette-formats';
 import type { PaletteFormat } from './core/palette-formats';
 import type { AssetDetail, PixelDocument } from './core/types';
@@ -31,15 +31,22 @@ const TEXT_PREVIEWS: ExportKey[] = ['tsx', 'tsj', 'tres', 'gpl', 'hex', 'pal'];
 const loadOptions = (): Options => { try { return { ...DEFAULTS, ...JSON.parse(window.localStorage.getItem(STORAGE) ?? '{}') }; } catch { return DEFAULTS; } };
 
 type Image = { width: number; height: number; rgba: Uint8Array | Uint8ClampedArray };
-type Animation = { frameId: string; durationMs: number }[];
+type Animation = Pick<GifContent, 'frames' | 'loop'>;
 interface ListedFile { name: string; url: string; detail?: string }
 
 /** Export window: choose a format, adjust it while watching the exact result, then download its files. */
 export function ExportDialog({ detail, frameId, revisions, initialFormat, onClose }: { detail: AssetDetail; frameId: string; revisions: number; initialFormat?: ExportFormat; onClose: () => void }) {
   const t = useT(); const { asset } = detail; const { name } = asset; const doc = detail.revision.document;
   const animated = doc.frames.length > 1; const tiles = !!doc.tileset;
-  const available = (format: ExportFormat) => format === 'sheet' || format === 'gif' ? animated : format === 'tileset' ? tiles : format === 'unity' ? !tiles : true;
-  const [format, setFormat] = useState<ExportFormat>(() => initialFormat && available(initialFormat) ? initialFormat : tiles ? 'tileset' : 'png');
+  const gifTooLarge = !gifScaleFits(doc, 1);
+  const available = (format: ExportFormat) => {
+    if (format === 'gif') return animated && !gifTooLarge;
+    if (format === 'sheet') return animated;
+    if (format === 'tileset') return tiles;
+    return format !== 'unity' || !tiles;
+  };
+  const [selected, setFormat] = useState<ExportFormat>(initialFormat ?? (tiles ? 'tileset' : 'png'));
+  const format = available(selected) ? selected : 'png';
   const [options, setOptions] = useState<Options>(() => ({ ...loadOptions(), frameId }));
   const [view, setView] = useState<'image' | 'file'>('image'); const [downloading, setDownloading] = useState(false);
   const set = (changes: Partial<Options>) => setOptions(current => ({ ...current, ...changes }));
@@ -47,19 +54,21 @@ export function ExportDialog({ detail, frameId, revisions, initialFormat, onClos
   const frame = doc.frames.find(item => item.id === options.frameId) ?? doc.frames[0];
   const tag = doc.tags.some(item => item.name === options.tag) ? options.tag : '';
   const frameIds = useMemo(() => framesFor(doc, tag || undefined), [doc, tag]);
-  const columns = options.columns > 0 ? Math.min(options.columns, frameIds.length) : frameIds.length;
+  const columns = Number.isInteger(options.columns) && options.columns > 0 ? Math.min(options.columns, frameIds.length) : frameIds.length;
+  const scales = format === 'gif' ? SCALES.filter(value => gifScaleFits(doc, value)) : SCALES;
+  const scale = scales.includes(options.scale) ? options.scale : scales[0];
 
   // The settings this window shows for the chosen format; the plan and the download links read the same request.
   const request = useMemo((): ExportRequest => {
     const picked = { tag: tag || undefined, columns: options.columns > 0 ? columns : undefined };
-    if (format === 'png') return { format, frameId: animated ? frame.id : undefined, scale: options.scale };
-    if (format === 'gif') return { format, tag: picked.tag, scale: options.scale };
-    if (format === 'sheet') return { format, ...picked, scale: options.scale, sheetJson: options.sheetJson };
+    if (format === 'png') return { format, frameId: animated ? frame.id : undefined, scale };
+    if (format === 'gif') return { format, tag: picked.tag, scale };
+    if (format === 'sheet') return { format, ...picked, scale, sheetJson: options.sheetJson };
     if (format === 'unity') return animated ? { format, ...picked } : { format };
     if (format === 'tileset') return { format, extrude: options.extrude, spacing: options.spacing, targets: options.targets };
     if (format === 'palette') return { format, palette: options.palette };
     return { format };
-  }, [format, options, animated, frame.id, tag, columns]);
+  }, [format, options, animated, frame.id, tag, columns, scale]);
 
   // Every format lists its files and previews exactly what the first one contains.
   const plan = useMemo((): { files: ListedFile[]; image?: ImageContent; text?: { name: string; content: string }; animation?: Animation; summary?: [string, string][] } => {
@@ -74,9 +83,9 @@ export function ExportDialog({ detail, frameId, revisions, initialFormat, onClos
     };
     const textFile = files.find(file => TEXT_PREVIEWS.includes(file.key)); const body = textFile?.content();
     return {
-      files: files.map((file, index) => ({ name: file.name, url: exportUrl(asset.id, file, request), detail: describe(file, index) })),
+      files: files.map((file, index) => ({ name: file.name, url: exportUrl(detail, file, request), detail: describe(file, index) })),
       ...(first.kind === 'image' ? { image: first } : {}),
-      ...(first.kind === 'gif' ? { animation: first.frames } : {}),
+      ...(first.kind === 'gif' ? { animation: first } : {}),
       ...(textFile && body ? { text: { name: textFile.name, content: body.kind === 'text' ? body.text : JSON.stringify(body.kind === 'data' ? body.value : null, null, 2) } } : {}),
       ...(format === 'project' ? { summary: [
         [t('Größe'), `${doc.width} × ${doc.height} px`], [t('Ebenen'), String(doc.layers.length)], [t('Frames'), String(doc.frames.length)], [t('Tags'), String(doc.tags.length)],
@@ -100,17 +109,17 @@ export function ExportDialog({ detail, frameId, revisions, initialFormat, onClos
     <div className="shortcuts-heading"><div><h2 id="export-title">{t('Exportieren')}</h2><p className="export-subtitle">{name}</p></div><IconButton type="button" icon="close" label={t('Export schließen')} onClick={onClose}/></div>
     <div className="export-layout">
       <nav className="export-formats" aria-label={t('Format')}>{FORMATS.map(item => {
-        const enabled = available(item.id); const reason = item.id === 'tileset' ? t('Kein Kachelraster') : item.id === 'unity' ? t('Im Tileset-Export enthalten') : t('Nur für Animationen');
+        const enabled = available(item.id); const reason = item.id === 'gif' && gifTooLarge ? t('GIF erlaubt höchstens 65535 Pixel pro Seite.') : item.id === 'tileset' ? t('Kein Kachelraster') : item.id === 'unity' ? t('Im Tileset-Export enthalten') : t('Nur für Animationen');
         return <button type="button" key={item.id} className={`export-format${format === item.id ? ' selected' : ''}`} aria-pressed={format === item.id} disabled={!enabled} title={enabled ? undefined : reason} onClick={() => { setFormat(item.id); setView('image'); }}>
           <Icon name={item.icon} size={18}/><span><strong>{t(item.title)}</strong><small>{enabled ? t(item.description) : reason}</small></span>
         </button>;
       })}</nav>
       <div className="export-main">
         <div className="export-options">
-          {(format === 'png' || format === 'sheet' || format === 'gif') && <Field label={t('Größe')}><Segments value={options.scale} options={SCALES.map(value => ({ value, label: `${value}×` }))} onChange={scale => set({ scale })}/></Field>}
+          {(format === 'png' || format === 'sheet' || format === 'gif') && <Field label={t('Größe')}><Segments value={scale} options={scales.map(value => ({ value, label: `${value}×` }))} onChange={scale => set({ scale })}/></Field>}
           {format === 'png' && animated && <Field label={t('Frame')}><Segments value={frame.id} options={doc.frames.map((item, i) => ({ value: item.id, label: String(i + 1) }))} onChange={id => set({ frameId: id })}/></Field>}
           {(format === 'sheet' || format === 'gif' || (format === 'unity' && animated)) && doc.tags.length > 0 && <Field label={t('Frames')}><Segments value={tag} options={[{ value: '', label: t('Alle') }, ...doc.tags.map(item => ({ value: item.name, label: item.name }))]} onChange={value => set({ tag: value })}/></Field>}
-          {(format === 'sheet' || (format === 'unity' && animated)) && frameIds.length > 1 && <Field label={t('Spalten')}><input type="number" min="1" max={frameIds.length} value={columns} onChange={event => set({ columns: Math.max(1, Math.min(frameIds.length, Number(event.target.value) || 1)) })}/><span className="export-hint">{t(Math.ceil(frameIds.length / columns) === 1 ? '1 Zeile' : '{rows} Zeilen', { rows: Math.ceil(frameIds.length / columns) })}</span></Field>}
+          {(format === 'sheet' || (format === 'unity' && animated)) && frameIds.length > 1 && <Field label={t('Spalten')}><input type="number" min="1" max={frameIds.length} step={1} value={columns} onChange={event => { const value = Number(event.target.value); if (Number.isInteger(value) && value >= 1 && value <= frameIds.length) set({ columns: value }); }}/><span className="export-hint">{t(Math.ceil(frameIds.length / columns) === 1 ? '1 Zeile' : '{rows} Zeilen', { rows: Math.ceil(frameIds.length / columns) })}</span></Field>}
           {format === 'sheet' && <Field label={t('Dateien')}><label className="export-check"><input type="checkbox" checked={options.sheetJson} onChange={event => set({ sheetJson: event.target.checked })}/> {t('Aseprite-JSON mit Frames und Tags')}</label></Field>}
           {format === 'tileset' && <><Field label={t('Ziele')}>{TILE_TARGETS.map(target => <label key={target.id} className="export-check"><input type="checkbox" checked={options.targets.includes(target.id)} onChange={event => set({ targets: event.target.checked ? [...options.targets, target.id] : options.targets.filter(item => item !== target.id) })}/> {target.label}</label>)}</Field>
             <Field label={t('Kanten wiederholen')}><Segments value={options.extrude} options={[0, 1, 2].map(value => ({ value, label: `${value} px` }))} onChange={extrude => set({ extrude })}/></Field>
@@ -161,9 +170,17 @@ function PreviewCanvas({ doc, image, animation, background, label }: { doc: Pixe
     canvas.width = width; canvas.height = height;
     const draw = (rgba: Uint8Array | Uint8ClampedArray) => context.putImageData(new ImageData(new Uint8ClampedArray(rgba), width, height), 0, 0);
     if (image) { draw(image.rgba); return; }
-    if (!animation?.length) return;
+    if (!animation?.frames.length) return;
     let index = 0; let timer = 0;
-    const step = () => { const frame = animation[index % animation.length]; draw(composite(doc, frame.frameId)); timer = window.setTimeout(step, frame.durationMs); index++; };
+    const step = () => {
+      const frame = animation.frames[index++];
+      draw(renderUnchecked(doc, getFrame(doc, frame.frameId)));
+      if (index === animation.frames.length) {
+        if (!animation.loop) return;
+        index = 0;
+      }
+      timer = window.setTimeout(step, gifDelayMs(frame.durationMs));
+    };
     step(); return () => window.clearTimeout(timer);
   }, [image, animation, doc, width, height]);
   const zoom = fitScale(width, height, box.width - 24, box.height - 24);

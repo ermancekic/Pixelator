@@ -1,5 +1,6 @@
 //! Everything that renders or writes images and files: the MCP tools import_png, inspect_asset, inspect_assets and
 //! export_asset, and the editor's routes for PNGs, thumbnails, downloads, contact sheets and PNG import.
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use axum::body::Bytes;
@@ -30,7 +31,7 @@ use crate::mcp::{
     ARTIST_GUIDE_URI, ARTIST_GUIDE_VERSION, ToolContext, opt_str, revision_summary, str_of,
 };
 use crate::schema::{self, enumeration, int, object, string};
-use crate::server::{ApiError, AppState};
+use crate::server::{ApiError, AppState, query_object};
 use crate::store::{Store, internal, invalid_input};
 
 type Shared = std::sync::Arc<AppState>;
@@ -154,7 +155,7 @@ pub fn import_png(ctx: &ToolContext, input: Value) -> Result<Value, AppError> {
 }
 
 fn inspection_note() -> Value {
-    json!({ "recorded": false, "reason": "Detail views (rect, layerIds) and the silhouette and values modes are aids. Inspect the frames in full to record them for review and completion." })
+    json!({ "recorded": false, "reason": "Detail views (rect, layerIds), terrain previews and the silhouette and values modes are aids. Inspect the frames in full to record them for review and completion." })
 }
 
 pub fn inspect_asset(ctx: &ToolContext, input: Value) -> Result<Value, AppError> {
@@ -186,7 +187,10 @@ pub fn inspect_asset(ctx: &ToolContext, input: Value) -> Result<Value, AppError>
         Some("values") => InspectMode::Values,
         _ => InspectMode::Color,
     };
-    let detail = rect.is_some() || layer_ids.is_some() || mode != InspectMode::Color;
+    let detail = rect.is_some()
+        || layer_ids.is_some()
+        || mode != InspectMode::Color
+        || opt_str(&input, "preview") == Some("terrain");
     let view = if rect.is_some() || layer_ids.is_some() {
         view_document(document, rect, layer_ids.as_deref())?
     } else {
@@ -613,6 +617,58 @@ fn file_bytes(
     })
 }
 
+// All files are staged on the destination volume. Keep originals until the last rename succeeds.
+struct PendingFile {
+    target: PathBuf,
+    staged: PathBuf,
+    backup: PathBuf,
+}
+
+fn publish(files: &[PendingFile]) -> std::io::Result<()> {
+    let mut undo = Vec::new();
+    let result = (|| {
+        for file in files {
+            let backup = match fs::symlink_metadata(&file.target) {
+                Ok(metadata) => {
+                    if !metadata.is_file() || metadata.permissions().readonly() {
+                        return Err(std::io::Error::new(
+                            std::io::ErrorKind::PermissionDenied,
+                            "Export target is not a writable file.",
+                        ));
+                    }
+                    fs::rename(&file.target, &file.backup)?;
+                    Some(&file.backup)
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+                Err(error) => return Err(error),
+            };
+            let installed = fs::rename(&file.staged, &file.target);
+            if backup.is_some() || installed.is_ok() {
+                undo.push((&file.target, backup));
+            }
+            installed?;
+        }
+        Ok(())
+    })();
+    if result.is_err() {
+        for (target, backup) in undo.into_iter().rev() {
+            let rollback = match backup {
+                Some(path) => fs::rename(path, target),
+                None => fs::remove_file(target),
+            };
+            if let Err(error) = rollback
+                && error.kind() != std::io::ErrorKind::NotFound
+            {
+                eprintln!(
+                    "Cannot restore {}: {error}. Backup: {backup:?}",
+                    target.display()
+                );
+            }
+        }
+    }
+    result
+}
+
 pub fn export_asset(ctx: &ToolContext, input: Value) -> Result<Value, AppError> {
     let detail = ctx.store.get_asset(str_of(&input, "assetId"))?;
     let output_dir = opt_str(&input, "outputDir");
@@ -660,18 +716,47 @@ pub fn export_asset(ctx: &ToolContext, input: Value) -> Result<Value, AppError> 
         spacing: options.spacing.filter(|value| *value != 0),
         ..options
     };
-    std::fs::create_dir_all(&dir).map_err(internal)?;
-    let mut written = Vec::new();
-    for file in &files {
-        let content = file.content()?;
-        let path = dir.join(&file.name);
-        std::fs::write(
-            &path,
-            file_bytes(ctx.store, &detail.asset.id, &content, true)?,
-        )
-        .map_err(internal)?;
-        written.push(json!({ "path": path_text(&path), "downloadUrl": format!("{}{}", ctx.base_url, file.url(&link)) }));
+    fs::create_dir_all(&dir).map_err(internal)?;
+    let staging = dir.join(format!(".pixelator-{}", uuid::Uuid::new_v4()));
+    fs::create_dir(&staging).map_err(internal)?;
+    let pending = files
+        .iter()
+        .enumerate()
+        .map(|(i, file)| PendingFile {
+            target: dir.join(&file.name),
+            staged: staging.join(format!("new-{i}")),
+            backup: staging.join(&file.name),
+        })
+        .collect::<Vec<_>>();
+    let result = (|| {
+        for (file, path) in files.iter().zip(&pending) {
+            let bytes = file_bytes(ctx.store, &detail.asset.id, &file.content()?, true)?;
+            fs::write(&path.staged, bytes).map_err(internal)?;
+        }
+        publish(&pending).map_err(internal)
+    })();
+    // Never delete an original if the OS prevented rollback.
+    for path in &pending {
+        let _ = fs::remove_file(if result.is_ok() {
+            &path.backup
+        } else {
+            &path.staged
+        });
     }
+    if let Err(error) = fs::remove_dir(&staging) {
+        eprintln!("Retained export files at {}: {error}", staging.display());
+    }
+    result?;
+    let written = files
+        .iter()
+        .zip(&pending)
+        .map(|(file, path)| {
+            json!({
+                "path": path_text(&path.target),
+                "downloadUrl": format!("{}{}", ctx.base_url, file.url(&link))
+            })
+        })
+        .collect::<Vec<_>>();
     Ok(json!({
         "assetId": detail.asset.id,
         "revisionId": detail.revision.id,
@@ -686,10 +771,6 @@ fn path_text(path: &Path) -> String {
 }
 
 // ---- Routes of the editor
-
-fn query_of(raw: Option<String>) -> Value {
-    crate::server::query_object(raw)
-}
 
 fn query_number(query: &Value, key: &str) -> Option<f64> {
     match query.get(key) {
@@ -719,7 +800,7 @@ pub async fn png_route(
     UrlPath(id): UrlPath<String>,
     RawQuery(query): RawQuery,
 ) -> ApiResult {
-    let query = query_of(query);
+    let query = query_object(query);
     let result = crate::server::with_store(&state, move |store, _| {
         let revision = store.get_revision(&id, opt_str(&query, "revisionId"))?;
         Ok(render_png(
@@ -739,7 +820,7 @@ pub async fn thumbnail_route(
     RawQuery(query): RawQuery,
 ) -> ApiResult {
     let query = schema::object(vec![("revisionId", string().min(1).max(100).optional())])
-        .parse(query_of(query))
+        .parse(query_object(query))
         .map_err(|issues| invalid_input(&issues))?;
     let result = crate::server::with_store(&state, move |store, _| {
         let revision = store.get_revision(&id, opt_str(&query, "revisionId"))?;
@@ -751,6 +832,8 @@ pub async fn thumbnail_route(
 
 fn export_query() -> schema::Schema {
     object(vec![
+        ("revisionId", contracts::id().optional()),
+        ("assetName", contracts::name().optional()),
         (
             "format",
             enumeration(&[
@@ -786,16 +869,29 @@ pub async fn export_route(
     RawQuery(query): RawQuery,
 ) -> ApiResult {
     let query = export_query()
-        .parse(query_of(query))
+        .parse(query_object(query))
         .map_err(|issues| invalid_input(&issues))?;
     let (name, mime, bytes) = crate::server::with_store(&state, move |store, _| {
-        let detail = store.get_asset(&id)?;
+        let asset = store.asset_metadata(&id)?;
+        let revision_id = opt_str(&query, "revisionId").unwrap_or(&asset.head_revision_id);
         let key = ExportKey::parse(str_of(&query, "format")).unwrap_or(ExportKey::Png);
+        // Project archives include mutable history. A changed name would also break file references.
+        if (key == ExportKey::Json && revision_id != asset.head_revision_id)
+            || opt_str(&query, "assetName").is_some_and(|name| name != asset.name)
+        {
+            return Err(AppError::with_status(
+                "REVISION_CONFLICT",
+                "The asset has changed. Start a new export.",
+                409,
+            ));
+        }
+        let revision = store.get_revision(&id, Some(revision_id))?;
+        let subject = ExportSubject::new(&id, &asset.name, &revision.id, &revision.document);
         // A missing tile grid fails while planning, before the download is named; frame and tag errors come after the name.
-        let file = export_file(ExportSubject::from(&detail), key, &export_options(&query))?;
+        let file = export_file(subject, key, &export_options(&query))?;
         let bytes = file
             .content()
-            .and_then(|content| file_bytes(store, &detail.asset.id, &content, false));
+            .and_then(|content| file_bytes(store, &id, &content, false));
         Ok((file.name.clone(), file.mime, bytes))
     })
     .await?;
@@ -831,7 +927,7 @@ pub async fn contact_sheet_route(
         ("type", asset_type().optional()),
     ]);
     let query = schema
-        .parse(query_of(query))
+        .parse(query_object(query))
         .map_err(|issues| invalid_input(&issues))?;
     let result = crate::server::with_store(&state, move |store, _| {
         let mut assets = store.list_assets(&id, opt_str(&query, "q"), opt_str(&query, "type"))?;

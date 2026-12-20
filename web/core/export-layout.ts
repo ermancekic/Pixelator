@@ -1,4 +1,4 @@
-import { composite, readIndices } from './engine.js';
+import { assertDocument, compositeIndices, renderUnchecked } from './engine.js';
 import { AppError } from './errors.js';
 import type { PixelDocument } from './types.js';
 
@@ -13,7 +13,11 @@ export interface SheetOptions { frameIds?: string[]; columns?: number; scale?: n
 /** The first gutter candidate that is neither a palette color nor the inspection background. */
 export function gutterColorFor(palette: string[], background?: string): string {
   const taken = [...palette, ...(background ? [background] : [])].map(color => color.toUpperCase());
-  return GUTTER_CANDIDATES.find(color => !taken.includes(color)) ?? GUTTER_CANDIDATES[0];
+  const candidate = GUTTER_CANDIDATES.find(color => !taken.includes(color));
+  if (candidate) return candidate;
+  let rgb = 0xff00fe;
+  while (taken.includes('#' + rgb.toString(16).toUpperCase())) rgb--;
+  return '#' + rgb.toString(16).toUpperCase();
 }
 export interface SheetCell { frameId: string; column: number; row: number; x: number; y: number; width: number; height: number; durationMs: number }
 export interface SheetLayout { columns: number; rows: number; gutter: number; gutterColor: string | null; width: number; height: number; cells: SheetCell[] }
@@ -71,6 +75,7 @@ export function fillTransparent(rgba: Uint8Array | Uint8ClampedArray, background
 /** Frames side by side at native size. transform changes a frame's pixels before onion tints; gutters and tints are inspection aids, not asset pixels. */
 export function sheetRaster(document: PixelDocument, options: SheetOptions = {}, transform?: (rgba: Uint8Array) => void): { rgba: Uint8Array; width: number; height: number; layout: SheetLayout } {
   const layout = sheetLayout(document, options); const { width, height } = layout;
+  assertDocument(document);
   const out = new Uint8Array(width * height * 4);
   if (layout.gutterColor) {
     const color = rgbaOf(layout.gutterColor);
@@ -80,7 +85,7 @@ export function sheetRaster(document: PixelDocument, options: SheetOptions = {},
   const before = Math.min(3, options.onion?.before ?? 0); const after = Math.min(3, options.onion?.after ?? 0);
   for (const cell of layout.cells) {
     const index = document.frames.findIndex(frame => frame.id === cell.frameId);
-    const rgba = composite(document, cell.frameId);
+    const rgba = renderUnchecked(document, document.frames[index]);
     transform?.(rgba);
     if (before || after) {
       const ghosts: { frame: number; color: string }[] = [];
@@ -89,9 +94,9 @@ export function sheetRaster(document: PixelDocument, options: SheetOptions = {},
         if (distance <= after && index + distance < document.frames.length) ghosts.push({ frame: index + distance, color: ONION_COLORS.after[distance - 1] });
         if (distance <= before && index - distance >= 0) ghosts.push({ frame: index - distance, color: ONION_COLORS.before[distance - 1] });
       }
-      const visible = readIndices(document, undefined, cell.frameId);
+      const visible = compositeIndices(document, document.frames[index]);
       for (const ghost of ghosts) {
-        const mask = readIndices(document, undefined, document.frames[ghost.frame].id); const color = rgbaOf(ghost.color);
+        const mask = compositeIndices(document, document.frames[ghost.frame]); const color = rgbaOf(ghost.color);
         for (let i = 0; i < mask.length; i++) if (mask[i] && !visible[i]) rgba.set(color, i * 4);
       }
     }

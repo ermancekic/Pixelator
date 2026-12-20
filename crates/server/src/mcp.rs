@@ -200,21 +200,7 @@ pub fn tools() -> &'static [Tool] {
                 text::LIST_REVISIONS,
                 asset_id_input(),
                 |ctx, input| {
-                    let revisions = ctx
-                        .store
-                        .list_revisions(str_of(&input, "assetId"))?
-                        .into_iter()
-                        .map(|revision| {
-                            json!({
-                                "id": revision.id,
-                                "parentId": revision.parent_id,
-                                "label": revision.label,
-                                "actor": revision.actor,
-                                "createdAt": revision.created_at,
-                                "validation": revision.validation,
-                            })
-                        })
-                        .collect::<Vec<_>>();
+                    let revisions = ctx.store.revision_summaries(str_of(&input, "assetId"), true)?;
                     Ok(json!({ "revisions": revisions }))
                 },
                 true,
@@ -410,8 +396,23 @@ pub fn revision_summary(revision: &Revision, include_pixels: bool) -> Value {
     let document_value = if include_pixels {
         json!(document)
     } else {
-        let mut value = json!(document);
-        let map = value.as_object_mut().expect("document object");
+        let mut value = json!({
+            "schemaVersion": document.schema_version,
+            "width": document.width, "height": document.height,
+            "palette": document.palette, "maxColors": document.max_colors,
+            "paletteLocked": document.palette_locked,
+        });
+        if let Some(names) = &document.palette_names {
+            value["paletteNames"] = json!(names);
+        }
+        if let Some(ramps) = &document.ramps {
+            value["ramps"] = json!(ramps);
+        }
+        value["tags"] = json!(document.tags);
+        value["pivot"] = json!(document.pivot);
+        if let Some(tileset) = &document.tileset {
+            value["tileset"] = json!(tileset);
+        }
         let layers = document
             .layers
             .iter()
@@ -435,11 +436,8 @@ pub fn revision_summary(revision: &Revision, include_pixels: bool) -> Value {
             .iter()
             .map(|frame| json!({ "id": frame.id, "durationMs": frame.duration_ms }))
             .collect::<Vec<_>>();
-        // The TypeScript summary listed the rest of the document first, then layers and frames.
-        map.shift_remove("layers");
-        map.shift_remove("frames");
-        map.insert("layers".into(), Value::Array(layers));
-        map.insert("frames".into(), Value::Array(frames));
+        value["layers"] = Value::Array(layers);
+        value["frames"] = Value::Array(frames);
         value
     };
     out.insert("document".into(), document_value);
@@ -573,10 +571,15 @@ fn get_asset(ctx: &ToolContext, input: Value) -> Result<Value, AppError> {
             format!("Frame {missing} does not exist."),
         ));
     }
-    detail
-        .revision
-        .document
+    let doc = &mut detail.revision.document;
+    let selected: Vec<&str> = doc
         .frames
+        .iter()
+        .filter(|frame| frame_ids.contains(&frame.id.as_str()))
+        .map(|frame| frame.id.as_str())
+        .collect();
+    doc.tags = pixelator_render::export_plan::exported_tags(doc, &selected);
+    doc.frames
         .retain(|frame| frame_ids.contains(&frame.id.as_str()));
     Ok(detail_summary(&detail, include_pixels))
 }
@@ -689,7 +692,7 @@ pub fn tool_list() -> Value {
                 "name": tool.name,
                 "description": tool.description,
                 "inputSchema": tool.schema.json_schema(),
-                "annotations": { "readOnlyHint": tool.read_only, "destructiveHint": false, "openWorldHint": false },
+                "annotations": { "readOnlyHint": tool.read_only, "destructiveHint": tool.name == "export_asset", "openWorldHint": false },
             })
         })
         .collect::<Vec<_>>();

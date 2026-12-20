@@ -194,6 +194,19 @@ fn read_revision(data: rusqlite::types::Value) -> StoreResult<Revision> {
     serde_json::from_value(upgrade_revision_value(value)).map_err(internal)
 }
 
+// The wire limit counts UTF-16 units. Stop before a character that would straddle it.
+fn text_prefix(text: &str, mut remaining: usize) -> &str {
+    for (index, ch) in text.char_indices() {
+        let Some(left) = remaining.checked_sub(ch.len_utf16()) else {
+            return &text[..index];
+        };
+        remaining = left;
+    }
+    text
+}
+
+const RESTORE_PREFIX: &str = "Restored: ";
+
 fn is_blank(document: &PixelDocument) -> bool {
     document.frames.iter().all(|frame| {
         frame
@@ -364,20 +377,35 @@ pub type ChangeListener = Box<dyn Fn(Value) + Send + Sync>;
 
 pub struct Store {
     db: Connection,
+    // Keep ownership through recovery and until SQLite closes. The OS releases it even on a crash.
+    _owner: Option<std::fs::File>,
     listener: Option<ChangeListener>,
 }
 
 impl Store {
     pub fn open(path: &str) -> StoreResult<Store> {
-        let db = if path == ":memory:" {
-            sql(Connection::open_in_memory())?
+        let (db, owner) = if path == ":memory:" {
+            (sql(Connection::open_in_memory())?, None)
         } else {
             if let Some(parent) = Path::new(path).parent()
                 && !parent.as_os_str().is_empty()
             {
                 std::fs::create_dir_all(parent).map_err(internal)?;
             }
-            sql(Connection::open(path))?
+            let owner = std::fs::File::options()
+                .create(true)
+                .truncate(false)
+                .write(true)
+                .open(format!("{path}.lock"))
+                .map_err(internal)?;
+            owner.try_lock().map_err(|error| match error {
+                std::fs::TryLockError::WouldBlock => AppError::new(
+                    "DATABASE_IN_USE",
+                    "Another Pixelator process is using this database.",
+                ),
+                std::fs::TryLockError::Error(err) => internal(err),
+            })?;
+            (sql(Connection::open(path))?, Some(owner))
         };
         sql(db.execute_batch(
             "PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=3000;
@@ -389,7 +417,11 @@ impl Store {
       CREATE TABLE IF NOT EXISTS requests (id TEXT PRIMARY KEY, hash TEXT NOT NULL, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, data TEXT NOT NULL);",
         ))?;
-        let store = Store { db, listener: None };
+        let store = Store {
+            db,
+            _owner: owner,
+            listener: None,
+        };
         store.transaction(|store| {
             let has_summary = {
                 let mut statement = sql(store.db.prepare("PRAGMA table_info(revisions)"))?;
@@ -538,7 +570,9 @@ impl Store {
             actor: revision.actor,
             created_at: revision.created_at.clone(),
         };
-        let summary = serde_json::to_string(&summary).map_err(internal)?;
+        let mut summary = json!(summary);
+        summary["validation"] = json!(revision.validation);
+        let summary = summary.to_string();
         let packed = pack_revision(revision)?;
         sql(self
             .db
@@ -718,15 +752,22 @@ impl Store {
         Ok(assets)
     }
 
+    pub(crate) fn asset_metadata(&self, id: &str) -> StoreResult<Asset> {
+        self.read("assets", id)
+    }
+
     pub fn get_asset(&self, id: &str) -> StoreResult<AssetDetail> {
-        let asset: Asset = self.read("assets", id)?;
+        let asset = self.asset_metadata(id)?;
         let revision = self.get_revision(id, Some(&asset.head_revision_id))?;
         Ok(AssetDetail { asset, revision })
     }
 
-    pub fn delete_asset(&self, id: &str) -> StoreResult<Value> {
+    pub fn delete_asset(&self, id: &str, expected_name: Option<&str>) -> StoreResult<Value> {
         let asset = self.transaction(|store| {
-            let asset: Asset = store.read("assets", id)?;
+            let asset = store.asset_metadata(id)?;
+            if expected_name.is_some_and(|name| name != asset.name) {
+                return Err(AppError::with_status("ASSET_RENAMED", "The asset has been renamed. Check its name before deleting it.", 409));
+            }
             sql(store.db.execute("UPDATE assets SET data=json_remove(data,'$.sourceAssetId') WHERE json_extract(data,'$.sourceAssetId')=?", [id]))?;
             sql(store.db.execute("DELETE FROM requests WHERE substr(id,1,instr(id,':')-1)=?", [id]))?;
             sql(store.db.execute("DELETE FROM runs WHERE json_extract(data,'$.assetId')=?", [id]))?;
@@ -793,10 +834,32 @@ impl Store {
     }
 
     pub fn list_revision_summaries(&self, asset_id: &str) -> StoreResult<Vec<Value>> {
+        self.revision_summaries(asset_id, false)
+    }
+
+    pub(crate) fn revision_summaries(
+        &self,
+        asset_id: &str,
+        with_validation: bool,
+    ) -> StoreResult<Vec<Value>> {
         self.read::<Asset>("assets", asset_id)?;
         self.query_texts("SELECT summary FROM revisions INDEXED BY revision_summary WHERE asset_id=? ORDER BY rowid DESC", Some(asset_id))?
             .iter()
-            .map(|text| serde_json::from_str(text).map_err(internal))
+            .map(|text| {
+                let mut summary: Map<String, Value> = serde_json::from_str(text).map_err(internal)?;
+                if with_validation {
+                    summary.shift_remove("assetId");
+                    // Old summaries lack validation. Read at most one legacy raster at a time.
+                    if !summary.contains_key("validation") {
+                        let id = summary.get("id").and_then(Value::as_str).ok_or_else(|| internal("Missing revision ID"))?;
+                        let revision = self.get_revision(asset_id, Some(id))?;
+                        summary.insert("validation".into(), json!(revision.validation));
+                    }
+                } else {
+                    summary.shift_remove("validation");
+                }
+                Ok(Value::Object(summary))
+            })
             .collect()
     }
 
@@ -1063,28 +1126,37 @@ impl Store {
             ));
         }
         let stored: StoredRequest = serde_json::from_str(&data).map_err(internal)?;
-        if let (Some(revision), Some(asset)) = (stored.revision, stored.asset) {
-            let revision: Revision =
-                serde_json::from_value(upgrade_revision_value(revision)).map_err(internal)?;
-            return Ok(Some((asset, revision, stored.diff)));
-        }
-        // Compact records point at the revision; the asset then had that revision as head, and nothing else on it changes.
-        let revision = self.get_revision(asset_id, stored.revision_id.as_deref())?;
-        let mut asset: Asset = self.read("assets", asset_id)?;
-        asset.head_revision_id = revision.id.clone();
-        asset.updated_at = revision.created_at.clone();
+        let revision = match stored.revision {
+            Some(value) => {
+                serde_json::from_value(upgrade_revision_value(value)).map_err(internal)?
+            }
+            None => self.get_revision(asset_id, stored.revision_id.as_deref())?,
+        };
+        let asset = match stored.asset {
+            Some(snapshot) => snapshot,
+            None => {
+                // Older compact records only stored a revision ID. Restore all metadata it carries.
+                let mut asset: Asset = self.read("assets", asset_id)?;
+                asset.head_revision_id = revision.id.clone();
+                asset.updated_at = revision.created_at.clone();
+                asset.style.width = revision.document.width;
+                asset.style.height = revision.document.height;
+                asset
+            }
+        };
         Ok(Some((asset, revision, stored.diff)))
     }
 
     fn save_request(
         &self,
-        asset_id: &str,
+        asset: &Asset,
         request_id: &str,
         payload: &Value,
         revision: &Revision,
         diff: Option<&PixelDiff>,
     ) -> StoreResult<()> {
-        let mut record = json!({ "revisionId": revision.id });
+        let asset_id = &asset.id;
+        let mut record = json!({ "revisionId": revision.id, "asset": asset });
         if let Some(diff) = diff {
             record["diff"] = serde_json::to_value(diff).map_err(internal)?;
         }
@@ -1200,7 +1272,7 @@ impl Store {
                 })?;
             }
             store.save_request(
-                asset_id,
+                &asset,
                 &request.request_id,
                 &payload,
                 &revision,
@@ -1247,16 +1319,18 @@ impl Store {
                 parent_id: Some(current.id.clone()),
                 actor: request.actor.unwrap_or(Actor::Human),
                 run_id: None,
-                label: request
-                    .label
-                    .clone()
-                    .unwrap_or_else(|| format!("Restored: {}", source.label)),
+                label: request.label.clone().unwrap_or_else(|| {
+                    format!(
+                        "{RESTORE_PREFIX}{}",
+                        text_prefix(&source.label, contracts::LABEL_LIMIT - RESTORE_PREFIX.len())
+                    )
+                }),
                 operations: Vec::new(),
                 created_at: now(),
                 ..source
             };
             store.append_revision(&mut asset, &revision)?;
-            store.save_request(asset_id, &request.request_id, &payload, &revision, None)?;
+            store.save_request(&asset, &request.request_id, &payload, &revision, None)?;
             Ok(AssetDetail { asset, revision })
         })?;
         self.changed("asset", &result.asset.project_id, Some(asset_id));
@@ -1509,7 +1583,22 @@ impl Store {
         Ok(ProjectBundle::new(project, vec![asset], revisions, runs))
     }
 
-    pub fn import_project(&self, input: Value) -> StoreResult<Project> {
+    pub fn import_project(&self, mut input: Value) -> StoreResult<Project> {
+        // Old restores kept prepending the prefix even when the original label filled the limit.
+        if let Some(Value::Array(rows)) = input.get_mut("revisions") {
+            for row in rows {
+                if let Some(Value::String(label)) = row.get_mut("label")
+                    && label.starts_with(RESTORE_PREFIX)
+                    && label
+                        .trim_start_matches(RESTORE_PREFIX)
+                        .encode_utf16()
+                        .count()
+                        <= contracts::LABEL_LIMIT
+                {
+                    label.truncate(text_prefix(label, contracts::LABEL_LIMIT).len());
+                }
+            }
+        }
         let parsed = contracts::project_bundle()
             .parse(input)
             .map_err(|issues| invalid_input(&issues))?;
@@ -1653,13 +1742,7 @@ impl Store {
             }
         }
         let project = self.transaction(|store| {
-            let short_name: String = bundle
-                .project
-                .name
-                .encode_utf16()
-                .take(151)
-                .collect::<Vec<_>>()
-                .pipe(|units| String::from_utf16_lossy(&units));
+            let short_name = text_prefix(&bundle.project.name, 151);
             let project = Project {
                 id: new_id("project"),
                 name: format!("{short_name} (Import)"),
@@ -1793,13 +1876,6 @@ impl ProjectBundle {
         }
     }
 }
-
-trait Pipe: Sized {
-    fn pipe<T>(self, f: impl FnOnce(Self) -> T) -> T {
-        f(self)
-    }
-}
-impl<T> Pipe for T {}
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]

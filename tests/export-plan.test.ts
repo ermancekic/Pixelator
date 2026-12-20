@@ -1,8 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { applyOperations, composite, createDocument, STYLE_PRESETS } from '../web/core/engine.js';
-import { exportFile, exportUrl, planExport } from '../web/core/export-plan.js';
+import { GUTTER_CANDIDATES, gutterColorFor } from '../web/core/export-layout.js';
+import { exportFile, exportUrl, gifDelayMs, planExport } from '../web/core/export-plan.js';
 import type { ExportContent, ExportFile, ExportNaming, ExportRequest, ExportSubject, ImageContent } from '../web/core/export-plan.js';
 import type { EditScope, Operation, PixelDocument } from '../web/core/types.js';
+
+it('picks an unused gutter when all preferred colors are taken', () => {
+  expect(gutterColorFor(GUTTER_CANDIDATES, '#ff00fe')).toBe('#FF00FD');
+});
+
+it('checks GIF dimensions and previews the encoded delays and loop setting', () => {
+  const doc = createDocument({
+    width: 4096, height: 1, frames: [{ id: 'a', durationMs: 10 }, { id: 'b', durationMs: 35 }],
+    tags: [{ name: 'once', from: 0, to: 1, loop: false }],
+  });
+  const oversized = plan(doc, { format: 'gif', scale: 16 });
+  expect(() => oversized[0].content()).toThrow(expect.objectContaining({ code: 'RENDER_SIZE', message: 'Scaled GIF dimensions must be between 1 and 65535 pixels.' }));
+  const gif = plan(doc, { format: 'gif', scale: 8, tag: 'once' })[0].content();
+  if (gif.kind !== 'gif') throw new Error('Expected GIF');
+  expect(gif.loop).toBe(false);
+  expect(gif.frames.map(frame => frame.durationMs)).toEqual([10, 35]);
+  expect(gif.frames.map(frame => gifDelayMs(frame.durationMs))).toEqual([20, 40]);
+});
 
 const palette = ['#00000000', '#FF0000', '#0000FF', '#FFFFFF'];
 const paint = (doc: PixelDocument, operations: Operation[]) => {
@@ -94,13 +113,13 @@ describe('export plan', () => {
   it('writes Unity textures at 1× and leaves scale out of their links only', () => {
     const [texture, manifest] = plan(walk(), { format: 'unity', tag: 'walk', scale: 4 });
     expect([texture.key, texture.unscaled, image(texture).scale, manifest.unscaled]).toEqual(['sheet', true, 1, undefined]);
-    expect(exportUrl('asset_1', texture, { tag: 'walk', scale: 4 })).toBe('/api/assets/asset_1/export?format=sheet&tag=walk');
-    expect(exportUrl('asset_1', manifest, { tag: 'walk', scale: 4 })).toBe('/api/assets/asset_1/export?format=unity&tag=walk&scale=4');
+    expect(exportUrl(subject(walk()), texture, { tag: 'walk', scale: 4 })).toBe('/api/assets/asset_0123456789abcdef/export?format=sheet&revisionId=rev_fedcba9876543210&assetName=Hero+Knight+%231&tag=walk');
+    expect(exportUrl(subject(walk()), manifest, { tag: 'walk', scale: 4 })).toBe('/api/assets/asset_0123456789abcdef/export?format=unity&revisionId=rev_fedcba9876543210&assetName=Hero+Knight+%231&tag=walk&scale=4');
     const [single] = plan(still(), { format: 'unity', scale: 4 });
     expect([single.key, single.unscaled, image(single).scale, decode(single).width]).toEqual(['png', true, 1, 2]);
     expect(image(plan(still(), { format: 'png', scale: 4 })[0]).scale).toBe(4);
     // Links list the route's options in its order and leave out empty ones; 0 is a value.
-    expect(exportUrl('a', { key: 'tileset' }, { pixelsPerUnit: 16, spacing: 0, extrude: 1, scale: 3, columns: 2, tag: undefined, frameId: '' })).toBe('/api/assets/a/export?format=tileset&columns=2&scale=3&extrude=1&spacing=0&pixelsPerUnit=16');
+    expect(exportUrl(subject(walk()), { key: 'tileset' }, { pixelsPerUnit: 16, spacing: 0, extrude: 1, scale: 3, columns: 2, tag: undefined, frameId: '' })).toBe('/api/assets/asset_0123456789abcdef/export?format=tileset&revisionId=rev_fedcba9876543210&assetName=Hero+Knight+%231&columns=2&scale=3&extrude=1&spacing=0&pixelsPerUnit=16');
   });
 
   it('points tileset descriptions at the tileset image of the same plan', () => {
