@@ -150,6 +150,39 @@ mod durable_revisions_and_request_replay {
     }
 
     #[test]
+    fn retrying_metadata_and_inspections_keeps_timestamps_and_list_order() {
+        let (mut store, project, detail) = setup();
+        let events = changes_of(&mut store);
+        let id = &detail.asset.id;
+        let update = json!({ "name": "Renamed", "tags": ["enemy"] });
+        let asset = store.update_asset(id, update.clone()).unwrap();
+        assert_eq!(store.update_asset(id, update).unwrap(), asset);
+        assert_eq!(
+            store
+                .update_asset(id, json!({ "tags": ["enemy"] }))
+                .unwrap(),
+            asset
+        );
+        assert_eq!(events.lock().unwrap().len(), 1);
+
+        let run = store
+            .start_run(json!({ "projectId": project.id, "assetId": id, "prompt": "Check" }))
+            .unwrap();
+        let inspect = || {
+            store
+                .inspected(&run.id, id, &detail.revision.id, None)
+                .unwrap()
+        };
+        inspect();
+        store
+            .start_run(json!({ "projectId": project.id, "prompt": "Next" }))
+            .unwrap();
+        let runs = store.list_runs().unwrap();
+        inspect();
+        assert_eq!(store.list_runs().unwrap(), runs);
+    }
+
+    #[test]
     fn replay_keeps_the_original_metadata_after_a_resize_and_rename() {
         let (store, _, detail) = setup();
         let id = &detail.asset.id;

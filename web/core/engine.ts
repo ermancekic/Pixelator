@@ -298,8 +298,10 @@ export function validateDocument(doc: PixelDocument): ValidationReport {
       if (!around(x, y, 1, other => other !== 0)) {
         report.isolatedPixels++;
         if (isolatedAt.length < LISTED_PIXELS) isolatedAt.push(spot(x, y));
-      } else if (!around(x, y, 2, other => other === index)) {
-        // Dither patterns repeat a color two pixels apart, so only a color alone in its 5×5 square counts.
+      } else if (!around(x, y, 2, other => other === index)
+        // Sparse Bayer and diagonal patterns repeat at the same position in the next 4×4 tile.
+        && !(x >= 4 && indices[i - 4] === index) && !(x + 4 < doc.width && indices[i + 4] === index)
+        && indices[i - 4 * doc.width] !== index && indices[i + 4 * doc.width] !== index) {
         report.strayPixels++;
         if (strayAt.length < LISTED_PIXELS) strayAt.push(spot(x, y));
       }
@@ -569,12 +571,26 @@ function editDocument(original: PixelDocument, operations: Operation[], editScop
   };
   // Whether the running operation asked for clip, and how many opaque pixels it clipped so far.
   let clip = false; let clipped = 0; const warnings: string[] = [];
+  // One bit per position across the 3×3 canvases reachable with clip, allocated on the first loss.
+  let clippedPositions: Uint8Array | undefined;
   const nearCanvas = (x: number, y: number) => x >= -doc.width && y >= -doc.height && x < 2 * doc.width && y < 2 * doc.height;
-  // A point of clipped geometry; without clip the drawing itself rejects opaque pixels beyond the canvas.
+  const checkClipPoint = (x: number, y: number) => {
+    if (!nearCanvas(x, y)) fail('OUT_OF_BOUNDS', `With clip, points may lie at most one canvas size beyond the ${doc.width}×${doc.height} canvas.`);
+  };
+  // Bound vertices before rasterizing edges, even when the ink is transparent.
   const clipPoint = (x: unknown, y: unknown): [number, number] => {
     const px = coordinate(x); const py = coordinate(y);
-    requireValue(!clip || nearCanvas(px, py), 'OUT_OF_BOUNDS', `With clip, points may lie at most one canvas size beyond the ${doc.width}×${doc.height} canvas.`);
+    if (clip) checkClipPoint(px, py);
     return [px, py];
+  };
+  // Validate the whole stamp, including transparent borders skipped in over mode.
+  const stampOffset = (area: Rect, dx = 0, dy = 0): [number, number] => {
+    const x = coordinate(dx); const y = coordinate(dy);
+    if (clip) {
+      checkClipPoint(area.x + x, area.y + y);
+      checkClipPoint(area.x + x + area.width - 1, area.y + y + area.height - 1);
+    }
+    return [x, y];
   };
   // The box of a shape: on the canvas, or with clip at most one canvas size beyond its edges.
   const shapeRect = (value: unknown, what = 'Rectangle'): Rect => {
@@ -591,8 +607,17 @@ function editDocument(original: PixelDocument, operations: Operation[], editScop
   };
   const write = (target: Raster, x: number, y: number, value: number) => {
     if (!inside(canvas, x, y)) {
-      if (value !== 0 && clip) clipped++;
-      else if (value !== 0) fail('OUT_OF_BOUNDS', `Operation would clip an opaque pixel at (${x}, ${y}); the canvas is ${doc.width}×${doc.height}.`);
+      if (clip) {
+        checkClipPoint(x, y);
+        if (value === 0) return;
+        clippedPositions ??= new Uint8Array(Math.ceil(9 * doc.width * doc.height / 8));
+        const bit = (y + doc.height) * 3 * doc.width + x + doc.width;
+        const byte = Math.floor(bit / 8); const mask = 1 << (bit % 8);
+        if (!(clippedPositions[byte] & mask)) {
+          clippedPositions[byte] |= mask;
+          clipped++;
+        }
+      } else if (value !== 0) fail('OUT_OF_BOUNDS', `Operation would clip an opaque pixel at (${x}, ${y}); the canvas is ${doc.width}×${doc.height}.`);
       return;
     }
     const index = y * doc.width + x;
@@ -621,15 +646,15 @@ function editDocument(original: PixelDocument, operations: Operation[], editScop
     return frameIds as string[];
   };
   const execute = (operation: Operation): void => {
+    clippedPositions = undefined;
     switch (operation.op) {
       case 'pixels': {
         const target = raster(operation.layerId, operation.frameId);
         requireValue(Array.isArray(operation.points) && operation.points.length > 0, 'INVALID_POINTS', 'Pixel batches must contain at least one point.');
-        const points = Array.from(operation.points, point => {
+        for (const point of operation.points) {
           requireValue(Array.isArray(point) && point.length === 3, 'INVALID_POINTS', 'A pixel point must contain x, y, color.');
-          return [...clipPoint(point[0], point[1]), point[2]] as const;
-        });
-        for (const [x, y, value] of points) write(target, x, y, color(value));
+          write(target, coordinate(point[0]), coordinate(point[1]), color(point[2]));
+        }
         break;
       }
       case 'patch': {
@@ -784,7 +809,7 @@ function editDocument(original: PixelDocument, operations: Operation[], editScop
           const indices = operation.sourceLayerId === undefined ? compositeIndices(other, otherFrame) : otherFrame.cels[operation.sourceLayerId];
           const area: unknown = operation.rect === undefined ? { x: 0, y: 0, width: other.width, height: other.height } : operation.rect;
           requireValue(object(area) && integer(area.x) && integer(area.y) && integer(area.width) && integer(area.height) && area.width >= 1 && area.height >= 1 && area.x >= 0 && area.y >= 0 && area.x + area.width <= other.width && area.y + area.height <= other.height, 'INVALID_RECT', `The source rect must lie inside the ${other.width}×${other.height} source canvas.`);
-          const from = area as unknown as Rect; const dx = coordinate(operation.dx ?? 0); const dy = coordinate(operation.dy ?? 0);
+          const from = area as unknown as Rect; const [dx, dy] = stampOffset(from, operation.dx, operation.dy);
           const colors = doc.palette.map(hex => hex.toUpperCase());
           const mapping = other.palette.map((hex, index) => index === 0 ? 0 : operation.colorMatch === 'nearest' ? nearestColor(hex, doc.palette) : colors.indexOf(hex.toUpperCase()));
           const missing = new Set<string>();
@@ -802,7 +827,7 @@ function editDocument(original: PixelDocument, operations: Operation[], editScop
         requireValue(doc.layers.some(layer => layer.id === sourceLayerId), 'UNKNOWN_LAYER', `Unknown layer: ${sourceLayerId}.`);
         const sourceFrame = operation.sourceFrameId === undefined ? target.frame : frameFor(operation.sourceFrameId, false);
         const area = operation.rect === undefined ? canvas : rect(operation.rect);
-        const dx = coordinate(operation.dx ?? 0); const dy = coordinate(operation.dy ?? 0);
+        const [dx, dy] = stampOffset(area, operation.dx, operation.dy);
         const source = sourceFrame.cels[sourceLayerId].slice();
         for (let y = area.y; y < area.y + area.height; y++) for (let x = area.x; x < area.x + area.width; x++) {
           const value = source[y * doc.width + x];
@@ -1112,7 +1137,9 @@ function editDocument(original: PixelDocument, operations: Operation[], editScop
   operations.forEach((operation, index) => {
     try {
       requireValue(object(operation) && typeof operation.op === 'string', 'INVALID_OPERATION', 'Operation must be a named object.');
-      clip = DRAWING_OPS.has(operation.op) && (operation as { clip?: unknown }).clip === true; clipped = 0;
+      const requestedClip = DRAWING_OPS.has(operation.op) ? (operation as { clip?: unknown }).clip : undefined;
+      requireValue(requestedClip === undefined || typeof requestedClip === 'boolean', 'INVALID_OPERATION', 'clip must be boolean.');
+      clip = requestedClip === true; clipped = 0;
       const frames = repeatedFrames(operation);
       if (!frames) execute(operation);
       else for (const frameId of frames) execute({ ...operation, frameId, frameIds: undefined } as Operation);

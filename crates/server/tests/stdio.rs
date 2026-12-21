@@ -170,7 +170,8 @@ async fn bridge_reads_responses_past_the_default_ten_mib_limit() {
         .unwrap();
     let port = listener.local_addr().unwrap().port();
     // JSON whitespace exercises the reader's limit without a huge test result on stdout.
-    let app = axum::Router::new().fallback(|| async {
+    // Read the POST before sending the large response so the socket cannot close with unread data.
+    let app = axum::Router::new().fallback(|_: Bytes| async {
         " ".repeat(10 * 1024 * 1024) + r#"{"jsonrpc":"2.0","id":7,"result":{"ok":true}}"#
     });
     let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });

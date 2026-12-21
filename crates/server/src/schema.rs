@@ -394,13 +394,20 @@ impl Schema {
 
     /// Validates and normalizes a value; Err holds every issue in zod's order.
     pub fn parse(&self, value: Value) -> Result<Value, Vec<Issue>> {
+        self.parse_detailed(value).map_err(|(issues, _)| issues)
+    }
+
+    /// Keep successfully parsed fields (such as the operation name) for error reporting without copying the input.
+    pub(crate) fn parse_detailed(&self, value: Value) -> Result<Value, (Vec<Issue>, Value)> {
         let mut issues = Vec::new();
         let mut path = Vec::new();
-        let result = self.run(Some(value), &mut path, &mut issues);
+        let result = self
+            .run(Some(value), &mut path, &mut issues)
+            .unwrap_or(Value::Null);
         if issues.is_empty() {
-            Ok(result.unwrap_or(Value::Null))
+            Ok(result)
         } else {
-            Err(issues)
+            Err((issues, result))
         }
     }
 

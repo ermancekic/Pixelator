@@ -8,7 +8,9 @@ use pixelator_engine::errors::{AppError, AppResult};
 use pixelator_engine::types::{Pivot, PixelDocument, PixelFrame, PixelLayer, Rect};
 use serde::{Deserialize, Serialize};
 
-use crate::export_layout::{Onion, PixelTransform, SheetLayout, SheetOptions, sheet_raster};
+use crate::export_layout::{
+    Onion, PixelTransform, SheetLayout, SheetOptions, sheet_raster, unused_color,
+};
 use crate::images::enlarge;
 use crate::{js, pngjs};
 
@@ -40,13 +42,9 @@ pub fn default_zoom(width: i64, height: i64) -> i64 {
 pub const MAX_INSPECT_PIXELS: i64 = 4096 * 4096;
 const CHECKER: [[u8; 4]; 2] = [[180, 180, 180, 255], [200, 200, 200, 255]];
 const CHECKER_SIZE: i64 = 8;
-// Cyan reads well as a thin line on most art; the others follow when the palette or the gutter already uses it.
-const GRID_CANDIDATES: [&str; 6] = [
-    "#00FFFF", "#FF00FF", "#FFFF00", "#00FF00", "#FF8000", "#8000FF",
-];
-// Magenta marks erased pixels in a comparison unless the art or the view already uses it.
-const ERASED_CANDIDATES: [&str; 6] = [
-    "#FF00FF", "#00FFFF", "#FFFF00", "#00FF00", "#FF8000", "#8000FF",
+// Prefer magenta for erased pixels and cyan for grid lines.
+const MARKER_COLORS: [&str; 8] = [
+    "#FF00FF", "#00FFFF", "#FFFF00", "#00FF00", "#FF8000", "#8000FF", "#0080FF", "#FF0080",
 ];
 const INK: [u8; 4] = [0, 0, 0, 255];
 const PAPER: [u8; 4] = [255, 255, 255, 255];
@@ -280,6 +278,7 @@ pub struct InspectionOptions {
     pub scale: i64,
     pub onion: Option<Onion>,
     pub mode: Option<InspectMode>,
+    /// Omit for the mode default or use "none" to preserve transparency in any mode.
     pub background: Option<String>,
     pub grid: Option<i64>,
     /// Canvas position of the view's top-left pixel, for ruler labels of a cropped view.
@@ -394,7 +393,7 @@ fn render(
         .background
         .as_deref()
         .or((options.mode == Some(InspectMode::Silhouette)).then_some("#FFFFFF"));
-    let flat = background.filter(|background| *background != "checker");
+    let flat = background.filter(|background| !matches!(*background, "checker" | "none"));
     let sheet_options = SheetOptions {
         frame_ids: Some(options.frame_ids.clone()),
         columns: Some(options.columns),
@@ -402,36 +401,34 @@ fn render(
         onion: options.onion,
         background: flat.map(str::to_string),
     };
-    let flat_upper = flat.map(str::to_uppercase);
-    let in_use = |candidate: &str, gutter: Option<&str>| {
+    let view_colors = || {
         document
             .palette
             .iter()
             .chain(before.map_or(&[][..], |before| &before.palette[..]))
-            .any(|color| color.eq_ignore_ascii_case(candidate))
-            || gutter == Some(candidate)
-            || flat_upper.as_deref() == Some(candidate)
+            .map(String::as_str)
+            .chain(flat)
     };
     let erased = match before {
         Some(_) => {
             let gutter = crate::export_layout::sheet_layout(document, &sheet_options)?.gutter_color;
-            Some(
-                ERASED_CANDIDATES
-                    .into_iter()
-                    .find(|candidate| !in_use(candidate, gutter.as_deref()))
-                    .unwrap_or(ERASED_CANDIDATES[0]),
-            )
+            Some(unused_color(
+                &MARKER_COLORS,
+                view_colors().chain(gutter.as_deref()),
+            ))
         }
         None => None,
     };
+    let marker = erased.as_deref().map(js::rgba_of);
     // Changed pixels per frame: count and bounds in view pixels.
     let changes: RefCell<(i64, Option<Rect>, Vec<String>)> = RefCell::new((0, None, Vec::new()));
     let compare = |frame_id: &str, rgba: &mut [u8]| {
-        let Some(before) = before else { return };
+        let (Some(before), Some(marker)) = (before, marker) else {
+            return;
+        };
         let earlier = before
             .frame(frame_id)
             .map(|frame| render_frame(before, frame));
-        let marker = js::rgba_of(erased.unwrap_or(ERASED_CANDIDATES[0]));
         let width = document.width;
         let mut changes = changes.borrow_mut();
         let mut frame_changed = false;
@@ -487,7 +484,7 @@ fn render(
             changed_pixels,
             bounding_box,
             changed_frame_ids,
-            erased_color: erased.to_string(),
+            erased_color: erased,
         }
     });
     let (width, height) = (sheet.width * scale, sheet.height * scale);
@@ -506,15 +503,17 @@ fn render(
         };
         return Ok((image, report));
     };
-    let color = GRID_CANDIDATES
-        .into_iter()
-        .find(|candidate| {
-            !in_use(candidate, layout.gutter_color.as_deref()) && erased != Some(*candidate)
-        })
-        .unwrap_or(GRID_CANDIDATES[0]);
+    let mut grid_colors = MARKER_COLORS;
+    grid_colors.swap(0, 1);
+    let color = unused_color(
+        &grid_colors,
+        view_colors()
+            .chain(layout.gutter_color.as_deref())
+            .chain(report.as_ref().map(|report| report.erased_color.as_str())),
+    );
     // Lines sit on the left and top edge of the pixel they name; below scale 3 they would hide too much of it.
     let lines = scale >= 3;
-    let line = js::rgba_of(color);
+    let line = js::rgba_of(&color);
     if lines {
         for cell in &layout.cells {
             for x in 1..cell.width {
@@ -643,7 +642,7 @@ fn render(
         margin: Margin { left, top },
         grid: Some(GridInfo {
             spacing,
-            color: color.to_string(),
+            color,
             lines,
         }),
     };

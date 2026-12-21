@@ -770,6 +770,9 @@ describe('batch errors an agent can act on', () => {
     const clipped = failure(() => run(doc, [ok, ok, points([[9, 3, 1]]), ok]));
     expect(clipped.message).toBe('OUT_OF_BOUNDS: operations[2] (pixels): Operation would clip an opaque pixel at (9, 3); the canvas is 8×8.');
     expect(clipped.operationIndex).toBe(2);
+    const invalidClip = failure(() => run(doc, [ok, { ...ok, clip: 'yes' } as unknown as Operation]));
+    expect(invalidClip.message).toBe('INVALID_OPERATION: operations[1] (rect): clip must be boolean.');
+    expect(invalidClip.operationIndex).toBe(1);
     expect(failure(() => run(doc, [ok, { op: 'rows', layerId: 'base', x: 0, y: 0, rows: ['1111', '111', '1111'] }])).message).toBe('INVALID_ROWS: operations[1] (rows): Rows must be strings of equal length: row 1 has 3 characters, row 0 has 4.');
     expect(failure(() => run(doc, [{ op: 'rows', layerId: 'base', x: 5, y: 0, rows: ['1111'] }])).message).toContain('INVALID_RECT: operations[0] (rows): The rows block (x 5, y 0, 4×1) must have positive integer dimensions inside the 8×8 canvas.');
     expect(failure(() => run(doc, [points([[1, 1, 7]])])).message).toContain('Color 7 must be an existing palette index (0..3).');
@@ -847,6 +850,7 @@ describe('stamping from another asset', () => {
     expect(() => stamp(narrow, { sourceLayerId: 'cape', colorMatch: 'nearest' })).toThrow('UNKNOWN_LAYER: operations[0] (stamp): The source asset has no layer cape; its layers are body, hat.');
     expect(() => stamp(narrow, { sourceFrameId: 'nine', colorMatch: 'nearest' })).toThrow('its frames are one, two');
     expect(() => stamp(narrow, { rect: { x: 2, y: 0, width: 2, height: 1 }, colorMatch: 'nearest' })).toThrow('INVALID_RECT: operations[0] (stamp): The source rect must lie inside the 3×2 source canvas.');
+    expect(() => stamp(narrow, { sourceLayerId: 'hat', dx: -7, clip: true })).toThrow('OUT_OF_BOUNDS: operations[0] (stamp): With clip, points may lie at most one canvas size beyond the 6×4 canvas.');
     expect(() => stamp(createDocument({ width: 2, height: 2, palette: ['#00000000', '#0000FF', '#00FF00', '#FF0000'] }), {})).toThrow('OUT_OF_BOUNDS');
     expect(() => stamp(narrow, { sourceAssetId: 'gone' })).toThrow('NOT_FOUND: operations[0] (stamp): unknown asset');
     expect(() => previewOperations(narrow, [{ op: 'stamp', layerId: 'base', sourceAssetId: 'other' }], { layerIds: ['base'] })).toThrow('INVALID_OPERATION');
@@ -922,6 +926,30 @@ describe('agent drawing aids', () => {
     expect(() => run(doc, [{ op: 'pixels', layerId: 'base', points: [[-5, 0, 1]], clip: true }])).toThrow('OUT_OF_BOUNDS: operations[0] (pixels): With clip, points may lie at most one canvas size beyond the 4×4 canvas.');
   });
 
+  it('bounds computed destinations even with clipping and keeps a rejected move atomic', () => {
+    const doc = run(make(), [points([[3, 1, 1]])]).document;
+    for (const op of ['move', 'copy', 'stamp'] as const) {
+      expect(() => run(doc, [{ op, layerId: 'base', dx: 5, dy: 0, clip: true }])).toThrow(`OUT_OF_BOUNDS: operations[0] (${op}): With clip, points may lie at most one canvas size beyond the 4×4 canvas.`);
+      expect(get(doc, 3, 1)).toBe(1);
+      expect(run(doc, [{ op, layerId: 'base', dx: 4, dy: 0, clip: true }]).warnings).toHaveLength(1);
+    }
+    expect(() => run(make(), [{ op: 'stamp', layerId: 'base', dx: -5, clip: true }])).toThrow('OUT_OF_BOUNDS');
+    const tall = run(make(2, 5), [points([[0, 0, 1]])]).document;
+    expect(() => run(tall, [{ op: 'rotate', layerId: 'base', turns: 1, clip: true }])).toThrow('OUT_OF_BOUNDS');
+  });
+
+  it('counts each clipped position once per frame, even where edges and fills overlap', () => {
+    const doc = createDocument({ width: 4, height: 4, palette, frames: [{ id: 'a' }, { id: 'b' }] });
+    for (const filled of [true, false]) {
+      const result = run(doc, [{ op: 'polygon', layerId: 'base', frameIds: 'all', points: [[-1, 0], [1, 0], [1, 2], [-1, 2]], color: 1, filled, clip: true }]);
+      expect(result.warnings).toEqual(['operations[0] (polygon): 6 opaque pixels beyond the 4×4 canvas were clipped.']);
+    }
+    const repeated = run(make(), [{ op: 'pixels', layerId: 'base', clip: true, points: [[-1, 0, 1], [-1, 0, 2], [4, 0, 0]] }]);
+    expect(repeated.warnings).toEqual(['operations[0] (pixels): 1 opaque pixels beyond the 4×4 canvas were clipped.']);
+    const full = run(make(3, 3), [{ op: 'polygon', layerId: 'base', clip: true, color: 1, points: [[-3, -3], [5, -3], [5, 5], [-3, 5]] }]);
+    expect(full.warnings).toEqual(['operations[0] (polygon): 72 opaque pixels beyond the 3×3 canvas were clipped.']);
+  });
+
   it('dithers fills and shapes with the patterns of the editor', () => {
     const checker = run(make(), [{ op: 'fill', layerId: 'base', x: 0, y: 0, color: 1, pattern: 'checker', secondary: 2 }]).document;
     expect(rowsOf(checker)).toEqual(['1212', '2121', '1212', '2121']);
@@ -938,6 +966,8 @@ describe('agent drawing aids', () => {
     const doc = make(8, 8);
     const arc = run(doc, [{ op: 'curve', layerId: 'base', points: [[0, 7], [0, 0], [7, 0]], color: 1 }]).document;
     expect(rowsOf(arc)).toEqual(['....1111', '...1....', '..1.....', '.1......', '.1......', '1.......', '1.......', '1.......']);
+    const cubic = run(doc, [{ op: 'curve', layerId: 'base', points: [[0, 7], [0, 0], [7, 7], [7, 0]], color: 1 }]).document;
+    expect(rowsOf(cubic)).toEqual(['.......1', '.......1', '......1.', '....11..', '..11....', '.1......', '1.......', '1.......']);
     const wide = [{ op: 'curve', layerId: 'base', points: [[0, 7], [-4, -4], [7, 0]], color: 1 } as Operation];
     expect(() => run(doc, wide)).toThrow('OUT_OF_BOUNDS');
     const clipped = run(doc, [{ ...wide[0], clip: true } as Operation]);
@@ -950,7 +980,10 @@ describe('agent drawing aids', () => {
   it('fills a box with an even or dithered gradient, optionally only over opaque pixels', () => {
     const doc = make(4, 8);
     const box: Extract<Operation, { op: 'gradient' }> = { op: 'gradient', layerId: 'base', x: 0, y: 0, width: 4, height: 8, colors: [1, 2, 3] };
-    expect(rowsOf(run(doc, [{ ...box, dither: false }]).document)).toEqual(['1111', '1111', '2222', '2222', '2222', '2222', '3333', '3333']);
+    expect(rowsOf(run(doc, [{ ...box, dither: false }]).document)).toEqual(['1111', '1111', '1111', '2222', '2222', '2222', '3333', '3333']);
+    const bands = { ...box, dither: false, height: 1, direction: 'right' as const };
+    expect(rowsOf(run(make(12, 1), [{ ...bands, width: 12 }]).document)).toEqual(['111122223333']);
+    expect(rowsOf(run(make(2, 1), [{ ...bands, width: 2 }]).document)).toEqual(['13']);
     expect(rowsOf(run(doc, [box]).document)).toEqual(['1111', '1211', '2122', '1222', '3232', '2323', '3333', '3333']);
     expect(rowsOf(run(doc, [{ ...box, colors: [1, 3], direction: 'left', dither: false }]).document)).toEqual(new Array(8).fill('3311'));
     const shape = run(doc, [{ op: 'rect', layerId: 'base', x: 1, y: 0, width: 2, height: 8, color: 1 }]).document;
@@ -992,5 +1025,16 @@ describe('agent drawing aids', () => {
     expect(validateDocument(many).issues[0].message).toMatch(/, \(18, 0\) and 2 more\.$/);
     const dithered = run(make(8, 8), [{ op: 'fill', layerId: 'base', x: 0, y: 0, color: 1, pattern: 'bayer-25', secondary: 2 }]).document;
     expect(validateDocument(dithered)).toMatchObject({ isolatedPixels: 0, strayPixels: 0 });
+    for (const direction of ['down', 'right'] as const) {
+      const gradient = run(make(300, 300), [{ op: 'gradient', layerId: 'base', x: 0, y: 0, width: 300, height: 300, colors: [1, 2], direction }]);
+      expect(gradient.validation.strayPixels).toBe(0);
+    }
+    for (const pattern of ['bayer-12', 'diagonal'] as const) {
+      const strip = run(make(8, 2), [{ op: 'fill', layerId: 'base', x: 0, y: 0, color: 1, pattern, secondary: 2 }]);
+      expect(strip.validation.strayPixels).toBe(0);
+    }
+    const unrelated = make(4, 1);
+    setCel(unrelated, 0, [1, 2, 2, 1]);
+    expect(validateDocument(unrelated).strayPixels).toBe(2);
   });
 });

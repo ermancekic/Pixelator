@@ -27,12 +27,12 @@ export function patternAt(pattern: Pattern, x: number, y: number): boolean {
 export type Direction = 'down' | 'up' | 'right' | 'left';
 
 /**
- * The position of a color in a gradient of `count` colors over `length` pixels, at `position` (0-based). Without dithering
- * every pixel takes the nearest color, which gives even bands; with it, a 4×4 Bayer threshold at the canvas position
- * (x, y) mixes neighboring colors. Integer arithmetic, so both engines agree exactly.
+ * Equal-width bands when every color fits. Shorter gradients sample the ramp from end to end.
+ * Dithering mixes adjacent colors using the canvas-aligned 4×4 Bayer thresholds.
  */
 export function gradientStep(position: number, length: number, count: number, dither: boolean, x: number, y: number): number {
   if (length <= 1 || count <= 1) return 0;
+  if (!dither && length >= count) return Math.floor(position * count / length);
   const span = length - 1;
   const scaled = position * (count - 1);
   const index = Math.floor(scaled / span);
@@ -78,16 +78,11 @@ export function curvePoints(points: [number, number][]): [number, number][] {
     }
     return [Math.floor(x + 0.5), Math.floor(y + 0.5)];
   };
-  const path: [number, number][] = [];
-  for (let step = 0; step <= steps; step++) {
-    const point = at(step / steps); const last = path.at(-1);
-    if (!last) { path.push(point); continue; }
-    if (last[0] === point[0] && last[1] === point[1]) continue;
-    // Samples are about a pixel apart; a line bridges the rare larger jump so the path stays connected.
-    path.push(...linePoints(last[0], last[1], point[0], point[1]).slice(1));
-  }
+  // Even a cubic travels at most 3 * length / steps per axis between samples, so rounded points touch.
   const out: [number, number][] = [];
-  for (const point of path) {
+  for (let step = 0; step <= steps; step++) {
+    const point = at(step / steps); const last = out.at(-1);
+    if (last && last[0] === point[0] && last[1] === point[1]) continue;
     if (out.length >= 2) {
       const a = out[out.length - 2]; const b = out[out.length - 1];
       // b is an L-shaped corner when a and the next point touch diagonally around it.

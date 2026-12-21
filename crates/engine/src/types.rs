@@ -423,7 +423,7 @@ pub struct ValidationReport {
     pub opaque_pixels: i64,
     pub bounding_box: Option<Rect>,
     pub isolated_pixels: i64,
-    /// Opaque pixels with no pixel of their own color within two pixels; reports stored before it read as 0.
+    /// Non-isolated pixels with no matching color within two pixels or one dither tile along either axis.
     #[serde(default)]
     pub stray_pixels: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]

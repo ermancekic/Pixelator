@@ -241,6 +241,12 @@ pub const MAX_OPERATIONS: usize = 512;
 pub const MAX_COLOR_NAME: usize = 40;
 pub const MAX_RAMPS: usize = 16;
 
+// The request schema can reject these values before an operation reaches the engine.
+pub const CURVE_POINTS_ERROR: &str = "Curves need 3 points (quadratic) or 4 points (cubic).";
+pub const GRADIENT_COLORS_ERROR: &str = "A gradient needs 2..16 colors.";
+pub const DARKEN_ERROR: &str = "darken must be 1..15 ramp steps.";
+pub const COORDINATE_ERROR: &str = "Coordinates must be safe integers.";
+
 /// Number.MAX_SAFE_INTEGER: larger integers are not safe integers in JavaScript, and the engine rejects them.
 const MAX_SAFE: i64 = 9_007_199_254_740_991;
 /// The longest JavaScript array. A larger raster failed with a RangeError in the TypeScript engine (an internal error).
@@ -964,8 +970,13 @@ pub fn validate_document(doc: &PixelDocument) -> ValidationReport {
                 if isolated_at.len() < LISTED_PIXELS {
                     isolated_at.push(spot(x, y));
                 }
-            } else if !around(2, &|other| other == index) {
-                // Dither patterns repeat a color two pixels apart, so only a color alone in its 5×5 square counts.
+            } else if !around(2, &|other| other == index)
+                // Sparse Bayer and diagonal patterns repeat at the same position in the next 4×4 tile.
+                && index_at(x - 4, y) != Some(index)
+                && index_at(x + 4, y) != Some(index)
+                && index_at(x, y - 4) != Some(index)
+                && index_at(x, y + 4) != Some(index)
+            {
                 report.stray_pixels += 1;
                 if stray_at.len() < LISTED_PIXELS {
                     stray_at.push(spot(x, y));
@@ -1506,6 +1517,19 @@ impl Ink {
     }
 }
 
+/// Clipped geometry may extend one canvas size beyond each edge.
+fn near_canvas(x: i64, y: i64, width: i64, height: i64) -> bool {
+    x >= -width && y >= -height && x < 2 * width && y < 2 * height
+}
+
+fn check_clip_point(x: i64, y: i64, width: i64, height: i64) -> AppResult<()> {
+    require(near_canvas(x, y, width, height), "OUT_OF_BOUNDS", || {
+        format!(
+            "With clip, points may lie at most one canvas size beyond the {width}×{height} canvas."
+        )
+    })
+}
+
 /// One raster being drawn on, with the rules every write follows.
 struct Pen<'a> {
     pixels: &'a mut [u8],
@@ -1515,6 +1539,8 @@ struct Pen<'a> {
     /// Drop opaque pixels beyond the canvas and count them, instead of failing.
     clip: bool,
     clipped: &'a mut i64,
+    /// One bit per position across the 3×3 canvases reachable with clip, allocated on the first loss.
+    clipped_positions: Vec<u8>,
 }
 
 impl Pen<'_> {
@@ -1528,12 +1554,24 @@ impl Pen<'_> {
     fn get(&self, x: i64, y: i64) -> u8 {
         self.pixels[self.at(x, y)]
     }
-    /// Writes one pixel. Transparent pixels beyond the canvas are dropped; opaque ones and changes outside the edit
-    /// scope fail. Rewriting a pixel's own value is never a change.
+    /// The same clipping limit applies to explicit points and destinations computed by moves and stamps.
     fn write(&mut self, x: i64, y: i64, value: u8) -> AppResult<()> {
         if !self.inside(x, y) {
-            if value != 0 && self.clip {
-                *self.clipped += 1;
+            if self.clip {
+                check_clip_point(x, y, self.width, self.height)?;
+                if value != 0 {
+                    if self.clipped_positions.is_empty() {
+                        self.clipped_positions =
+                            blank_raster((9 * self.width * self.height + 7) / 8)?;
+                    }
+                    let bit = ((y + self.height) * 3 * self.width + x + self.width) as usize;
+                    let byte = &mut self.clipped_positions[bit / 8];
+                    let mask = 1 << (bit % 8);
+                    if *byte & mask == 0 {
+                        *byte |= mask;
+                        *self.clipped += 1;
+                    }
+                }
             } else if value != 0 {
                 return fail(
                     "OUT_OF_BOUNDS",
@@ -1586,7 +1624,7 @@ fn coordinate(value: i64) -> AppResult<i64> {
     if safe(value) {
         Ok(value)
     } else {
-        fail("INVALID_COORDINATE", "Coordinates must be safe integers.")
+        fail("INVALID_COORDINATE", COORDINATE_ERROR)
     }
 }
 
@@ -1823,25 +1861,28 @@ impl<'a> Edit<'a> {
     fn check(&self, rect: &Rect, what: &str) -> AppResult<Rect> {
         check_rect(self.doc.width, self.doc.height, rect, what)
     }
-    /// Whether a point lies at most one canvas size beyond the edges, where clipped geometry may reach.
-    fn near_canvas(&self, x: i64, y: i64) -> bool {
-        let (width, height) = (self.doc.width, self.doc.height);
-        x >= -width && y >= -height && x < 2 * width && y < 2 * height
-    }
-    /// A point of clipped geometry; without clip the drawing itself rejects opaque pixels beyond the canvas.
+    /// Bound vertices before rasterizing edges, even when the ink is transparent.
     fn clip_point(&self, x: i64, y: i64) -> AppResult<(i64, i64)> {
         let (x, y) = (coordinate(x)?, coordinate(y)?);
-        require(
-            !self.clip || self.near_canvas(x, y),
-            "OUT_OF_BOUNDS",
-            || {
-                format!(
-                    "With clip, points may lie at most one canvas size beyond the {}×{} canvas.",
-                    self.doc.width, self.doc.height
-                )
-            },
-        )?;
+        if self.clip {
+            check_clip_point(x, y, self.doc.width, self.doc.height)?;
+        }
         Ok((x, y))
+    }
+    /// Validate the whole stamp, including transparent borders skipped in over mode.
+    fn stamp_offset(&self, area: Rect, dx: Option<i64>, dy: Option<i64>) -> AppResult<(i64, i64)> {
+        let (dx, dy) = (coordinate(dx.unwrap_or(0))?, coordinate(dy.unwrap_or(0))?);
+        if self.clip {
+            let (x, y) = (area.x + dx, area.y + dy);
+            check_clip_point(x, y, self.doc.width, self.doc.height)?;
+            check_clip_point(
+                x + area.width - 1,
+                y + area.height - 1,
+                self.doc.width,
+                self.doc.height,
+            )?;
+        }
+        Ok((dx, dy))
     }
     /// The box of a shape: on the canvas, or with clip at most one canvas size beyond its edges.
     fn shape_rect(&self, rect: &Rect, what: &str) -> AppResult<Rect> {
@@ -1854,7 +1895,7 @@ impl<'a> Edit<'a> {
             .all(safe)
             && rect.width >= 1
             && rect.height >= 1
-            && self.near_canvas(rect.x, rect.y)
+            && near_canvas(rect.x, rect.y, width, height)
             && rect.x + rect.width <= 2 * width
             && rect.y + rect.height <= 2 * height;
         if valid {
@@ -1986,6 +2027,7 @@ impl<'a> Edit<'a> {
             area: &self.area,
             clip: self.clip,
             clipped: &mut self.clipped,
+            clipped_positions: Vec::new(),
         }
     }
     fn new_frame_id(&self, id: &str) -> AppResult<String> {
@@ -2076,13 +2118,9 @@ impl<'a> Edit<'a> {
                     "Pixel batches must contain at least one point.".to_string()
                 })?;
                 let palette_len = self.doc.palette.len();
-                let points = points
-                    .iter()
-                    .map(|&[x, y, value]| Ok((self.clip_point(x, y)?, value)))
-                    .collect::<AppResult<Vec<_>>>()?;
                 let mut pen = self.pen(&target);
-                for ((x, y), value) in points {
-                    pen.write(x, y, color(value, palette_len)?)?;
+                for &[x, y, value] in points {
+                    pen.write(coordinate(x)?, coordinate(y)?, color(value, palette_len)?)?;
                 }
             }
             Operation::Patch {
@@ -2270,7 +2308,7 @@ impl<'a> Edit<'a> {
                             Some(id) => self.frame_for(Some(id), false)?,
                         };
                         let area = self.area_or_canvas(rect)?;
-                        let (dx, dy) = (coordinate(dx.unwrap_or(0))?, coordinate(dy.unwrap_or(0))?);
+                        let (dx, dy) = self.stamp_offset(area, *dx, *dy)?;
                         let source = self.doc.frames[source_frame]
                             .cels
                             .get(source_layer)
@@ -2837,18 +2875,22 @@ impl<'a> Edit<'a> {
         let target = self.raster(&draw.layer_id, frame)?;
         let value = color(value, self.doc.palette.len())?;
         require((3..=4).contains(&points.len()), "INVALID_POINTS", || {
-            "Curves need 3 points (quadratic) or 4 points (cubic).".to_string()
+            CURVE_POINTS_ERROR.to_string()
         })?;
         let points = points
             .iter()
             .map(|&[x, y]| {
                 let (x, y) = (coordinate(x)?, coordinate(y)?);
-                require(self.near_canvas(x, y), "OUT_OF_BOUNDS", || {
-                    format!(
-                        "Curve points may lie at most one canvas size beyond the {}×{} canvas.",
-                        self.doc.width, self.doc.height
-                    )
-                })?;
+                require(
+                    near_canvas(x, y, self.doc.width, self.doc.height),
+                    "OUT_OF_BOUNDS",
+                    || {
+                        format!(
+                            "Curve points may lie at most one canvas size beyond the {}×{} canvas.",
+                            self.doc.width, self.doc.height
+                        )
+                    },
+                )?;
                 Ok((x, y))
             })
             .collect::<AppResult<Vec<_>>>()?;
@@ -2872,7 +2914,7 @@ impl<'a> Edit<'a> {
         let target = self.raster(&draw.layer_id, frame)?;
         let area = self.shape_rect(&rect, "The gradient box")?;
         require((2..=16).contains(&colors.len()), "INVALID_COLORS", || {
-            "A gradient needs 2..16 colors.".to_string()
+            GRADIENT_COLORS_ERROR.to_string()
         })?;
         let palette_len = self.doc.palette.len();
         let colors = colors
@@ -3096,7 +3138,7 @@ impl<'a> Edit<'a> {
                 other.width, other.height
             )
         })?;
-        let (dx, dy) = (coordinate(dx.unwrap_or(0))?, coordinate(dy.unwrap_or(0))?);
+        let (dx, dy) = self.stamp_offset(area, dx, dy)?;
         let colors: Vec<String> = self
             .doc
             .palette
@@ -3183,7 +3225,7 @@ impl<'a> Edit<'a> {
         require(
             darken.is_none_or(|steps| (1..=15).contains(&steps)),
             "INVALID_OPERATION",
-            || "darken must be 1..15 ramp steps.".to_string(),
+            || DARKEN_ERROR.to_string(),
         )?;
         let ramps = self.doc.ramps.clone().unwrap_or_default();
         // The outline grows around the reference shape and stays inside the rect, edit rectangle and mask.

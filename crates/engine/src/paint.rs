@@ -55,9 +55,8 @@ pub enum Direction {
     Left,
 }
 
-/// The position of a color in a gradient of `count` colors over `length` pixels, at `position` (0-based). Without
-/// dithering every pixel takes the nearest color, which gives even bands; with it, a 4×4 Bayer threshold at the
-/// canvas position (x, y) mixes neighboring colors. Integer arithmetic, so both engines agree exactly.
+/// Equal-width bands when every color fits. Shorter gradients sample the ramp from end to end.
+/// Dithering mixes adjacent colors using the canvas-aligned 4×4 Bayer thresholds.
 pub fn gradient_step(
     position: i64,
     length: i64,
@@ -68,6 +67,9 @@ pub fn gradient_step(
 ) -> usize {
     if length <= 1 || count <= 1 {
         return 0;
+    }
+    if !dither && length >= count {
+        return (position * count / length) as usize;
     }
     let span = length - 1;
     let scaled = position * (count - 1);
@@ -141,25 +143,13 @@ pub fn curve_points(points: &[(i64, i64)]) -> Vec<(i64, i64)> {
         };
         ((x + 0.5).floor() as i64, (y + 0.5).floor() as i64)
     };
-    let mut path: Vec<(i64, i64)> = Vec::new();
+    // Even a cubic travels at most 3 * length / steps per axis between samples, so rounded points touch.
+    let mut out: Vec<(i64, i64)> = Vec::new();
     for step in 0..=steps {
         let point = at(step as f64 / steps as f64);
-        let Some(&last) = path.last() else {
-            path.push(point);
-            continue;
-        };
-        if last == point {
+        if out.last() == Some(&point) {
             continue;
         }
-        // Samples are about a pixel apart; a line bridges the rare larger jump so the path stays connected.
-        path.extend(
-            line_points(last.0, last.1, point.0, point.1)
-                .into_iter()
-                .skip(1),
-        );
-    }
-    let mut out: Vec<(i64, i64)> = Vec::with_capacity(path.len());
-    for point in path {
         if let [.., a, b] = out[..] {
             // b is an L-shaped corner when a and the next point touch diagonally around it.
             if (a.0 == b.0 || a.1 == b.1)

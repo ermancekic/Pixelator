@@ -85,7 +85,7 @@ export interface ValidationReport {
   opaquePixels: number;
   boundingBox: Rect | null;
   isolatedPixels: number;
-  /** Opaque pixels with no pixel of their own color within two pixels. */
+  /** Non-isolated pixels with no matching color within two pixels or one dither tile along either axis. */
   strayPixels: number;
   frames?: FrameReport[];
 }

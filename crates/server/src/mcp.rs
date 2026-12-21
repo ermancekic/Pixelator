@@ -94,9 +94,10 @@ fn inspect_background() -> Schema {
 
 /// Tools whose repeated call with the same arguments changes nothing more: reads, and writes that a requestId or the
 /// target state makes repeatable.
-const IDEMPOTENT: [&str; 5] = [
+const IDEMPOTENT: [&str; 6] = [
     "update_project",
     "update_asset",
+    "inspect_asset",
     "apply_operations",
     "restore_revision",
     "export_asset",
@@ -724,7 +725,7 @@ pub fn tool_list() -> Value {
                 "annotations": {
                     "readOnlyHint": tool.read_only,
                     "destructiveHint": tool.name == "export_asset",
-                    "idempotentHint": tool.read_only || tool.name == "inspect_asset" || IDEMPOTENT.contains(&tool.name),
+                    "idempotentHint": tool.read_only || IDEMPOTENT.contains(&tool.name),
                     "openWorldHint": false,
                 },
             })
@@ -742,9 +743,15 @@ pub fn call_tool(
     let Some(tool) = tools().iter().find(|tool| tool.name == name) else {
         return Err(RpcError::new(-32602, format!("Tool {name} not found")));
     };
-    let input = match tool.schema.parse(arguments.unwrap_or_else(|| json!({}))) {
+    let input = match tool
+        .schema
+        .parse_detailed(arguments.unwrap_or_else(|| json!({})))
+    {
         Ok(input) => input,
-        Err(issues) => {
+        Err((issues, partial)) => {
+            if let Some(error) = contracts::operation_error(&issues, &partial) {
+                return Ok(error_result(&error));
+            }
             return Ok(json!({
                 "content": [{ "type": "text", "text": format!("Input validation error: Invalid arguments for tool {name}: {}", tool_message(&issues)) }],
                 "isError": true,
