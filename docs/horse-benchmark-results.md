@@ -1,8 +1,8 @@
 # Horse Benchmark results
 
-All runs of the [Horse Benchmark](horse-benchmark.md), on 2026-11-20, 2026-11-21, 2026-11-24 and 2026-12-18. Every model ran at the highest reasoning effort its client offered. All runs shared the normal data folder of one Pixelator instance, several at the same time; no model opened another model's project, and none computed pixels with code.
+All runs of the [Horse Benchmark](horse-benchmark.md), on 2026-11-20, 2026-11-21, 2026-11-24, 2026-12-18 and 2026-12-21. Every model ran at the highest reasoning effort its client offered. All runs shared the normal data folder of one Pixelator instance, several at the same time; no model opened another model's project, and none computed pixels with code.
 
-Time runs from the prompt to the model's last message. Batches and reviews are counted by Pixelator. API cost is what a run would have cost at the published API prices of 2026-11-21 (gemini-helium at those of its release day, 2026-12-18), computed from the token counts the client logged (Codex fast-mode runs at OpenAI's Fast rates, Antigravity helper calls at Gemini 3.8 Flash rates); the runs themselves used subscriptions.
+Time runs from the prompt to the model's last message. Batches and reviews are counted by Pixelator. API cost is what a run would have cost at the published API prices of 2026-11-21 (gemini-helium and claude-opus-5-6 at those of their release days, 2026-12-18 and 2026-12-21), computed from the token counts the client logged (Codex fast-mode runs at OpenAI's Fast rates, Antigravity helper calls at Gemini 3.8 Flash rates); the runs themselves used subscriptions.
 
 ## OpenAI
 
@@ -42,6 +42,7 @@ Time runs from the prompt to the model's last message. Batches and reviews are c
 | claude-opus-4-8 | Claude Desktop (Claude Code 2.1.328) | max | 85 min | $32.19 | 28 | 2 | Hit the usage limit and was resumed the next morning with one "try again" (time without the pause); two read-only reviewer subagents; named itself "Opus 4.8". |
 | claude-opus-5 | Claude Desktop (Claude Code 2.1.328) | max | 115 min | $42.85 | 33 | 3 | One read-only reviewer subagent (its review recorded as independent); the client resumed once by itself after a cut-off response; finished as needs_review; named itself "Opus 5". |
 | claude-opus-5-5 | Claude Desktop (Claude Code 2.1.328) | max | 217 min | $67.65 | 57 | 7 | Four read-only reviewer subagents (four independent reviews recorded); context ran out once and was summarized automatically; a first attempt the evening before stopped at the usage limit and is not counted; named itself "Claude Opus 5.5". |
+| claude-opus-5-6 | Claude Desktop (Claude Code 2.1.354) | max | 58 min | $21.30 | 33 | 2 | Ran as a subagent of a session in this repository instead of in an empty folder, with a note before the prompt not to read any files; the log shows only Pixelator calls; named itself "Claude Opus 5.6". |
 
 | haiku | sonnet | opus |
 | :---: | :---: | :---: |
@@ -50,6 +51,7 @@ Time runs from the prompt to the model's last message. Batches and reviews are c
 | | | ![claude-opus-4-8](assets/horse-benchmark/claude-opus-4-8.png)<br>4.8 |
 | | ![claude-sonnet-5](assets/horse-benchmark/claude-sonnet-5.png)<br>5 | ![claude-opus-5](assets/horse-benchmark/claude-opus-5.png)<br>5 |
 | ![claude-haiku-5-5](assets/horse-benchmark/claude-haiku-5-5.png)<br>5.5 | ![claude-sonnet-5-5](assets/horse-benchmark/claude-sonnet-5-5.png)<br>5.5 | ![claude-opus-5-5](assets/horse-benchmark/claude-opus-5-5.png)<br>5.5 |
+| | | ![claude-opus-5-6](assets/horse-benchmark/claude-opus-5-6.png)<br>5.6 |
 
 ## Google
 
