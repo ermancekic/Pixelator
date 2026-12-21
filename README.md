@@ -73,11 +73,11 @@ Claude, OpenAI and Google models get the same prompt and each draw a 300×300 pi
 
 <p align="center">
   <a href="docs/horse-benchmark-results.md"><img src="docs/assets/horse-benchmark/gpt-6.2-astra.png" alt="Horse drawn by gpt-6.2-astra" width="32%"></a>
-  <a href="docs/horse-benchmark-results.md"><img src="docs/assets/horse-benchmark/claude-opus-5-5.png" alt="Horse drawn by claude-opus-5-5" width="32%"></a>
+  <a href="docs/horse-benchmark-results.md"><img src="docs/assets/horse-benchmark/claude-opus-5-6.png" alt="Horse drawn by claude-opus-5-6" width="32%"></a>
   <a href="docs/horse-benchmark-results.md"><img src="docs/assets/horse-benchmark/gemini-4-neon.png" alt="Horse drawn by gemini-4-neon" width="32%"></a>
 </p>
 
-From left to right: gpt-6.2-astra, claude-opus-5-5 and gemini-4-neon. [Prompt and rules](docs/horse-benchmark.md) · [Results](docs/horse-benchmark-results.md)
+From left to right: gpt-6.2-astra, claude-opus-5-6 and gemini-4-neon. [Prompt and rules](docs/horse-benchmark.md) · [Results](docs/horse-benchmark-results.md)
 
 ## Start
 
