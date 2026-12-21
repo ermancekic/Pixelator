@@ -240,9 +240,25 @@ fn draw(op: &'static str, fields: Vec<(&'static str, Schema)>) -> Schema {
             "frameIds",
             union(vec![array(id()).min(1).max(64), literal("all")]).optional(),
         ),
+        ("clip", boolean().optional()),
     ];
     all.extend(fields);
     object(all)
+}
+/// A position of drawn geometry: negative values reach beyond the top or left edge, which only clip allows.
+fn position() -> Schema {
+    int()
+}
+fn pattern() -> Schema {
+    enumeration(&[
+        "solid", "checker", "bayer-12", "bayer-25", "bayer-75", "lines-h", "lines-v", "diagonal",
+    ])
+}
+/// The dither fields of shapes and fills.
+fn patterned(mut fields: Vec<(&'static str, Schema)>) -> Vec<(&'static str, Schema)> {
+    fields.push(("pattern", pattern().optional()));
+    fields.push(("secondary", color().optional()));
+    fields
 }
 fn op(op: &'static str, fields: Vec<(&'static str, Schema)>) -> Schema {
     let mut all = vec![("op", literal(op))];
@@ -255,15 +271,15 @@ pub fn operation() -> Schema {
     discriminated(
         "op",
         vec![
-            draw("pixels", vec![("points", array(tuple(vec![coordinate(), coordinate(), color()])).min(1))])
+            draw("pixels", vec![("points", array(tuple(vec![position(), position(), color()])).min(1))])
                 .describe("Set single pixels; each point is [x, y, paletteIndex], index 0 erases."),
-            draw("patch", vec![("x", coordinate()), ("y", coordinate()), ("width", size()), ("height", size()), ("pixels", array(color()))])
+            draw("patch", vec![("x", position()), ("y", position()), ("width", size()), ("height", size()), ("pixels", array(color()))])
                 .describe("Write a width×height block from a flat list of palette indices, row by row. Prefer rows."),
             draw(
                 "rows",
                 vec![
-                    ("x", coordinate()),
-                    ("y", coordinate()),
+                    ("x", position()),
+                    ("y", position()),
                     (
                         "rows",
                         array(string().regex_message(
@@ -277,25 +293,41 @@ pub fn operation() -> Schema {
                 ],
             )
             .describe(r#"Write a block as text with its top-left at (x, y): one string per row, "." transparent, 1-9 and a-w = palette index 1-32, all rows equally long. encoding hex (for indices above 32) spells each pixel with two characters: ".." transparent, 01-ff = index 1-255. mode replace (default) also writes the transparent cells; over keeps existing pixels under "." or ".."."#),
-            draw("line", vec![("x1", coordinate()), ("y1", coordinate()), ("x2", coordinate()), ("y2", coordinate()), ("color", color())])
+            draw("line", vec![("x1", position()), ("y1", position()), ("x2", position()), ("y2", position()), ("color", color())])
                 .describe("1 px line from (x1, y1) to (x2, y2), both end points included."),
-            draw("rect", vec![("x", coordinate()), ("y", coordinate()), ("width", size()), ("height", size()), ("color", color()), ("filled", boolean().optional())])
+            draw("rect", patterned(vec![("x", position()), ("y", position()), ("width", size()), ("height", size()), ("color", color()), ("filled", boolean().optional())]))
                 .describe("Rectangle with top-left (x, y); filled (default) or, with filled false, a 1 px border."),
-            draw("ellipse", vec![("x", coordinate()), ("y", coordinate()), ("width", size()), ("height", size()), ("color", color()), ("filled", boolean().optional())])
+            draw("ellipse", patterned(vec![("x", position()), ("y", position()), ("width", size()), ("height", size()), ("color", color()), ("filled", boolean().optional())]))
                 .describe("Ellipse inscribed in the box with top-left (x, y) and the given width and height (not center and radius); filled (default) or a 1 px ring."),
-            draw("polygon", vec![("points", array(tuple(vec![coordinate(), coordinate()])).min(3).max(128)), ("color", color()), ("filled", boolean().optional())])
+            draw("polygon", patterned(vec![("points", array(tuple(vec![position(), position()])).min(3).max(128)), ("color", color()), ("filled", boolean().optional())]))
                 .describe("Closed polygon through the [x, y] vertices; filled (default) or outline only."),
+            draw("curve", vec![("points", array(tuple(vec![position(), position()])).min(3).max(4)), ("color", color())])
+                .describe("1 px pixel-perfect Bézier curve from the first to the last point: three points make a quadratic curve, four a cubic one; the middle points pull the curve without lying on it and may lie off the canvas (at most one canvas size beyond it). Use it for flowing contours such as manes, tails, hair, horns and cloth edges."),
             draw(
                 "fill",
-                vec![
+                patterned(vec![
                     ("x", coordinate()),
                     ("y", coordinate()),
                     ("color", color()),
                     ("reference", enumeration(&["layer", "composite"]).optional()),
                     ("contiguous", boolean().optional()),
+                ]),
+            )
+            .describe("Flood fill from (x, y) over 4-connected pixels of the same index. contiguous false recolors every matching pixel in scope. reference composite reads the visible image but writes only this layer, e.g. to color under an outline layer. With pattern the region is dithered: color where the pattern applies, secondary (or the old pixels) in its gaps."),
+            draw(
+                "gradient",
+                vec![
+                    ("x", position()),
+                    ("y", position()),
+                    ("width", size()),
+                    ("height", size()),
+                    ("colors", array(color()).min(2).max(16).describe("Palette indices from start to end, e.g. a ramp from dark to light.")),
+                    ("direction", enumeration(&["down", "up", "right", "left"]).optional().describe("down (default) runs from the top edge of the box to the bottom edge.")),
+                    ("dither", boolean().optional().describe("true (default) mixes neighboring colors with an ordered 4×4 Bayer dither aligned to the canvas; false gives even bands.")),
+                    ("preserveTransparency", boolean().optional().describe("Paint only pixels that are already opaque on this layer, e.g. to shade a drawn shape.")),
                 ],
             )
-            .describe("Flood fill from (x, y) over 4-connected pixels of the same index. contiguous false recolors every matching pixel in scope. reference composite reads the visible image but writes only this layer, e.g. to color under an outline layer."),
+            .describe("Fill the box with a gradient through the colors, e.g. a sky that lightens toward the horizon or volume on a body."),
             draw("move", vec![("dx", offset()), ("dy", offset()), ("rect", area())])
                 .describe("Move the layer content (or rect) by dx/dy. The source area is cleared and the destination overwritten, including by transparent pixels; opaque pixels must stay on the canvas."),
             draw("copy", vec![("dx", offset()), ("dy", offset()), ("rect", area())])
@@ -308,9 +340,15 @@ pub fn operation() -> Schema {
                 .describe("Recolor every pixel of palette index from to index to, inside rect or the edit scope."),
             draw(
                 "outline",
-                vec![("color", color()), ("rect", area()), ("reference", enumeration(&["layer", "composite"]).optional()), ("corners", boolean().optional())],
+                vec![
+                    ("color", color().optional()),
+                    ("rect", area()),
+                    ("reference", enumeration(&["layer", "composite"]).optional()),
+                    ("corners", boolean().optional()),
+                    ("darken", int().min(1).max(15).optional()),
+                ],
             )
-            .describe("Draw a 1 px outline on the transparent pixels around the shape. reference composite outlines all visible layers onto this layer; corners false leaves out diagonal neighbors (thinner, 4-connected)."),
+            .describe("Draw a 1 px outline on the transparent pixels around the shape. reference composite outlines all visible layers onto this layer; corners false leaves out diagonal neighbors (thinner, 4-connected). darken n gives each outline pixel the color n shades darker along the ramp of the shape color it touches (a selective outline instead of one dark color); color is then the fallback for colors in no ramp, and without it such a color fails."),
             draw("shift", vec![("dx", offset()), ("dy", offset()), ("rect", area())])
                 .describe("Offset the layer (or rect) with wrap-around, to bring tile edges into the middle for seam cleanup."),
             draw(

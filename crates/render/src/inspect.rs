@@ -1,7 +1,9 @@
 //! Aids for agents that review an image: detail views, shape and brightness checks, backgrounds, coordinate rulers and
 //! contact sheets. None of them changes a document; grid lines, rulers, labels and backgrounds are not asset pixels.
+use std::cell::RefCell;
+
 use indexmap::IndexMap;
-use pixelator_engine::engine::composite;
+use pixelator_engine::engine::{composite, render_frame};
 use pixelator_engine::errors::{AppError, AppResult};
 use pixelator_engine::types::{Pivot, PixelDocument, PixelFrame, PixelLayer, Rect};
 use serde::{Deserialize, Serialize};
@@ -20,12 +22,31 @@ pub enum InspectMode {
 
 /// Long edge above which common vision clients shrink an image and blur its pixels.
 pub const VISION_EDGE: i64 = 1568;
+/// Pixel count above which Claude's vision shrinks an image even with a shorter edge: about 1.15 megapixels, 1092×1092
+/// for a square.
+pub const VISION_PIXELS: i64 = 1092 * 1092;
+/// The long edge the default zoom of an inspection aims for, well inside both limits.
+pub const DEFAULT_IMAGE_EDGE: i64 = 1024;
+
+/// Whether common vision clients shrink an image of this size, which blurs its pixel grid.
+pub fn shrunk_by_vision(width: i64, height: i64) -> bool {
+    width.max(height) > VISION_EDGE || width * height > VISION_PIXELS
+}
+
+/// The largest whole zoom from 1 to 16 that keeps an image of this native size within DEFAULT_IMAGE_EDGE.
+pub fn default_zoom(width: i64, height: i64) -> i64 {
+    (DEFAULT_IMAGE_EDGE / width.max(height).max(1)).clamp(1, 16)
+}
 pub const MAX_INSPECT_PIXELS: i64 = 4096 * 4096;
 const CHECKER: [[u8; 4]; 2] = [[180, 180, 180, 255], [200, 200, 200, 255]];
 const CHECKER_SIZE: i64 = 8;
 // Cyan reads well as a thin line on most art; the others follow when the palette or the gutter already uses it.
 const GRID_CANDIDATES: [&str; 6] = [
     "#00FFFF", "#FF00FF", "#FFFF00", "#00FF00", "#FF8000", "#8000FF",
+];
+// Magenta marks erased pixels in a comparison unless the art or the view already uses it.
+const ERASED_CANDIDATES: [&str; 6] = [
+    "#FF00FF", "#00FFFF", "#FFFF00", "#00FF00", "#FF8000", "#8000FF",
 ];
 const INK: [u8; 4] = [0, 0, 0, 255];
 const PAPER: [u8; 4] = [255, 255, 255, 255];
@@ -316,12 +337,54 @@ fn validate_zoom(scale: i64) -> AppResult<()> {
     Ok(())
 }
 
+/// What changed in an inspected view since an earlier revision. Positions are view pixels; the frames of a sheet share
+/// them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChangeReport {
+    pub changed_pixels: i64,
+    pub bounding_box: Option<Rect>,
+    pub changed_frame_ids: Vec<String>,
+    /// The marker color of pixels that were opaque before and are transparent now.
+    pub erased_color: String,
+}
+
 /// One inspection image: frames in a sheet, optionally as silhouette or brightness, on a background and with a
 /// coordinate grid.
 pub fn render_inspection(
     document: &PixelDocument,
     options: &InspectionOptions,
 ) -> AppResult<InspectionImage> {
+    render(document, options, None).map(|(image, _)| image)
+}
+
+/// An inspection image that shows what changed since `before`, a view of an earlier revision with the same size:
+/// unchanged pixels faded toward white, changed pixels at full strength and erased ones in a marker color. Frames
+/// missing in `before` count as transparent there.
+pub fn render_comparison(
+    document: &PixelDocument,
+    before: &PixelDocument,
+    options: &InspectionOptions,
+) -> AppResult<(InspectionImage, ChangeReport)> {
+    if before.width != document.width || before.height != document.height {
+        return Err(AppError::new(
+            "INVALID_VIEW",
+            "A comparison needs two views of the same size.",
+        ));
+    }
+    let (image, report) = render(document, options, Some(before))?;
+    Ok((image, report.ok_or_else(crate::internal_error)?))
+}
+
+/// Faded toward white, so the pixels that changed stand out at full strength.
+fn fade(channel: u8) -> u8 {
+    ((2 * u32::from(channel) + 3 * 255) / 5) as u8
+}
+
+fn render(
+    document: &PixelDocument,
+    options: &InspectionOptions,
+    before: Option<&PixelDocument>,
+) -> AppResult<(InspectionImage, Option<ChangeReport>)> {
     let scale = options.scale;
     let origin = options.origin.unwrap_or_default();
     validate_zoom(scale)?;
@@ -332,11 +395,6 @@ pub fn render_inspection(
         .as_deref()
         .or((options.mode == Some(InspectMode::Silhouette)).then_some("#FFFFFF"));
     let flat = background.filter(|background| *background != "checker");
-    let transform: Option<PixelTransform<'_>> = match options.mode {
-        Some(InspectMode::Silhouette) => Some(&silhouette),
-        Some(InspectMode::Values) => Some(&values),
-        _ => None,
-    };
     let sheet_options = SheetOptions {
         frame_ids: Some(options.frame_ids.clone()),
         columns: Some(options.columns),
@@ -344,35 +402,114 @@ pub fn render_inspection(
         onion: options.onion,
         background: flat.map(str::to_string),
     };
+    let flat_upper = flat.map(str::to_uppercase);
+    let in_use = |candidate: &str, gutter: Option<&str>| {
+        document
+            .palette
+            .iter()
+            .chain(before.map_or(&[][..], |before| &before.palette[..]))
+            .any(|color| color.eq_ignore_ascii_case(candidate))
+            || gutter == Some(candidate)
+            || flat_upper.as_deref() == Some(candidate)
+    };
+    let erased = match before {
+        Some(_) => {
+            let gutter = crate::export_layout::sheet_layout(document, &sheet_options)?.gutter_color;
+            Some(
+                ERASED_CANDIDATES
+                    .into_iter()
+                    .find(|candidate| !in_use(candidate, gutter.as_deref()))
+                    .unwrap_or(ERASED_CANDIDATES[0]),
+            )
+        }
+        None => None,
+    };
+    // Changed pixels per frame: count and bounds in view pixels.
+    let changes: RefCell<(i64, Option<Rect>, Vec<String>)> = RefCell::new((0, None, Vec::new()));
+    let compare = |frame_id: &str, rgba: &mut [u8]| {
+        let Some(before) = before else { return };
+        let earlier = before
+            .frame(frame_id)
+            .map(|frame| render_frame(before, frame));
+        let marker = js::rgba_of(erased.unwrap_or(ERASED_CANDIDATES[0]));
+        let width = document.width;
+        let mut changes = changes.borrow_mut();
+        let mut frame_changed = false;
+        for (i, pixel) in rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let old = earlier.as_ref().map_or([0; 4], |earlier| {
+                [
+                    earlier[i * 4],
+                    earlier[i * 4 + 1],
+                    earlier[i * 4 + 2],
+                    earlier[i * 4 + 3],
+                ]
+            });
+            if *pixel == old {
+                if pixel[3] != 0 {
+                    for channel in &mut pixel[..3] {
+                        *channel = fade(*channel);
+                    }
+                }
+                continue;
+            }
+            let (x, y) = (i as i64 % width, i as i64 / width);
+            changes.0 += 1;
+            changes.1 = Some(match changes.1 {
+                None => Rect::new(x, y, 1, 1),
+                Some(r) => {
+                    let (x0, y0) = (r.x.min(x), r.y.min(y));
+                    let (x1, y1) = ((r.x + r.width).max(x + 1), (r.y + r.height).max(y + 1));
+                    Rect::new(x0, y0, x1 - x0, y1 - y0)
+                }
+            });
+            frame_changed = true;
+            if pixel[3] == 0 {
+                *pixel = marker;
+            }
+        }
+        if frame_changed {
+            changes.2.push(frame_id.to_string());
+        }
+    };
+    let silhouette_view = |_: &str, rgba: &mut [u8]| silhouette(rgba);
+    let values_view = |_: &str, rgba: &mut [u8]| values(rgba);
+    let transform: Option<PixelTransform<'_>> = match options.mode {
+        _ if before.is_some() => Some(&compare),
+        Some(InspectMode::Silhouette) => Some(&silhouette_view),
+        Some(InspectMode::Values) => Some(&values_view),
+        _ => None,
+    };
     let sheet = sheet_raster(document, &sheet_options, transform)?;
     let layout = sheet.layout;
+    let report = erased.map(|erased| {
+        let (changed_pixels, bounding_box, changed_frame_ids) = changes.borrow().clone();
+        ChangeReport {
+            changed_pixels,
+            bounding_box,
+            changed_frame_ids,
+            erased_color: erased.to_string(),
+        }
+    });
     let (width, height) = (sheet.width * scale, sheet.height * scale);
     let mut image = enlarge(sheet.rgba, sheet.width, sheet.height, scale);
     if background == Some("checker") {
         paint_background(&mut image, width, height, "checker");
     }
     let Some(spacing) = options.grid.filter(|grid| *grid != 0) else {
-        return Ok(InspectionImage {
+        let image = InspectionImage {
             png: pngjs::write(width, height, &image)?,
             width,
             height,
             layout,
             margin: Margin::default(),
             grid: None,
-        });
+        };
+        return Ok((image, report));
     };
-    let palette: Vec<String> = document
-        .palette
-        .iter()
-        .map(|color| color.to_uppercase())
-        .collect();
-    let flat_upper = flat.map(str::to_uppercase);
     let color = GRID_CANDIDATES
         .into_iter()
         .find(|candidate| {
-            !palette.iter().any(|color| color == candidate)
-                && layout.gutter_color.as_deref() != Some(*candidate)
-                && flat_upper.as_deref() != Some(*candidate)
+            !in_use(candidate, layout.gutter_color.as_deref()) && erased != Some(*candidate)
         })
         .unwrap_or(GRID_CANDIDATES[0]);
     // Lines sit on the left and top edge of the pixel they name; below scale 3 they would hide too much of it.
@@ -498,7 +635,7 @@ pub fn render_inspection(
             free = tick + 2 + GLYPH_HEIGHT + 3;
         }
     }
-    Ok(InspectionImage {
+    let image = InspectionImage {
         png: pngjs::write(total_width, total_height, &out)?,
         width: total_width,
         height: total_height,
@@ -509,7 +646,8 @@ pub fn render_inspection(
             color: color.to_string(),
             lines,
         }),
-    })
+    };
+    Ok((image, report))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

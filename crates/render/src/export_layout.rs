@@ -217,8 +217,8 @@ pub struct SheetRaster {
 
 /// Frames side by side at native size. transform changes a frame's pixels before onion tints; gutters and tints are
 /// inspection aids, not asset pixels.
-/// Changes a frame's RGBA pixels in place, e.g. to a silhouette.
-pub type PixelTransform<'a> = &'a dyn Fn(&mut [u8]);
+/// Changes a frame's RGBA pixels in place, e.g. to a silhouette; it gets the frame ID with them.
+pub type PixelTransform<'a> = &'a dyn Fn(&str, &mut [u8]);
 
 pub fn sheet_raster(
     document: &PixelDocument,
@@ -254,7 +254,7 @@ pub fn sheet_raster(
         let frame = &document.frames[index as usize];
         let mut rgba = render_frame(document, frame);
         if let Some(transform) = transform {
-            transform(&mut rgba);
+            transform(&frame.id, &mut rgba);
         }
         if before != 0 || after != 0 {
             let mut ghosts: Vec<(usize, &str)> = Vec::new();

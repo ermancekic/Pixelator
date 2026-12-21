@@ -1299,6 +1299,29 @@ mod mcp_transport {
         ] {
             assert!(names.iter().any(|listed| listed == name), "{name}");
         }
+        // Clients may retry and parallelize calls that the annotations call repeatable.
+        let hints = |name: &str| {
+            listing["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|tool| tool["name"] == name)
+                .unwrap()["annotations"]
+                .clone()
+        };
+        assert_match(
+            &hints("apply_operations"),
+            &json!({ "readOnlyHint": false, "idempotentHint": true, "destructiveHint": false }),
+        );
+        assert_match(
+            &hints("get_asset"),
+            &json!({ "readOnlyHint": true, "idempotentHint": true }),
+        );
+        assert_match(
+            &hints("create_asset"),
+            &json!({ "readOnlyHint": false, "idempotentHint": false }),
+        );
+        assert_match(&hints("record_review"), &json!({ "idempotentHint": false }));
         let inspected = app
             .rpc("tools/call", json!({ "name": "inspect_asset", "arguments": { "assetId": detail.asset.id, "revisionId": painted.revision.id, "scale": 2 } }), 3)
             .await;
@@ -1318,7 +1341,12 @@ mod mcp_transport {
         let png = read_png(&from_base64(text(&image["data"])));
         assert_eq!((png.width, png.height), (16, 16));
         assert_eq!(at(&png, 2, 2), [15, 56, 15, 255]);
-        assert_eq!(png.data[3], 0);
+        // Transparency shows on a checkerboard unless the agent asks for something else.
+        assert_eq!(at(&png, 0, 0), [180, 180, 180, 255]);
+        assert_match(
+            &inspected["structuredContent"],
+            &json!({ "view": { "background": "checker" } }),
+        );
     }
 
     #[tokio::test]
@@ -1465,7 +1493,10 @@ mod mcp_transport {
             &json!({
                 "assetId": id, "revisionId": current.revision.id, "parentId": detail.revision.id, "label": "Pixels edited", "width": 8, "height": 8,
                 "diff": { "changedPixels": 2, "changedLayers": ["body"], "changedFrames": ["frame-1"], "boundingBox": { "x": 1, "y": 1, "width": 2, "height": 1 } },
-                "validation": { "valid": true, "colorCount": 2, "opaquePixels": 2, "boundingBox": { "x": 1, "y": 1, "width": 2, "height": 1 }, "isolatedPixels": 0, "issues": [] },
+                "validation": {
+                    "valid": true, "colorCount": 2, "opaquePixels": 2, "boundingBox": { "x": 1, "y": 1, "width": 2, "height": 1 }, "isolatedPixels": 0, "strayPixels": 2,
+                    "issues": [{ "code": "STRAY_PIXELS", "severity": "warning", "message": "2 pixels have no pixel of their own color within two pixels (fine for intended details such as an eye or a highlight), at (1, 1), (2, 1)." }],
+                },
                 "layers": [{ "id": "body", "visible": true, "locked": false }, { "id": "sword", "visible": true, "locked": false }],
                 "frames": [{ "id": "frame-1", "durationMs": 100 }], "tags": [],
             }),
@@ -2265,11 +2296,17 @@ mod agent_asset_pipeline_over_mcp {
         let id = &detail.asset.id;
         app.post(&operations_url(id), paint(&detail.revision.id, "paint"))
             .await;
-        let plain = image_of(
-            &app.ok("inspect_asset", json!({ "assetId": id, "scale": 1 }))
-                .await,
+        let plain = app
+            .ok(
+                "inspect_asset",
+                json!({ "assetId": id, "scale": 1, "background": "none" }),
+            )
+            .await;
+        assert_match(
+            &plain["structuredContent"],
+            &json!({ "view": { "background": "none" } }),
         );
-        assert_eq!(at(&plain, 0, 0), [0, 0, 0, 0]);
+        assert_eq!(at(&image_of(&plain), 0, 0), [0, 0, 0, 0]);
         let backed = app
             .ok(
                 "inspect_asset",
@@ -2730,6 +2767,147 @@ mod agent_aids_over_mcp {
     use super::*;
 
     #[tokio::test]
+    async fn clips_shapes_on_request_and_repeats_the_warning_when_a_request_is_replayed() {
+        let app = TestApp::open();
+        let (_, detail) = setup(&app).await;
+        let id = &detail.asset.id;
+        let request = json!({
+            "assetId": id, "expectedRevision": detail.revision.id, "requestId": "clipped", "editScope": { "layerIds": ["body"] },
+            "operations": [{ "op": "ellipse", "layerId": "body", "x": -2, "y": 4, "width": 6, "height": 6, "color": 1, "clip": true }],
+        });
+        let first = app.ok("apply_operations", request.clone()).await;
+        let warning =
+            "operations[0] (ellipse): 17 opaque pixels beyond the 8×8 canvas were clipped.";
+        assert_match(
+            &first["structuredContent"],
+            &json!({ "warnings": [warning] }),
+        );
+        let replayed = app.ok("apply_operations", request).await;
+        assert_eq!(
+            replayed["structuredContent"]["revisionId"],
+            first["structuredContent"]["revisionId"]
+        );
+        assert_match(
+            &replayed["structuredContent"],
+            &json!({ "warnings": [warning] }),
+        );
+        let refused = app
+            .error(
+                "apply_operations",
+                json!({ "assetId": id, "expectedRevision": first["structuredContent"]["revisionId"], "requestId": "unclipped", "editScope": { "layerIds": ["body"] },
+                    "operations": [{ "op": "ellipse", "layerId": "body", "x": -2, "y": 4, "width": 6, "height": 6, "color": 1 }] }),
+            )
+            .await;
+        assert_eq!(refused["code"], "INVALID_RECT");
+    }
+
+    #[tokio::test]
+    async fn shows_what_changed_since_an_earlier_revision_with_erased_pixels_marked() {
+        let app = TestApp::open();
+        let (_, detail) = setup(&app).await;
+        let id = &detail.asset.id;
+        let before = app
+            .ok(
+                "apply_operations",
+                json!({ "assetId": id, "expectedRevision": detail.revision.id, "requestId": "base", "editScope": { "layerIds": ["body"] },
+                    "operations": [{ "op": "rect", "layerId": "body", "x": 1, "y": 1, "width": 3, "height": 1, "color": 1 }] }),
+            )
+            .await["structuredContent"]["revisionId"]
+            .clone();
+        let after = app
+            .ok(
+                "apply_operations",
+                json!({ "assetId": id, "expectedRevision": before, "requestId": "edit", "editScope": { "layerIds": ["body"] },
+                    "operations": [{ "op": "pixels", "layerId": "body", "points": [[2, 1, 2], [3, 1, 0]] }] }),
+            )
+            .await;
+        assert_eq!(after["structuredContent"]["validation"]["valid"], true);
+        let compared = app
+            .ok(
+                "inspect_asset",
+                json!({ "assetId": id, "compareRevision": before, "scale": 1, "background": "#000000" }),
+            )
+            .await;
+        assert_match(
+            &compared["structuredContent"],
+            &json!({ "view": { "compare": { "revisionId": before, "changedPixels": 2, "changedFrameIds": ["frame-1"], "boundingBox": { "x": 2, "y": 1, "width": 2, "height": 1 }, "erasedColor": "#FF00FF" } } }),
+        );
+        let png = image_of(&compared);
+        // #0F380F faded toward white, #306230 at full strength, the erased pixel in magenta, the background untouched.
+        assert_eq!(
+            [
+                at(&png, 1, 1),
+                at(&png, 2, 1),
+                at(&png, 3, 1),
+                at(&png, 0, 0)
+            ],
+            [
+                [159, 175, 159, 255],
+                [48, 98, 48, 255],
+                [255, 0, 255, 255],
+                [0, 0, 0, 255]
+            ]
+        );
+        let zoomed = app
+            .ok(
+                "inspect_asset",
+                json!({ "assetId": id, "compareRevision": before, "rect": { "x": 2, "y": 0, "width": 4, "height": 4 }, "layerIds": ["body"], "scale": 2 }),
+            )
+            .await;
+        assert_match(
+            &zoomed["structuredContent"],
+            &json!({ "view": { "compare": { "changedPixels": 2, "boundingBox": { "x": 2, "y": 1, "width": 2, "height": 1 } } } }),
+        );
+        let combined = app
+            .error(
+                "inspect_asset",
+                json!({ "assetId": id, "compareRevision": before, "mode": "silhouette" }),
+            )
+            .await;
+        assert_eq!(combined["code"], "INVALID_VIEW");
+        let other: AssetDetail = app
+            .post("/api/assets", json!({ "projectId": detail.asset.project_id, "name": "Other", "type": "prop", "width": 4, "height": 4 }))
+            .await
+            .parse();
+        let foreign = app
+            .error(
+                "inspect_asset",
+                json!({ "assetId": id, "compareRevision": other.revision.id }),
+            )
+            .await;
+        assert_ne!(foreign["code"], json!(null));
+    }
+
+    #[tokio::test]
+    async fn zooms_to_about_1024_pixels_by_default_and_warns_about_square_images_a_client_would_shrink()
+     {
+        let app = TestApp::open();
+        let (project, _) = setup(&app).await;
+        let large: AssetDetail = app
+            .post("/api/assets", json!({ "projectId": project.id, "name": "Horse", "type": "prop", "width": 300, "height": 300 }))
+            .await
+            .parse();
+        let fit = app
+            .ok("inspect_asset", json!({ "assetId": large.asset.id }))
+            .await;
+        assert_match(
+            &fit["structuredContent"],
+            &json!({ "scale": 3, "imageWidth": 900, "imageHeight": 900, "view": { "background": "checker" } }),
+        );
+        assert!(fit["structuredContent"].get("notes").is_none());
+        // 1200×1200 stays below 1568 px per edge but above about 1.2 megapixels.
+        let square = app
+            .ok(
+                "inspect_asset",
+                json!({ "assetId": large.asset.id, "scale": 4 }),
+            )
+            .await;
+        assert!(
+            text(&square["structuredContent"]["notes"][0]).starts_with("An image is 1200×1200 px.")
+        );
+    }
+
+    #[tokio::test]
     async fn zooms_into_a_region_with_rulers_shows_shape_and_brightness_and_records_only_full_views()
      {
         let app = TestApp::open();
@@ -2787,7 +2965,7 @@ mod agent_aids_over_mcp {
         let body = app
             .ok(
                 "inspect_asset",
-                json!({ "assetId": id, "layerIds": ["sword"], "scale": 1 }),
+                json!({ "assetId": id, "layerIds": ["sword"], "scale": 1, "background": "none" }),
             )
             .await;
         assert!(image_of(&body).data.iter().all(|&value| value == 0));
@@ -2882,7 +3060,7 @@ mod agent_aids_over_mcp {
             &whole["structuredContent"],
             &json!({ "view": { "layout": "sheet", "columns": 3, "rows": 4 }, "imageWidth": 2404 }),
         );
-        assert!(text(&whole["structuredContent"]["notes"][0]).contains("2404 px"));
+        assert!(text(&whole["structuredContent"]["notes"][0]).contains("2404×"));
         let first = app
             .ok(
                 "inspect_asset",

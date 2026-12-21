@@ -2,6 +2,7 @@
 pub mod engine;
 pub mod errors;
 pub mod json;
+pub mod paint;
 pub mod raster_text;
 pub mod tiles;
 pub mod types;

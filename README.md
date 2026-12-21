@@ -57,7 +57,8 @@
 - PNG, sprite sheet and project import
 - Export window with live preview: PNG, sprite sheet with Aseprite JSON, GIF, tileset, Unity, palette and project file; images 1–16×
 - MCP runs, image inspection, compact raster input/output and agent status
-- Inspection aids for agents: region zoom, coordinate grid, silhouette, brightness view and contact sheets
+- Inspection aids for agents: region zoom, coordinate grid, silhouette, brightness view, before/after comparison and contact sheets
+- Drawing aids for agents: Bézier curves, dithered gradients and fills, ramp-shaded outlines and clipping at the canvas edge
 - Run quality levels, named palette colors with shading ramps and reuse of art across assets
 
 ## Generated examples

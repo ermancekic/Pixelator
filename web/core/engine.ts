@@ -1,6 +1,8 @@
 // The editor's copy of the engine, for previews while drawing. The service runs the Rust engine in crates/engine;
 // both must give the same pixels and the same errors.
 import { AppError } from './errors.js';
+import { curvePoints, gradientStep, linePoints, PATTERN_IDS, patternAt } from './paint.js';
+import type { Direction, Pattern } from './paint.js';
 import { MAX_COLORS, rowIndex } from './raster-text.js';
 import { activeSlots, autotileLayout, CENTER, composeTile, MAX_TERRAINS, MAX_TILE_TEXT, missingCombinations, TEMPLATE_COLUMNS, TEMPLATE_MODE, templateRows, TERRAIN_COLORS, TERRAIN_SLOTS, tileGrid, wangOf } from './tiles.js';
 import type { KeyTile } from './tiles.js';
@@ -211,7 +213,7 @@ export function renderUnchecked(doc: PixelDocument, frame: PixelFrame): Uint8Arr
 function validateStructure(doc: PixelDocument): ValidationReport {
   const issues: Issue[] = [];
   const error = (code: string, message: string, ids: { layerId?: string; frameId?: string } = {}) => issues.push({ code, severity: 'error', message, ...(ids.layerId ? { layerId: ids.layerId } : {}), ...(ids.frameId ? { frameId: ids.frameId } : {}) });
-  const report: ValidationReport = { valid: false, issues, colorCount: 0, opaquePixels: 0, boundingBox: null, isolatedPixels: 0 };
+  const report: ValidationReport = { valid: false, issues, colorCount: 0, opaquePixels: 0, boundingBox: null, isolatedPixels: 0, strayPixels: 0 };
   if (!object(doc)) { error('INVALID_DOCUMENT', 'Document must be an object.'); return report; }
   if (doc.schemaVersion !== 2) error('INVALID_SCHEMA', 'schemaVersion must be 2.');
   if (!integer(doc.width) || doc.width < 1 || !integer(doc.height) || doc.height < 1 || !integer(doc.width * doc.height)) error('INVALID_SIZE', 'Canvas dimensions and pixel count must be positive safe integers.');
@@ -262,24 +264,45 @@ function validateStructure(doc: PixelDocument): ValidationReport {
   return report;
 }
 
+/** How many pixel positions a validation warning lists before it only counts the rest. */
+export const LISTED_PIXELS = 10;
+/** "(1, 2), (5, 3) and 4 more": the first listed positions of a warning and the count of the others. */
+const pixelList = (spots: string[], total: number) => `${spots.join(', ')}${total > spots.length ? ` and ${total - spots.length} more` : ''}`;
+
+/**
+ * Checks a document's structure and reports colors, opaque pixels, bounds, isolated and stray pixels and per-frame
+ * numbers. Warnings about single pixels name their positions, so they can be fixed without searching.
+ */
 export function validateDocument(doc: PixelDocument): ValidationReport {
   const report = validateStructure(doc);
   if (!report.valid) return report;
   const colors = new Uint8Array(doc.palette.length); const frames: FrameReport[] = [];
   let x0 = doc.width; let y0 = doc.height; let x1 = -1; let y1 = -1;
+  const severalFrames = doc.frames.length > 1; const isolatedAt: string[] = []; const strayAt: string[] = [];
   for (const frame of doc.frames) {
     const indices = compositeIndices(doc, frame);
+    const spot = (x: number, y: number) => severalFrames ? `${frame.id} (${x}, ${y})` : `(${x}, ${y})`;
+    const around = (x: number, y: number, reach: number, matches: (index: number) => boolean) => {
+      for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) {
+        if ((dx || dy) && x + dx >= 0 && x + dx < doc.width && y + dy >= 0 && y + dy < doc.height && matches(indices[(y + dy) * doc.width + x + dx])) return true;
+      }
+      return false;
+    };
     let opaque = 0; let fx0 = doc.width; let fy0 = doc.height; let fx1 = -1; let fy1 = -1;
     for (let i = 0; i < indices.length; i++) {
-      if (!indices[i]) continue;
-      opaque++; colors[indices[i]] = 1;
+      const index = indices[i];
+      if (!index) continue;
+      opaque++; colors[index] = 1;
       const x = i % doc.width; const y = Math.floor(i / doc.width);
       fx0 = Math.min(fx0, x); fy0 = Math.min(fy0, y); fx1 = Math.max(fx1, x); fy1 = Math.max(fy1, y);
-      let neighbor = false;
-      for (let dy = -1; dy <= 1 && !neighbor; dy++) for (let dx = -1; dx <= 1; dx++) {
-        if ((dx || dy) && x + dx >= 0 && x + dx < doc.width && y + dy >= 0 && y + dy < doc.height && indices[(y + dy) * doc.width + x + dx]) { neighbor = true; break; }
+      if (!around(x, y, 1, other => other !== 0)) {
+        report.isolatedPixels++;
+        if (isolatedAt.length < LISTED_PIXELS) isolatedAt.push(spot(x, y));
+      } else if (!around(x, y, 2, other => other === index)) {
+        // Dither patterns repeat a color two pixels apart, so only a color alone in its 5×5 square counts.
+        report.strayPixels++;
+        if (strayAt.length < LISTED_PIXELS) strayAt.push(spot(x, y));
       }
-      if (!neighbor) report.isolatedPixels++;
     }
     report.opaquePixels += opaque;
     frames.push({ frameId: frame.id, opaquePixels: opaque, boundingBox: fx1 < 0 ? null : { x: fx0, y: fy0, width: fx1 - fx0 + 1, height: fy1 - fy0 + 1 } });
@@ -292,7 +315,9 @@ export function validateDocument(doc: PixelDocument): ValidationReport {
   else for (const frame of frames) {
     if (!frame.opaquePixels) report.issues.push({ code: 'EMPTY_FRAME', severity: 'warning', message: `Frame ${frame.frameId} has no visible pixels.`, frameId: frame.frameId });
   }
-  if (report.isolatedPixels && !doc.tileset) report.issues.push({ code: 'ISOLATED_PIXELS', severity: 'warning', message: `${report.isolatedPixels} visible pixels have no opaque neighbor.` });
+  // Tiles repeat and meet their neighbors, so single pixels in one tile say little about the tiled image.
+  if (report.isolatedPixels && !doc.tileset) report.issues.push({ code: 'ISOLATED_PIXELS', severity: 'warning', message: `${report.isolatedPixels} visible pixels have no opaque neighbor, at ${pixelList(isolatedAt, report.isolatedPixels)}.` });
+  if (report.strayPixels && !doc.tileset) report.issues.push({ code: 'STRAY_PIXELS', severity: 'warning', message: `${report.strayPixels} pixels have no pixel of their own color within two pixels (fine for intended details such as an eye or a highlight), at ${pixelList(strayAt, report.strayPixels)}.` });
   if (doc.tileset) {
     const used = new Set(doc.tileset.tiles.flatMap(tile => tile.terrain ?? []).filter(Boolean));
     for (const terrain of [...used].sort((a, b) => a - b)) {
@@ -414,7 +439,23 @@ export function fillRegion(indices: ArrayLike<number>, width: number, height: nu
 
 type AppliedOperations = {
   document: PixelDocument; diff: PixelDiff; validation: ValidationReport;
+  /** Notes that did not stop the batch, such as opaque pixels clipped at the canvas edge. */
+  warnings: string[];
 };
+/** A color to paint with: the primary color where the pattern applies, elsewhere the secondary color or nothing. */
+type Ink = { color: number; secondary: number | null; pattern: Pattern };
+const solid = (color: number): Ink => ({ color, secondary: null, pattern: 'solid' });
+/** The eight neighbors of a pixel: sides first (top, left, right, bottom), then corners. */
+const NEIGHBORS = [[0, -1], [-1, 0], [1, 0], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]];
+const DIRECTIONS: Direction[] = ['down', 'up', 'right', 'left'];
+/** The color `steps` shades darker than `index` along the first ramp that holds it, at most its darkest color. */
+function rampShade(ramps: ColorRamp[], index: number, steps: number): number | undefined {
+  for (const ramp of ramps) {
+    const at = ramp.indices.indexOf(index);
+    if (at >= 0) return ramp.indices[Math.max(at - steps, 0)];
+  }
+  return undefined;
+}
 type Raster = { pixels: number[]; frame: PixelFrame };
 
 /** What an edit may read beyond its own document: other assets, for a stamp with sourceAssetId. */
@@ -428,7 +469,7 @@ export function previewOperations(original: PixelDocument, operations: Operation
   return editDocument(original, operations, editScope, true);
 }
 
-const DRAWING_OPS = new Set(['pixels', 'patch', 'rows', 'line', 'rect', 'ellipse', 'polygon', 'fill', 'move', 'copy', 'flip', 'rotate', 'replace', 'outline', 'shift', 'autotile', 'stamp']);
+const DRAWING_OPS = new Set(['pixels', 'patch', 'rows', 'line', 'rect', 'ellipse', 'polygon', 'curve', 'fill', 'gradient', 'move', 'copy', 'flip', 'rotate', 'replace', 'outline', 'shift', 'autotile', 'stamp']);
 
 /** Names the failing operation, so an agent can fix one entry of a rejected batch instead of guessing. */
 function locate(error: unknown, index: number, op: unknown): unknown {
@@ -526,9 +567,32 @@ function editDocument(original: PixelDocument, operations: Operation[], editScop
     requireValue(integer(value), 'INVALID_COORDINATE', 'Coordinates must be safe integers.');
     return value;
   };
+  // Whether the running operation asked for clip, and how many opaque pixels it clipped so far.
+  let clip = false; let clipped = 0; const warnings: string[] = [];
+  const nearCanvas = (x: number, y: number) => x >= -doc.width && y >= -doc.height && x < 2 * doc.width && y < 2 * doc.height;
+  // A point of clipped geometry; without clip the drawing itself rejects opaque pixels beyond the canvas.
+  const clipPoint = (x: unknown, y: unknown): [number, number] => {
+    const px = coordinate(x); const py = coordinate(y);
+    requireValue(!clip || nearCanvas(px, py), 'OUT_OF_BOUNDS', `With clip, points may lie at most one canvas size beyond the ${doc.width}×${doc.height} canvas.`);
+    return [px, py];
+  };
+  // The box of a shape: on the canvas, or with clip at most one canvas size beyond its edges.
+  const shapeRect = (value: unknown, what = 'Rectangle'): Rect => {
+    if (!clip) return rect(value, what);
+    const given = object(value) ? ` (x ${value.x}, y ${value.y}, ${value.width}×${value.height})` : '';
+    requireValue(object(value) && integer(value.x) && integer(value.y) && integer(value.width) && integer(value.height) && value.width >= 1 && value.height >= 1 && nearCanvas(value.x, value.y) && value.x + value.width <= 2 * doc.width && value.y + value.height <= 2 * doc.height, 'INVALID_RECT', `${what}${given} must have positive integer dimensions and reach at most one canvas size beyond the ${doc.width}×${doc.height} canvas with clip.`);
+    return value as unknown as Rect;
+  };
+  // A primary color, optionally patterned with a secondary color for the gaps.
+  const makeInk = (value: unknown, pattern: unknown, secondary: unknown): Ink => {
+    const primary = color(value); const gaps = secondary === undefined ? null : color(secondary);
+    requireValue(pattern === undefined || PATTERN_IDS.includes(pattern as Pattern), 'INVALID_OPERATION', `pattern must be one of ${PATTERN_IDS.join(', ')}.`);
+    return { color: primary, secondary: gaps, pattern: (pattern as Pattern | undefined) ?? 'solid' };
+  };
   const write = (target: Raster, x: number, y: number, value: number) => {
     if (!inside(canvas, x, y)) {
-      if (value !== 0) fail('OUT_OF_BOUNDS', `Operation would clip an opaque pixel at (${x}, ${y}); the canvas is ${doc.width}×${doc.height}.`);
+      if (value !== 0 && clip) clipped++;
+      else if (value !== 0) fail('OUT_OF_BOUNDS', `Operation would clip an opaque pixel at (${x}, ${y}); the canvas is ${doc.width}×${doc.height}.`);
       return;
     }
     const index = y * doc.width + x;
@@ -536,18 +600,15 @@ function editDocument(original: PixelDocument, operations: Operation[], editScop
     requireValue(writable(x, y), 'SCOPE_VIOLATION', `Operation changes the pixel at (${x}, ${y}) outside the edit rectangle or mask.`);
     target.pixels[index] = value;
   };
-  const line = (target: Raster, x1: number, y1: number, x2: number, y2: number, value: number) => {
-    requireValue(inside(canvas, x1, y1) && inside(canvas, x2, y2), 'OUT_OF_BOUNDS', 'Line endpoints must be inside the canvas.');
-    const dx = Math.abs(x2 - x1); const dy = -Math.abs(y2 - y1);
-    const sx = x1 < x2 ? 1 : -1; const sy = y1 < y2 ? 1 : -1;
-    let error = dx + dy;
-    for (;;) {
-      write(target, x1, y1, value);
-      if (x1 === x2 && y1 === y2) break;
-      const twice = 2 * error;
-      if (twice >= dy) { error += dy; x1 += sx; }
-      if (twice <= dx) { error += dx; y1 += sy; }
-    }
+  // Paints one pixel with an ink; a pattern gap without a secondary color stays as it is.
+  const paint = (target: Raster, x: number, y: number, ink: Ink) => {
+    const value = patternAt(ink.pattern, x, y) ? ink.color : ink.secondary;
+    if (value !== null) write(target, x, y, value);
+  };
+  // A Bresenham line, both end points included. With clip the caller has checked the end points.
+  const line = (target: Raster, x1: number, y1: number, x2: number, y2: number, ink: Ink) => {
+    requireValue(clip || (inside(canvas, x1, y1) && inside(canvas, x2, y2)), 'OUT_OF_BOUNDS', 'Line endpoints must be inside the canvas.');
+    for (const [x, y] of linePoints(x1, y1, x2, y2)) paint(target, x, y, ink);
   };
 
   // A drawing operation with frameIds runs once per frame; "all" is resolved when it runs, so frames added earlier in the batch count.
@@ -564,15 +625,16 @@ function editDocument(original: PixelDocument, operations: Operation[], editScop
       case 'pixels': {
         const target = raster(operation.layerId, operation.frameId);
         requireValue(Array.isArray(operation.points) && operation.points.length > 0, 'INVALID_POINTS', 'Pixel batches must contain at least one point.');
-        for (const point of operation.points) {
+        const points = Array.from(operation.points, point => {
           requireValue(Array.isArray(point) && point.length === 3, 'INVALID_POINTS', 'A pixel point must contain x, y, color.');
-          write(target, coordinate(point[0]), coordinate(point[1]), color(point[2]));
-        }
+          return [...clipPoint(point[0], point[1]), point[2]] as const;
+        });
+        for (const [x, y, value] of points) write(target, x, y, color(value));
         break;
       }
       case 'patch': {
         const target = raster(operation.layerId, operation.frameId);
-        const area = rect(operation);
+        const area = shapeRect(operation);
         requireValue(Array.isArray(operation.pixels) && operation.pixels.length === area.width * area.height, 'INVALID_PATCH', `Patch needs ${area.width}×${area.height} = ${area.width * area.height} pixels, got ${Array.isArray(operation.pixels) ? operation.pixels.length : 'none'}.`);
         for (let i = 0; i < operation.pixels.length; i++) write(target, area.x + i % area.width, area.y + Math.floor(i / area.width), color(operation.pixels[i]));
         break;
@@ -586,7 +648,7 @@ function editDocument(original: PixelDocument, operations: Operation[], editScop
         const uneven = Array.from(operation.rows).findIndex(row => typeof row !== 'string' || row.length !== operation.rows[0].length);
         requireValue(uneven < 0, 'INVALID_ROWS', `Rows must be strings of equal length: row ${uneven} has ${typeof operation.rows[uneven] === 'string' ? operation.rows[uneven].length : 'no'} characters, row 0 has ${operation.rows[0].length}.`);
         requireValue(operation.rows[0].length % step === 0, 'INVALID_ROWS', `Hex rows need two characters per pixel; row 0 has ${operation.rows[0].length}.`);
-        const area = rect({ x: operation.x, y: operation.y, width: operation.rows[0].length / step, height: operation.rows.length }, 'The rows block');
+        const area = shapeRect({ x: operation.x, y: operation.y, width: operation.rows[0].length / step, height: operation.rows.length }, 'The rows block');
         for (let y = 0; y < area.height; y++) for (let x = 0; x < area.width; x++) {
           const symbol = operation.rows[y].slice(x * step, x * step + step); const value = rowIndex(symbol, encoding);
           requireValue(value >= 0, 'INVALID_ROWS', `Unknown row symbol "${symbol}" in row ${y}, column ${x}. ${encoding === 'hex' ? 'Use .. or 00 for transparent and 01-ff for palette indices 1-255.' : 'Use . for transparent and 1-9, a-w for palette indices 1-32; higher indices need encoding hex.'}`);
@@ -596,11 +658,13 @@ function editDocument(original: PixelDocument, operations: Operation[], editScop
         break;
       }
       case 'line': {
-        line(raster(operation.layerId, operation.frameId), coordinate(operation.x1), coordinate(operation.y1), coordinate(operation.x2), coordinate(operation.y2), color(operation.color));
+        const target = raster(operation.layerId, operation.frameId);
+        const [x1, y1] = clipPoint(operation.x1, operation.y1); const [x2, y2] = clipPoint(operation.x2, operation.y2);
+        line(target, x1, y1, x2, y2, solid(color(operation.color)));
         break;
       }
       case 'rect': case 'ellipse': {
-        const target = raster(operation.layerId, operation.frameId); const area = rect(operation); const value = color(operation.color);
+        const target = raster(operation.layerId, operation.frameId); const area = shapeRect(operation); const shapeInk = makeInk(operation.color, operation.pattern, operation.secondary);
         requireValue(operation.filled === undefined || typeof operation.filled === 'boolean', 'INVALID_OPERATION', 'filled must be boolean.');
         const filled = operation.filled ?? true;
         const ellipseInside = (x: number, y: number) => {
@@ -611,18 +675,18 @@ function editDocument(original: PixelDocument, operations: Operation[], editScop
           const selected = operation.op === 'rect'
             ? filled || x === 0 || y === 0 || x === area.width - 1 || y === area.height - 1
             : ellipseInside(x, y) && (filled || !ellipseInside(x - 1, y) || !ellipseInside(x + 1, y) || !ellipseInside(x, y - 1) || !ellipseInside(x, y + 1));
-          if (selected) write(target, area.x + x, area.y + y, value);
+          if (selected) paint(target, area.x + x, area.y + y, shapeInk);
         }
         break;
       }
       case 'polygon': {
-        const target = raster(operation.layerId, operation.frameId); const value = color(operation.color);
+        const target = raster(operation.layerId, operation.frameId); const shapeInk = makeInk(operation.color, operation.pattern, operation.secondary);
         requireValue(operation.filled === undefined || typeof operation.filled === 'boolean', 'INVALID_OPERATION', 'filled must be boolean.');
         requireValue(Array.isArray(operation.points) && operation.points.length >= 3 && operation.points.length <= 128, 'INVALID_POINTS', 'Polygons need 3..128 vertices.');
         const points = Array.from(operation.points, point => {
           requireValue(Array.isArray(point) && point.length === 2, 'INVALID_POINTS', 'A polygon vertex must contain x, y.');
-          const x = coordinate(point[0]); const y = coordinate(point[1]);
-          requireValue(inside(canvas, x, y), 'OUT_OF_BOUNDS', 'Polygon vertices must be inside the canvas.');
+          const [x, y] = clipPoint(point[0], point[1]);
+          requireValue(clip || inside(canvas, x, y), 'OUT_OF_BOUNDS', 'Polygon vertices must be inside the canvas.');
           return [x, y];
         });
         const minX = Math.min(...points.map(point => point[0])); const maxX = Math.max(...points.map(point => point[0]));
@@ -633,26 +697,57 @@ function editDocument(original: PixelDocument, operations: Operation[], editScop
             const [xi, yi] = points[i]; const [xj, yj] = points[j];
             if ((yi > y + 0.5) !== (yj > y + 0.5) && x + 0.5 < (xj - xi) * (y + 0.5 - yi) / (yj - yi) + xi) selected = !selected;
           }
-          if (selected) write(target, x, y, value);
+          if (selected) paint(target, x, y, shapeInk);
         }
         for (let i = 0; i < points.length; i++) {
           const next = points[(i + 1) % points.length];
-          line(target, points[i][0], points[i][1], next[0], next[1], value);
+          line(target, points[i][0], points[i][1], next[0], next[1], shapeInk);
+        }
+        break;
+      }
+      case 'curve': {
+        // Control points may lie off the canvas; the curve's pixels may not unless clipped.
+        const target = raster(operation.layerId, operation.frameId); const value = color(operation.color);
+        requireValue(Array.isArray(operation.points) && operation.points.length >= 3 && operation.points.length <= 4, 'INVALID_POINTS', 'Curves need 3 points (quadratic) or 4 points (cubic).');
+        const points = Array.from(operation.points, point => {
+          requireValue(Array.isArray(point) && point.length === 2, 'INVALID_POINTS', 'A curve point must contain x, y.');
+          const x = coordinate(point[0]); const y = coordinate(point[1]);
+          requireValue(nearCanvas(x, y), 'OUT_OF_BOUNDS', `Curve points may lie at most one canvas size beyond the ${doc.width}×${doc.height} canvas.`);
+          return [x, y] as [number, number];
+        });
+        for (const [x, y] of curvePoints(points)) write(target, x, y, value);
+        break;
+      }
+      case 'gradient': {
+        // Colors from start to end across a box, in even bands or mixed by an ordered dither aligned to the canvas.
+        const target = raster(operation.layerId, operation.frameId); const area = shapeRect(operation, 'The gradient box');
+        requireValue(Array.isArray(operation.colors) && operation.colors.length >= 2 && operation.colors.length <= 16, 'INVALID_COLORS', 'A gradient needs 2..16 colors.');
+        const colors = Array.from(operation.colors, color);
+        requireValue(operation.direction === undefined || DIRECTIONS.includes(operation.direction), 'INVALID_OPERATION', 'direction must be down, up, right or left.');
+        requireValue(operation.dither === undefined || typeof operation.dither === 'boolean', 'INVALID_OPERATION', 'dither must be boolean.');
+        requireValue(operation.preserveTransparency === undefined || typeof operation.preserveTransparency === 'boolean', 'INVALID_OPERATION', 'preserveTransparency must be boolean.');
+        const direction = operation.direction ?? 'down'; const dither = operation.dither !== false; const keep = operation.preserveTransparency === true;
+        for (let y = 0; y < area.height; y++) for (let x = 0; x < area.width; x++) {
+          const px = area.x + x; const py = area.y + y;
+          if (keep && !(inside(canvas, px, py) && target.pixels[py * doc.width + px] !== 0)) continue;
+          const [position, length] = direction === 'down' ? [y, area.height] : direction === 'up' ? [area.height - 1 - y, area.height] : direction === 'right' ? [x, area.width] : [area.width - 1 - x, area.width];
+          write(target, px, py, colors[gradientStep(position, length, colors.length, dither, px, py)]);
         }
         break;
       }
       case 'fill': {
-        const target = raster(operation.layerId, operation.frameId); const value = color(operation.color);
+        const target = raster(operation.layerId, operation.frameId); const fillInk = makeInk(operation.color, operation.pattern, operation.secondary); const value = fillInk.color;
         requireValue(operation.reference === undefined || operation.reference === 'layer' || operation.reference === 'composite', 'INVALID_OPERATION', 'Fill reference must be layer or composite.');
         requireValue(operation.contiguous === undefined || typeof operation.contiguous === 'boolean', 'INVALID_OPERATION', 'contiguous must be boolean.');
         const x = coordinate(operation.x); const y = coordinate(operation.y);
         requireValue(inside(canvas, x, y), 'OUT_OF_BOUNDS', 'Fill start must be inside the canvas.');
         requireValue(writable(x, y), 'SCOPE_VIOLATION', 'Fill start must be inside the edit rectangle or mask.');
         const source = operation.reference === 'composite' ? compositeIndices(doc, target.frame) : target.pixels;
-        if (source[y * doc.width + x] === value && operation.reference !== 'composite') break;
+        // A plain fill of a region with its own color changes nothing; a pattern still mixes in its gaps.
+        if (source[y * doc.width + x] === value && operation.reference !== 'composite' && fillInk.pattern === 'solid') break;
         const area = scopeRect ?? canvas;
         const region = fillRegion(source, doc.width, doc.height, x, y, { contiguous: operation.contiguous !== false, area, writable });
-        for (let py = area.y; py < area.y + area.height; py++) for (let px = area.x; px < area.x + area.width; px++) if (region[py * doc.width + px]) write(target, px, py, value);
+        for (let py = area.y; py < area.y + area.height; py++) for (let px = area.x; px < area.x + area.width; px++) if (region[py * doc.width + px]) paint(target, px, py, fillInk);
         break;
       }
       case 'move': case 'copy': case 'flip': case 'rotate': {
@@ -725,8 +820,12 @@ function editDocument(original: PixelDocument, operations: Operation[], editScop
         break;
       }
       case 'outline': {
-        const target = raster(operation.layerId, operation.frameId); const value = color(operation.color);
+        const target = raster(operation.layerId, operation.frameId);
+        requireValue(operation.color !== undefined || operation.darken !== undefined, 'INVALID_OPERATION', 'Outline needs color, or darken to shade each outline pixel from the ramp of its neighbor.');
+        const value = operation.color === undefined ? undefined : color(operation.color);
         requireValue(value !== 0, 'INVALID_COLOR', 'Outline must use an opaque color.');
+        const darken = operation.darken;
+        requireValue(darken === undefined || (integer(darken) && darken >= 1 && darken <= 15), 'INVALID_OPERATION', 'darken must be 1..15 ramp steps.');
         requireValue(operation.reference === undefined || operation.reference === 'layer' || operation.reference === 'composite', 'INVALID_OPERATION', 'Outline reference must be layer or composite.');
         requireValue(operation.corners === undefined || typeof operation.corners === 'boolean', 'INVALID_OPERATION', 'corners must be boolean.');
         // The outline grows around the reference shape and stays inside the rect, edit rectangle and mask.
@@ -734,11 +833,15 @@ function editDocument(original: PixelDocument, operations: Operation[], editScop
         const area = operation.rect === undefined ? canvas : rect(operation.rect); const corners = operation.corners ?? true;
         for (let y = area.y; y < area.y + area.height; y++) for (let x = area.x; x < area.x + area.width; x++) {
           if (source[y * doc.width + x] || target.pixels[y * doc.width + x] || !writable(x, y)) continue;
-          let neighbor = false;
-          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-            if ((corners || !dx || !dy) && inside(canvas, x + dx, y + dy) && source[(y + dy) * doc.width + x + dx]) neighbor = true;
+          // Sides before corners, so a darkened outline takes the color it touches most directly.
+          let neighbor = 0;
+          for (const [dx, dy] of NEIGHBORS) {
+            if ((corners || !dx || !dy) && inside(canvas, x + dx, y + dy) && source[(y + dy) * doc.width + x + dx]) { neighbor = source[(y + dy) * doc.width + x + dx]; break; }
           }
-          if (neighbor) write(target, x, y, value);
+          if (!neighbor) continue;
+          const shade = darken === undefined ? value : rampShade(doc.ramps ?? [], neighbor, darken) ?? value;
+          requireValue(shade !== undefined, 'NO_RAMP', `Palette index ${neighbor} is in no ramp; add it to a ramp with palette_names or pass color as a fallback.`);
+          write(target, x, y, shade);
         }
         break;
       }
@@ -1009,10 +1112,12 @@ function editDocument(original: PixelDocument, operations: Operation[], editScop
   operations.forEach((operation, index) => {
     try {
       requireValue(object(operation) && typeof operation.op === 'string', 'INVALID_OPERATION', 'Operation must be a named object.');
+      clip = DRAWING_OPS.has(operation.op) && (operation as { clip?: unknown }).clip === true; clipped = 0;
       const frames = repeatedFrames(operation);
       if (!frames) execute(operation);
       else for (const frameId of frames) execute({ ...operation, frameId, frameIds: undefined } as Operation);
     } catch (error) { throw locate(error, index, (operation as { op?: unknown } | null)?.op); }
+    if (clipped) warnings.push(`operations[${index}] (${operation.op}): ${clipped} opaque pixels beyond the ${doc.width}×${doc.height} canvas were clipped.`);
   });
 
   if (preview) {
@@ -1021,7 +1126,7 @@ function editDocument(original: PixelDocument, operations: Operation[], editScop
   }
   const validation = validateDocument(doc);
   requireValue(validation.valid, validation.issues[0]?.code ?? 'INVALID_DOCUMENT', validation.issues[0]?.message ?? 'Invalid operation result.');
-  return { document: doc, diff: diffDocuments(original, doc, { layers: allowedLayers, frames: allowedFrames, writable }), validation };
+  return { document: doc, diff: diffDocuments(original, doc, { layers: allowedLayers, frames: allowedFrames, writable }), validation, warnings };
 }
 
 /** Compares two valid documents and enforces that every changed pixel lies inside the write scope. */

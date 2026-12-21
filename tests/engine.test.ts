@@ -905,3 +905,92 @@ describe('palette roles and ramps', () => {
     expect(() => run(named(), [{ op: 'palette', colors: ['#00000000', '#101010'], ramps: [{ name: 'gone', indices: [1, 3] }] }], colors)).toThrow('INVALID_PALETTE_NAMES');
   });
 });
+
+describe('agent drawing aids', () => {
+  const rowsOf = (doc: PixelDocument) => Array.from({ length: doc.height }, (_, y) => Array.from({ length: doc.width }, (_, x) => get(doc, x, y) || '.').join(''));
+  const ramped = (width: number, height: number) => createDocument({ width, height, palette: ['#00000000', '#301010', '#803030', '#F08080', '#FFFFFF'], ramps: [{ name: 'red', indices: [1, 2, 3] }] });
+
+  it('clips shapes at the canvas edge only on request and reports the dropped pixels', () => {
+    const doc = make();
+    expect(() => run(doc, [{ op: 'rect', layerId: 'base', x: 2, y: 2, width: 4, height: 4, color: 1 }])).toThrow('INVALID_RECT: operations[0] (rect): Rectangle (x 2, y 2, 4×4) must have positive integer dimensions inside the 4×4 canvas.');
+    const clipped = run(doc, [{ op: 'rect', layerId: 'base', x: 2, y: 2, width: 4, height: 4, color: 1, clip: true }, { op: 'line', layerId: 'base', x1: -2, y1: 0, x2: 5, y2: 0, color: 2, clip: true }]);
+    expect(rowsOf(clipped.document)).toEqual(['2222', '....', '..11', '..11']);
+    expect(clipped.warnings).toEqual(['operations[0] (rect): 12 opaque pixels beyond the 4×4 canvas were clipped.', 'operations[1] (line): 4 opaque pixels beyond the 4×4 canvas were clipped.']);
+    expect(run(doc, [points([[1, 1, 1]])]).warnings).toEqual([]);
+    expect(() => run(doc, [{ op: 'rect', layerId: 'base', x: 6, y: 0, width: 4, height: 1, color: 1, clip: true }])).toThrow('INVALID_RECT: operations[0] (rect): Rectangle (x 6, y 0, 4×1) must have positive integer dimensions and reach at most one canvas size beyond the 4×4 canvas with clip.');
+    expect(() => run(doc, [{ op: 'line', layerId: 'base', x1: -2, y1: 0, x2: 3, y2: 0, color: 2 }])).toThrow('OUT_OF_BOUNDS: operations[0] (line): Line endpoints must be inside the canvas.');
+    expect(() => run(doc, [{ op: 'pixels', layerId: 'base', points: [[-5, 0, 1]], clip: true }])).toThrow('OUT_OF_BOUNDS: operations[0] (pixels): With clip, points may lie at most one canvas size beyond the 4×4 canvas.');
+  });
+
+  it('dithers fills and shapes with the patterns of the editor', () => {
+    const checker = run(make(), [{ op: 'fill', layerId: 'base', x: 0, y: 0, color: 1, pattern: 'checker', secondary: 2 }]).document;
+    expect(rowsOf(checker)).toEqual(['1212', '2121', '1212', '2121']);
+    const lines = run(checker, [{ op: 'rect', layerId: 'base', x: 0, y: 0, width: 4, height: 2, color: 3, pattern: 'lines-v' }]).document;
+    expect(rowsOf(lines)).toEqual(['3232', '3131', '1212', '2121']);
+    // A plain fill with the color under the start point changes nothing; a pattern still fills its gaps.
+    const gaps = run(make(), [{ op: 'fill', layerId: 'base', x: 0, y: 0, color: 0, pattern: 'checker', secondary: 1 }]).document;
+    expect(rowsOf(gaps)).toEqual(['.1.1', '1.1.', '.1.1', '1.1.']);
+    const ring = run(make(), [{ op: 'ellipse', layerId: 'base', x: 0, y: 0, width: 4, height: 4, color: 3, pattern: 'bayer-25', secondary: 1 }]).document;
+    expect(rowsOf(ring)).toEqual(['.13.', '1111', '3131', '.11.']);
+  });
+
+  it('draws pixel-perfect Bézier curves whose control points may lie off the canvas', () => {
+    const doc = make(8, 8);
+    const arc = run(doc, [{ op: 'curve', layerId: 'base', points: [[0, 7], [0, 0], [7, 0]], color: 1 }]).document;
+    expect(rowsOf(arc)).toEqual(['....1111', '...1....', '..1.....', '.1......', '.1......', '1.......', '1.......', '1.......']);
+    const wide = [{ op: 'curve', layerId: 'base', points: [[0, 7], [-4, -4], [7, 0]], color: 1 } as Operation];
+    expect(() => run(doc, wide)).toThrow('OUT_OF_BOUNDS');
+    const clipped = run(doc, [{ ...wide[0], clip: true } as Operation]);
+    expect(rowsOf(clipped.document)).toEqual(['1.....11', '........', '........', '........', '........', '........', '1.......', '1.......']);
+    expect(clipped.warnings).toEqual(['operations[0] (curve): 10 opaque pixels beyond the 8×8 canvas were clipped.']);
+    expect(() => run(doc, [{ op: 'curve', layerId: 'base', points: [[0, 7], [-9, 0], [7, 0]], color: 1 }])).toThrow('OUT_OF_BOUNDS: operations[0] (curve): Curve points may lie at most one canvas size beyond the 8×8 canvas.');
+    expect(() => run(doc, [{ op: 'curve', layerId: 'base', points: [[0, 0], [7, 7]], color: 1 }])).toThrow('INVALID_POINTS: operations[0] (curve): Curves need 3 points (quadratic) or 4 points (cubic).');
+  });
+
+  it('fills a box with an even or dithered gradient, optionally only over opaque pixels', () => {
+    const doc = make(4, 8);
+    const box: Extract<Operation, { op: 'gradient' }> = { op: 'gradient', layerId: 'base', x: 0, y: 0, width: 4, height: 8, colors: [1, 2, 3] };
+    expect(rowsOf(run(doc, [{ ...box, dither: false }]).document)).toEqual(['1111', '1111', '2222', '2222', '2222', '2222', '3333', '3333']);
+    expect(rowsOf(run(doc, [box]).document)).toEqual(['1111', '1211', '2122', '1222', '3232', '2323', '3333', '3333']);
+    expect(rowsOf(run(doc, [{ ...box, colors: [1, 3], direction: 'left', dither: false }]).document)).toEqual(new Array(8).fill('3311'));
+    const shape = run(doc, [{ op: 'rect', layerId: 'base', x: 1, y: 0, width: 2, height: 8, color: 1 }]).document;
+    expect(rowsOf(run(shape, [{ ...box, colors: [2, 3], dither: false, preserveTransparency: true }]).document)).toEqual(['.22.', '.22.', '.22.', '.22.', '.33.', '.33.', '.33.', '.33.']);
+    expect(() => run(doc, [{ ...box, colors: [1] }])).toThrow('INVALID_COLORS: operations[0] (gradient): A gradient needs 2..16 colors.');
+  });
+
+  it('outlines a shape with darker shades of the ramp colors it touches', () => {
+    const doc = run(ramped(4, 4), [{ op: 'rect', layerId: 'base', x: 1, y: 1, width: 2, height: 1, color: 3 }, points([[2, 2, 4]])]).document;
+    const outlined = run(doc, [{ op: 'outline', layerId: 'base', darken: 1, color: 1, corners: false }]).document;
+    // Sides before corners and the top side first: (1, 2) takes the darker shade of the 3 above it, not the 4 beside it.
+    expect(rowsOf(outlined)).toEqual(['.22.', '2332', '.241', '..1.']);
+    expect(rowsOf(run(doc, [{ op: 'outline', layerId: 'base', darken: 9, color: 2, corners: false }]).document)).toEqual(['.11.', '1331', '.142', '..2.']);
+    expect(() => run(doc, [{ op: 'outline', layerId: 'base', darken: 1 }])).toThrow('NO_RAMP: operations[0] (outline): Palette index 4 is in no ramp; add it to a ramp with palette_names or pass color as a fallback.');
+    expect(() => run(doc, [{ op: 'outline', layerId: 'base' }])).toThrow('INVALID_OPERATION: operations[0] (outline): Outline needs color, or darken to shade each outline pixel from the ramp of its neighbor.');
+  });
+
+  it('names where isolated and stray pixels are and leaves dither patterns alone', () => {
+    const doc = make(6, 6);
+    setCel(doc, 0, [
+      1, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0,
+      0, 0, 0, 2, 2, 0,
+      0, 0, 0, 2, 3, 0,
+      0, 0, 0, 0, 0, 0,
+    ]);
+    const report = validateDocument(doc);
+    expect(report).toMatchObject({ isolatedPixels: 1, strayPixels: 1 });
+    expect(report.issues.map(issue => issue.message)).toEqual([
+      '1 visible pixels have no opaque neighbor, at (0, 0).',
+      '1 pixels have no pixel of their own color within two pixels (fine for intended details such as an eye or a highlight), at (4, 4).',
+    ]);
+    const sprinkled = make(12, 1);
+    setCel(sprinkled, 0, Array.from({ length: 12 }, (_, x) => (x % 2 ? 0 : 1)));
+    expect(validateDocument(sprinkled).issues[0].message).toBe('6 visible pixels have no opaque neighbor, at (0, 0), (2, 0), (4, 0), (6, 0), (8, 0), (10, 0).');
+    const many = make(24, 1);
+    setCel(many, 0, Array.from({ length: 24 }, (_, x) => (x % 2 ? 0 : 1)));
+    expect(validateDocument(many).issues[0].message).toMatch(/, \(18, 0\) and 2 more\.$/);
+    const dithered = run(make(8, 8), [{ op: 'fill', layerId: 'base', x: 0, y: 0, color: 1, pattern: 'bayer-25', secondary: 2 }]).document;
+    expect(validateDocument(dithered)).toMatchObject({ isolatedPixels: 0, strayPixels: 0 });
+  });
+});
