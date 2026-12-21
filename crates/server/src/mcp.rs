@@ -31,7 +31,7 @@ pub const SUPPORTED_PROTOCOL_VERSIONS: [&str; 5] = [
 pub const WORKFLOW: &str = include_str!("../../../skills/pixel-artist/SKILL.md");
 pub const ARTIST_GUIDE_TEXT: &str =
     include_str!("../../../skills/pixel-artist/references/artist-guide.md");
-pub const ARTIST_GUIDE_VERSION: &str = "2026-11-09.1";
+pub const ARTIST_GUIDE_VERSION: &str = "2026-12-21.1";
 pub const ARTIST_GUIDE_URI: &str = "pixelator://artist-guide";
 
 pub fn artist_guide() -> Value {
@@ -87,6 +87,20 @@ fn hex_color() -> Schema {
 pub fn background_input() -> Schema {
     union(vec![literal("checker"), hex_color()])
 }
+/// inspect_asset also accepts "none", to keep transparency real.
+fn inspect_background() -> Schema {
+    union(vec![literal("checker"), literal("none"), hex_color()])
+}
+
+/// Tools whose repeated call with the same arguments changes nothing more: reads, and writes that a requestId or the
+/// target state makes repeatable.
+const IDEMPOTENT: [&str; 5] = [
+    "update_project",
+    "update_asset",
+    "apply_operations",
+    "restore_revision",
+    "export_asset",
+];
 
 fn tool(
     name: &'static str,
@@ -326,9 +340,15 @@ pub fn inspect_input() -> Schema {
         ),
         (
             "background",
-            background_input()
+            inspect_background()
                 .optional()
-                .describe(r#"Put "checker" or a flat #RRGGBB color, e.g. the game background, behind transparent pixels. Without it transparency stays real."#),
+                .describe(r#"What shows behind transparent pixels: a flat #RRGGBB color, ideally the game background, "checker", or "none" for real transparency (clients then flatten it unpredictably). Default: checker; white in silhouette mode, magenta in values mode, #808080 for previews."#),
+        ),
+        (
+            "compareRevision",
+            identifier()
+                .optional()
+                .describe("Show what changed since this earlier revision of the same asset: unchanged pixels faded, changed pixels at full strength, erased pixels in a marker color. To check a local edit; not recorded as inspection."),
         ),
         (
             "grid",
@@ -455,6 +475,7 @@ fn compact_validation(report: &ValidationReport) -> Value {
         "opaquePixels": report.opaque_pixels,
         "boundingBox": report.bounding_box,
         "isolatedPixels": report.isolated_pixels,
+        "strayPixels": report.stray_pixels,
         "issues": report.issues,
     })
 }
@@ -463,7 +484,7 @@ fn compact_validation(report: &ValidationReport) -> Value {
 /// response=full or get_asset.
 pub fn compact_apply_result(result: &ApplyResult) -> Value {
     let document = &result.revision.document;
-    json!({
+    let mut out = json!({
         "assetId": result.asset.id,
         "revisionId": result.revision.id,
         "parentId": result.revision.parent_id,
@@ -475,7 +496,11 @@ pub fn compact_apply_result(result: &ApplyResult) -> Value {
         "layers": document.layers.iter().map(|layer| json!({ "id": layer.id, "visible": layer.visible, "locked": layer.locked })).collect::<Vec<_>>(),
         "frames": document.frames.iter().map(|frame| json!({ "id": frame.id, "durationMs": frame.duration_ms })).collect::<Vec<_>>(),
         "tags": document.tags,
-    })
+    });
+    if !result.warnings.is_empty() {
+        out["warnings"] = json!(result.warnings);
+    }
+    out
 }
 
 fn run_summary(run: &ArtistRun) -> Value {
@@ -534,6 +559,7 @@ fn get_workflow(_: &ToolContext, _: Value) -> Result<Value, AppError> {
             "readPixelsCells": MAX_READ_CELLS,
             "inspectScales": 3,
             "inspectImageEdge": pixelator_render::inspect::VISION_EDGE,
+            "inspectImagePixels": pixelator_render::inspect::VISION_PIXELS,
             "frames": MAX_FRAMES,
             "tags": MAX_TAGS,
             "frameDurationMs": "10..60000",
@@ -600,6 +626,9 @@ fn apply_operations(ctx: &ToolContext, input: Value) -> Result<Value, AppError> 
             false,
         );
         out["diff"] = json!(result.diff);
+        if !result.warnings.is_empty() {
+            out["warnings"] = json!(result.warnings);
+        }
         Ok(out)
     } else {
         Ok(compact_apply_result(&result))
@@ -692,7 +721,12 @@ pub fn tool_list() -> Value {
                 "name": tool.name,
                 "description": tool.description,
                 "inputSchema": tool.schema.json_schema(),
-                "annotations": { "readOnlyHint": tool.read_only, "destructiveHint": tool.name == "export_asset", "openWorldHint": false },
+                "annotations": {
+                    "readOnlyHint": tool.read_only,
+                    "destructiveHint": tool.name == "export_asset",
+                    "idempotentHint": tool.read_only || tool.name == "inspect_asset" || IDEMPOTENT.contains(&tool.name),
+                    "openWorldHint": false,
+                },
             })
         })
         .collect::<Vec<_>>();

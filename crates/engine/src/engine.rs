@@ -10,6 +10,7 @@ use serde_json::{Map, Value};
 
 use crate::errors::{AppError, AppResult, require};
 use crate::json::Patch;
+use crate::paint::{Direction, Pattern, curve_points, gradient_step, line_points, pattern_at};
 use crate::raster_text::{MAX_COLORS, row_index};
 use crate::tiles::{
     CENTER, KeyTile, KeyTiles, MAX_TERRAINS, MAX_TILE_TEXT, TEMPLATE_COLUMNS, TERRAIN_COLORS,
@@ -777,6 +778,7 @@ fn validate_structure(doc: &PixelDocument) -> ValidationReport {
         opaque_pixels: 0,
         bounding_box: None,
         isolated_pixels: 0,
+        stray_pixels: 0,
         frames: None,
     };
     if doc.schema_version != 2 {
@@ -900,7 +902,22 @@ fn validate_structure(doc: &PixelDocument) -> ValidationReport {
     report
 }
 
-/// Checks a document's structure and reports colors, opaque pixels, bounds, isolated pixels and per-frame numbers.
+/// How many pixel positions a validation warning lists before it only counts the rest.
+pub const LISTED_PIXELS: usize = 10;
+
+/// "(1, 2), (5, 3) and 4 more": the first listed positions of a warning and the count of the others.
+fn pixel_list(spots: &[String], total: i64) -> String {
+    let listed = spots.join(", ");
+    let rest = total - spots.len() as i64;
+    if rest > 0 {
+        format!("{listed} and {rest} more")
+    } else {
+        listed
+    }
+}
+
+/// Checks a document's structure and reports colors, opaque pixels, bounds, isolated and stray pixels and per-frame
+/// numbers. Warnings about single pixels name their positions, so they can be fixed without searching.
 pub fn validate_document(doc: &PixelDocument) -> ValidationReport {
     let mut report = validate_structure(doc);
     if !report.valid {
@@ -910,12 +927,20 @@ pub fn validate_document(doc: &PixelDocument) -> ValidationReport {
     let mut colors = vec![false; doc.palette.len()];
     let mut frames = Vec::with_capacity(doc.frames.len());
     let (mut x0, mut y0, mut x1, mut y1) = (width, height, -1, -1);
+    let several_frames = doc.frames.len() > 1;
+    let (mut isolated_at, mut stray_at): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
     for frame in &doc.frames {
         let indices = composite_indices(doc, frame);
-        let opaque_at = |x: i64, y: i64| {
-            (0..width).contains(&x)
-                && (0..height).contains(&y)
-                && indices[(y * width + x) as usize] != 0
+        let index_at = |x: i64, y: i64| {
+            ((0..width).contains(&x) && (0..height).contains(&y))
+                .then(|| indices[(y * width + x) as usize])
+        };
+        let spot = |x: i64, y: i64| {
+            if several_frames {
+                format!("{} ({x}, {y})", frame.id)
+            } else {
+                format!("({x}, {y})")
+            }
         };
         let mut opaque = 0;
         let (mut fx0, mut fy0, mut fx1, mut fy1) = (width, height, -1, -1);
@@ -927,10 +952,24 @@ pub fn validate_document(doc: &PixelDocument) -> ValidationReport {
             colors[index as usize] = true;
             let (x, y) = (i as i64 % width, i as i64 / width);
             (fx0, fy0, fx1, fy1) = (fx0.min(x), fy0.min(y), fx1.max(x), fy1.max(y));
-            let neighbor = (-1..=1)
-                .any(|dy| (-1..=1).any(|dx| (dx != 0 || dy != 0) && opaque_at(x + dx, y + dy)));
-            if !neighbor {
+            let around = |reach: i64, matches: &dyn Fn(u8) -> bool| {
+                (-reach..=reach).any(|dy| {
+                    (-reach..=reach).any(|dx| {
+                        (dx != 0 || dy != 0) && index_at(x + dx, y + dy).is_some_and(matches)
+                    })
+                })
+            };
+            if !around(1, &|other| other != 0) {
                 report.isolated_pixels += 1;
+                if isolated_at.len() < LISTED_PIXELS {
+                    isolated_at.push(spot(x, y));
+                }
+            } else if !around(2, &|other| other == index) {
+                // Dither patterns repeat a color two pixels apart, so only a color alone in its 5×5 square counts.
+                report.stray_pixels += 1;
+                if stray_at.len() < LISTED_PIXELS {
+                    stray_at.push(spot(x, y));
+                }
             }
         }
         report.opaque_pixels += opaque;
@@ -962,12 +1001,24 @@ pub fn validate_document(doc: &PixelDocument) -> ValidationReport {
         }
     }
     report.frames = Some(frames);
+    // Tiles repeat and meet their neighbors, so single pixels in one tile say little about the tiled image.
     if report.isolated_pixels > 0 && doc.tileset.is_none() {
         report.issues.push(Issue::warning(
             "ISOLATED_PIXELS",
             format!(
-                "{} visible pixels have no opaque neighbor.",
-                report.isolated_pixels
+                "{} visible pixels have no opaque neighbor, at {}.",
+                report.isolated_pixels,
+                pixel_list(&isolated_at, report.isolated_pixels)
+            ),
+        ));
+    }
+    if report.stray_pixels > 0 && doc.tileset.is_none() {
+        report.issues.push(Issue::warning(
+            "STRAY_PIXELS",
+            format!(
+                "{} pixels have no pixel of their own color within two pixels (fine for intended details such as an eye or a highlight), at {}.",
+                report.stray_pixels,
+                pixel_list(&stray_at, report.stray_pixels)
             ),
         ));
     }
@@ -1362,6 +1413,8 @@ pub struct AppliedOperations {
     pub document: PixelDocument,
     pub diff: PixelDiff,
     pub validation: ValidationReport,
+    /// Notes that did not stop the batch, such as opaque pixels clipped at the canvas edge.
+    pub warnings: Vec<String>,
 }
 
 /// Reads another asset at its current revision, for a stamp with sourceAssetId (EditContext.resolveAsset).
@@ -1395,6 +1448,7 @@ pub fn apply_operations(
         document: edit.doc,
         diff,
         validation,
+        warnings: edit.warnings,
     })
 }
 
@@ -1427,12 +1481,40 @@ impl WriteArea {
     }
 }
 
+/// A color to paint with: the primary color where the pattern applies, elsewhere the secondary color or nothing.
+#[derive(Clone, Copy)]
+struct Ink {
+    color: u8,
+    secondary: Option<u8>,
+    pattern: Pattern,
+}
+
+impl Ink {
+    fn solid(color: u8) -> Self {
+        Ink {
+            color,
+            secondary: None,
+            pattern: Pattern::Solid,
+        }
+    }
+    fn at(&self, x: i64, y: i64) -> Option<u8> {
+        if pattern_at(self.pattern, x, y) {
+            Some(self.color)
+        } else {
+            self.secondary
+        }
+    }
+}
+
 /// One raster being drawn on, with the rules every write follows.
 struct Pen<'a> {
     pixels: &'a mut [u8],
     width: i64,
     height: i64,
     area: &'a WriteArea,
+    /// Drop opaque pixels beyond the canvas and count them, instead of failing.
+    clip: bool,
+    clipped: &'a mut i64,
 }
 
 impl Pen<'_> {
@@ -1450,7 +1532,9 @@ impl Pen<'_> {
     /// scope fail. Rewriting a pixel's own value is never a change.
     fn write(&mut self, x: i64, y: i64, value: u8) -> AppResult<()> {
         if !self.inside(x, y) {
-            if value != 0 {
+            if value != 0 && self.clip {
+                *self.clipped += 1;
+            } else if value != 0 {
                 return fail(
                     "OUT_OF_BOUNDS",
                     format!(
@@ -1471,32 +1555,22 @@ impl Pen<'_> {
         self.pixels[index] = value;
         Ok(())
     }
-    /// A Bresenham line, both end points included.
-    fn line(&mut self, mut x1: i64, mut y1: i64, x2: i64, y2: i64, value: u8) -> AppResult<()> {
+    /// Paints one pixel with an ink; a pattern gap without a secondary color stays as it is.
+    fn paint(&mut self, x: i64, y: i64, ink: &Ink) -> AppResult<()> {
+        match ink.at(x, y) {
+            Some(value) => self.write(x, y, value),
+            None => Ok(()),
+        }
+    }
+    /// A Bresenham line, both end points included. With clip the caller has checked the end points.
+    fn line(&mut self, x1: i64, y1: i64, x2: i64, y2: i64, ink: &Ink) -> AppResult<()> {
         require(
-            self.inside(x1, y1) && self.inside(x2, y2),
+            self.clip || (self.inside(x1, y1) && self.inside(x2, y2)),
             "OUT_OF_BOUNDS",
             || "Line endpoints must be inside the canvas.".to_string(),
         )?;
-        let dx = (x2 - x1).abs();
-        let dy = -(y2 - y1).abs();
-        let sx = if x1 < x2 { 1 } else { -1 };
-        let sy = if y1 < y2 { 1 } else { -1 };
-        let mut error = dx + dy;
-        loop {
-            self.write(x1, y1, value)?;
-            if x1 == x2 && y1 == y2 {
-                break;
-            }
-            let twice = 2 * error;
-            if twice >= dy {
-                error += dy;
-                x1 += sx;
-            }
-            if twice <= dx {
-                error += dx;
-                y1 += sy;
-            }
+        for (x, y) in line_points(x1, y1, x2, y2) {
+            self.paint(x, y, ink)?;
         }
         Ok(())
     }
@@ -1527,6 +1601,29 @@ fn color(value: i64, palette_len: usize) -> AppResult<u8> {
             ),
         ),
     }
+}
+
+/// The eight neighbors of a pixel: sides first (top, left, right, bottom), then corners.
+const NEIGHBORS: [(i64, i64); 8] = [
+    (0, -1),
+    (-1, 0),
+    (1, 0),
+    (0, 1),
+    (-1, -1),
+    (1, -1),
+    (-1, 1),
+    (1, 1),
+];
+
+/// The color `steps` shades darker than `index` along the first ramp that holds it, at most its darkest color.
+fn ramp_shade(ramps: &[ColorRamp], index: u8, steps: i64) -> Option<u8> {
+    ramps.iter().find_map(|ramp| {
+        let at = ramp
+            .indices
+            .iter()
+            .position(|&entry| entry == i64::from(index))?;
+        Some(ramp.indices[(at as i64 - steps).max(0) as usize] as u8)
+    })
 }
 
 fn check_rect(width: i64, height: i64, rect: &Rect, what: &str) -> AppResult<Rect> {
@@ -1585,6 +1682,10 @@ struct Edit<'a> {
     /// No rect and every layer and frame in scope, as at the start of the batch.
     full_scope: bool,
     resolve_asset: Option<ResolveAsset<'a>>,
+    /// Whether the running operation asked for clip, and how many opaque pixels it clipped so far.
+    clip: bool,
+    clipped: i64,
+    warnings: Vec<String>,
 }
 
 impl<'a> Edit<'a> {
@@ -1670,12 +1771,26 @@ impl<'a> Edit<'a> {
                 .map(|ids| ids.iter().cloned().collect()),
             full_scope: false,
             resolve_asset,
+            clip: false,
+            clipped: 0,
+            warnings: Vec::new(),
         };
         edit.full_scope = edit.area.rect.is_none() && edit.all_layers() && edit.all_frames();
         for (index, operation) in operations.iter().enumerate() {
+            edit.clip = operation.draw().is_some_and(|draw| draw.clip == Some(true));
+            edit.clipped = 0;
             // Names the failing operation, so an agent can fix one entry of a rejected batch instead of guessing.
             edit.operation(operation)
                 .map_err(|error| error.at_operation(index, Some(operation.name())))?;
+            if edit.clipped > 0 {
+                edit.warnings.push(format!(
+                    "operations[{index}] ({}): {} opaque pixels beyond the {}×{} canvas were clipped.",
+                    operation.name(),
+                    edit.clipped,
+                    edit.doc.width,
+                    edit.doc.height
+                ));
+            }
         }
         Ok(edit)
     }
@@ -1707,6 +1822,62 @@ impl<'a> Edit<'a> {
     }
     fn check(&self, rect: &Rect, what: &str) -> AppResult<Rect> {
         check_rect(self.doc.width, self.doc.height, rect, what)
+    }
+    /// Whether a point lies at most one canvas size beyond the edges, where clipped geometry may reach.
+    fn near_canvas(&self, x: i64, y: i64) -> bool {
+        let (width, height) = (self.doc.width, self.doc.height);
+        x >= -width && y >= -height && x < 2 * width && y < 2 * height
+    }
+    /// A point of clipped geometry; without clip the drawing itself rejects opaque pixels beyond the canvas.
+    fn clip_point(&self, x: i64, y: i64) -> AppResult<(i64, i64)> {
+        let (x, y) = (coordinate(x)?, coordinate(y)?);
+        require(
+            !self.clip || self.near_canvas(x, y),
+            "OUT_OF_BOUNDS",
+            || {
+                format!(
+                    "With clip, points may lie at most one canvas size beyond the {}×{} canvas.",
+                    self.doc.width, self.doc.height
+                )
+            },
+        )?;
+        Ok((x, y))
+    }
+    /// The box of a shape: on the canvas, or with clip at most one canvas size beyond its edges.
+    fn shape_rect(&self, rect: &Rect, what: &str) -> AppResult<Rect> {
+        if !self.clip {
+            return self.check(rect, what);
+        }
+        let (width, height) = (self.doc.width, self.doc.height);
+        let valid = [rect.x, rect.y, rect.width, rect.height]
+            .into_iter()
+            .all(safe)
+            && rect.width >= 1
+            && rect.height >= 1
+            && self.near_canvas(rect.x, rect.y)
+            && rect.x + rect.width <= 2 * width
+            && rect.y + rect.height <= 2 * height;
+        if valid {
+            return Ok(*rect);
+        }
+        fail(
+            "INVALID_RECT",
+            format!(
+                "{what} (x {}, y {}, {}×{}) must have positive integer dimensions and reach at most one canvas size beyond the {width}×{height} canvas with clip.",
+                rect.x, rect.y, rect.width, rect.height
+            ),
+        )
+    }
+    /// A primary color, optionally patterned with a secondary color for the gaps.
+    fn ink(&self, value: i64, pattern: Option<Pattern>, secondary: Option<i64>) -> AppResult<Ink> {
+        let palette_len = self.doc.palette.len();
+        Ok(Ink {
+            color: color(value, palette_len)?,
+            secondary: secondary
+                .map(|value| color(value, palette_len))
+                .transpose()?,
+            pattern: pattern.unwrap_or(Pattern::Solid),
+        })
     }
     /// A rectangle of the operation, or the whole canvas.
     fn area_or_canvas(&self, rect: &Option<Rect>) -> AppResult<Rect> {
@@ -1813,6 +1984,8 @@ impl<'a> Edit<'a> {
             width,
             height,
             area: &self.area,
+            clip: self.clip,
+            clipped: &mut self.clipped,
         }
     }
     fn new_frame_id(&self, id: &str) -> AppResult<String> {
@@ -1903,9 +2076,12 @@ impl<'a> Edit<'a> {
                     "Pixel batches must contain at least one point.".to_string()
                 })?;
                 let palette_len = self.doc.palette.len();
+                let points = points
+                    .iter()
+                    .map(|&[x, y, value]| Ok((self.clip_point(x, y)?, value)))
+                    .collect::<AppResult<Vec<_>>>()?;
                 let mut pen = self.pen(&target);
-                for &[x, y, value] in points {
-                    let (x, y) = (coordinate(x)?, coordinate(y)?);
+                for ((x, y), value) in points {
                     pen.write(x, y, color(value, palette_len)?)?;
                 }
             }
@@ -1918,7 +2094,7 @@ impl<'a> Edit<'a> {
                 pixels,
             } => {
                 let target = self.raster(&draw.layer_id, frame)?;
-                let area = self.check(&Rect::new(*x, *y, *width, *height), "Rectangle")?;
+                let area = self.shape_rect(&Rect::new(*x, *y, *width, *height), "Rectangle")?;
                 let count = area.width * area.height;
                 require(pixels.len() as i64 == count, "INVALID_PATCH", || {
                     format!(
@@ -1956,14 +2132,9 @@ impl<'a> Edit<'a> {
                 color: value,
             } => {
                 let target = self.raster(&draw.layer_id, frame)?;
-                let (x1, y1, x2, y2) = (
-                    coordinate(*x1)?,
-                    coordinate(*y1)?,
-                    coordinate(*x2)?,
-                    coordinate(*y2)?,
-                );
+                let ((x1, y1), (x2, y2)) = (self.clip_point(*x1, *y1)?, self.clip_point(*x2, *y2)?);
                 let value = color(*value, self.doc.palette.len())?;
-                self.pen(&target).line(x1, y1, x2, y2, value)?;
+                self.pen(&target).line(x1, y1, x2, y2, &Ink::solid(value))?;
             }
             Operation::Rect {
                 draw,
@@ -1973,11 +2144,13 @@ impl<'a> Edit<'a> {
                 height,
                 color: value,
                 filled,
+                pattern,
+                secondary,
             } => self.rect_or_ellipse(
                 draw,
                 frame,
                 Rect::new(*x, *y, *width, *height),
-                *value,
+                (*value, *pattern, *secondary),
                 *filled,
                 false,
             )?,
@@ -1989,11 +2162,13 @@ impl<'a> Edit<'a> {
                 height,
                 color: value,
                 filled,
+                pattern,
+                secondary,
             } => self.rect_or_ellipse(
                 draw,
                 frame,
                 Rect::new(*x, *y, *width, *height),
-                *value,
+                (*value, *pattern, *secondary),
                 *filled,
                 true,
             )?,
@@ -2002,7 +2177,14 @@ impl<'a> Edit<'a> {
                 points,
                 color: value,
                 filled,
-            } => self.polygon(draw, frame, points, *value, *filled)?,
+                pattern,
+                secondary,
+            } => self.polygon(draw, frame, points, (*value, *pattern, *secondary), *filled)?,
+            Operation::Curve {
+                draw,
+                points,
+                color: value,
+            } => self.curve(draw, frame, points, *value)?,
             Operation::Fill {
                 draw,
                 x,
@@ -2010,7 +2192,34 @@ impl<'a> Edit<'a> {
                 color: value,
                 reference,
                 contiguous,
-            } => self.fill(draw, frame, *x, *y, *value, *reference, *contiguous)?,
+                pattern,
+                secondary,
+            } => self.fill(
+                draw,
+                frame,
+                (*x, *y),
+                (*value, *pattern, *secondary),
+                *reference,
+                *contiguous,
+            )?,
+            Operation::Gradient {
+                draw,
+                x,
+                y,
+                width,
+                height,
+                colors,
+                direction,
+                dither,
+                preserve_transparency,
+            } => self.gradient(
+                draw,
+                frame,
+                Rect::new(*x, *y, *width, *height),
+                colors,
+                direction.unwrap_or(Direction::Down),
+                (*dither != Some(false), *preserve_transparency == Some(true)),
+            )?,
             Operation::Move { draw, dx, dy, rect } => {
                 self.transform(draw, frame, rect, Transform::Move(*dx, *dy))?
             }
@@ -2109,7 +2318,8 @@ impl<'a> Edit<'a> {
                 rect,
                 reference,
                 corners,
-            } => self.outline(draw, frame, *value, rect, *reference, *corners)?,
+                darken,
+            } => self.outline(draw, frame, *value, rect, *reference, (*corners, *darken))?,
             Operation::Shift { draw, dx, dy, rect } => {
                 // Offsets with wrap-around, like an image offset filter, to bring tile edges into the middle.
                 let target = self.raster(&draw.layer_id, frame)?;
@@ -2471,7 +2681,7 @@ impl<'a> Edit<'a> {
         require(length.is_multiple_of(step), "INVALID_ROWS", || {
             format!("Hex rows need two characters per pixel; row 0 has {length}.")
         })?;
-        let area = self.check(
+        let area = self.shape_rect(
             &Rect::new(x, y, (length / step) as i64, rows.len() as i64),
             "The rows block",
         )?;
@@ -2517,13 +2727,13 @@ impl<'a> Edit<'a> {
         draw: &Draw,
         frame: Option<&str>,
         rect: Rect,
-        value: i64,
+        (value, pattern, secondary): (i64, Option<Pattern>, Option<i64>),
         filled: Option<bool>,
         ellipse: bool,
     ) -> AppResult<()> {
         let target = self.raster(&draw.layer_id, frame)?;
-        let area = self.check(&rect, "Rectangle")?;
-        let value = color(value, self.doc.palette.len())?;
+        let area = self.shape_rect(&rect, "Rectangle")?;
+        let ink = self.ink(value, pattern, secondary)?;
         let filled = filled.unwrap_or(true);
         // The same floating point arithmetic as JavaScript, so large ellipses round identically.
         let (w, h) = (area.width as f64, area.height as f64);
@@ -2546,7 +2756,7 @@ impl<'a> Edit<'a> {
                     filled || x == 0 || y == 0 || x == area.width - 1 || y == area.height - 1
                 };
                 if selected {
-                    pen.write(area.x + x, area.y + y, value)?;
+                    pen.paint(area.x + x, area.y + y, &ink)?;
                 }
             }
         }
@@ -2558,11 +2768,11 @@ impl<'a> Edit<'a> {
         draw: &Draw,
         frame: Option<&str>,
         points: &[[i64; 2]],
-        value: i64,
+        (value, pattern, secondary): (i64, Option<Pattern>, Option<i64>),
         filled: Option<bool>,
     ) -> AppResult<()> {
         let target = self.raster(&draw.layer_id, frame)?;
-        let value = color(value, self.doc.palette.len())?;
+        let ink = self.ink(value, pattern, secondary)?;
         require((3..=128).contains(&points.len()), "INVALID_POINTS", || {
             "Polygons need 3..128 vertices.".to_string()
         })?;
@@ -2570,8 +2780,8 @@ impl<'a> Edit<'a> {
         let vertices = points
             .iter()
             .map(|&[x, y]| {
-                let (x, y) = (coordinate(x)?, coordinate(y)?);
-                require(canvas.contains(x, y), "OUT_OF_BOUNDS", || {
+                let (x, y) = self.clip_point(x, y)?;
+                require(self.clip || canvas.contains(x, y), "OUT_OF_BOUNDS", || {
                     "Polygon vertices must be inside the canvas.".to_string()
                 })?;
                 Ok((x, y))
@@ -2603,31 +2813,105 @@ impl<'a> Edit<'a> {
                         previous = vertex;
                     }
                     if selected {
-                        pen.write(x, y, value)?;
+                        pen.paint(x, y, &ink)?;
                     }
                 }
             }
         }
         for (i, &(x, y)) in vertices.iter().enumerate() {
             let (nx, ny) = vertices[(i + 1) % vertices.len()];
-            pen.line(x, y, nx, ny, value)?;
+            pen.line(x, y, nx, ny, &ink)?;
         }
         Ok(())
     }
 
-    #[allow(clippy::too_many_arguments)]
+    /// A 1 px quadratic or cubic Bézier curve; its control points may lie off the canvas, its pixels may not unless
+    /// clipped.
+    fn curve(
+        &mut self,
+        draw: &Draw,
+        frame: Option<&str>,
+        points: &[[i64; 2]],
+        value: i64,
+    ) -> AppResult<()> {
+        let target = self.raster(&draw.layer_id, frame)?;
+        let value = color(value, self.doc.palette.len())?;
+        require((3..=4).contains(&points.len()), "INVALID_POINTS", || {
+            "Curves need 3 points (quadratic) or 4 points (cubic).".to_string()
+        })?;
+        let points = points
+            .iter()
+            .map(|&[x, y]| {
+                let (x, y) = (coordinate(x)?, coordinate(y)?);
+                require(self.near_canvas(x, y), "OUT_OF_BOUNDS", || {
+                    format!(
+                        "Curve points may lie at most one canvas size beyond the {}×{} canvas.",
+                        self.doc.width, self.doc.height
+                    )
+                })?;
+                Ok((x, y))
+            })
+            .collect::<AppResult<Vec<_>>>()?;
+        let mut pen = self.pen(&target);
+        for (x, y) in curve_points(&points) {
+            pen.write(x, y, value)?;
+        }
+        Ok(())
+    }
+
+    /// Colors from start to end across a box, in even bands or mixed by an ordered dither aligned to the canvas.
+    fn gradient(
+        &mut self,
+        draw: &Draw,
+        frame: Option<&str>,
+        rect: Rect,
+        colors: &[i64],
+        direction: Direction,
+        (dither, preserve_transparency): (bool, bool),
+    ) -> AppResult<()> {
+        let target = self.raster(&draw.layer_id, frame)?;
+        let area = self.shape_rect(&rect, "The gradient box")?;
+        require((2..=16).contains(&colors.len()), "INVALID_COLORS", || {
+            "A gradient needs 2..16 colors.".to_string()
+        })?;
+        let palette_len = self.doc.palette.len();
+        let colors = colors
+            .iter()
+            .map(|&value| color(value, palette_len))
+            .collect::<AppResult<Vec<u8>>>()?;
+        let count = colors.len() as i64;
+        let mut pen = self.pen(&target);
+        for y in 0..area.height {
+            for x in 0..area.width {
+                let (px, py) = (area.x + x, area.y + y);
+                if preserve_transparency && !(pen.inside(px, py) && pen.get(px, py) != 0) {
+                    continue;
+                }
+                let (position, length) = match direction {
+                    Direction::Down => (y, area.height),
+                    Direction::Up => (area.height - 1 - y, area.height),
+                    Direction::Right => (x, area.width),
+                    Direction::Left => (area.width - 1 - x, area.width),
+                };
+                let step = gradient_step(position, length, count, dither, px, py);
+                pen.write(px, py, colors[step])?;
+            }
+        }
+        Ok(())
+    }
+
     fn fill(
         &mut self,
         draw: &Draw,
         frame: Option<&str>,
-        x: i64,
-        y: i64,
-        value: i64,
+        (x, y): (i64, i64),
+        (value, pattern, secondary): (i64, Option<Pattern>, Option<i64>),
         reference: Option<Reference>,
         contiguous: Option<bool>,
     ) -> AppResult<()> {
         let target = self.raster(&draw.layer_id, frame)?;
-        let value = color(value, self.doc.palette.len())?;
+        let ink = self.ink(value, pattern, secondary)?;
+        let value = ink.color;
         let (x, y) = (coordinate(x)?, coordinate(y)?);
         require(self.canvas().contains(x, y), "OUT_OF_BOUNDS", || {
             "Fill start must be inside the canvas.".to_string()
@@ -2644,7 +2928,11 @@ impl<'a> Edit<'a> {
             } else {
                 Cow::Borrowed(self.pixels(&target))
             };
-            if source[(y * width + x) as usize] == value && !composite_reference {
+            // A plain fill of a region with its own color changes nothing; a pattern still mixes in its gaps.
+            if source[(y * width + x) as usize] == value
+                && !composite_reference
+                && ink.pattern == Pattern::Solid
+            {
                 return Ok(());
             }
             let writable = |px: i64, py: i64| self.area.writable(px, py);
@@ -2665,7 +2953,7 @@ impl<'a> Edit<'a> {
         for py in area.y..area.y + area.height {
             for px in area.x..area.x + area.width {
                 if region[(py * width + px) as usize] != 0 {
-                    pen.write(px, py, value)?;
+                    pen.paint(px, py, &ink)?;
                 }
             }
         }
@@ -2873,16 +3161,31 @@ impl<'a> Edit<'a> {
         &mut self,
         draw: &Draw,
         frame: Option<&str>,
-        value: i64,
+        value: Option<i64>,
         rect: &Option<Rect>,
         reference: Option<Reference>,
-        corners: Option<bool>,
+        (corners, darken): (Option<bool>, Option<i64>),
     ) -> AppResult<()> {
         let target = self.raster(&draw.layer_id, frame)?;
-        let value = color(value, self.doc.palette.len())?;
-        require(value != 0, "INVALID_COLOR", || {
+        require(
+            value.is_some() || darken.is_some(),
+            "INVALID_OPERATION",
+            || {
+                "Outline needs color, or darken to shade each outline pixel from the ramp of its neighbor.".to_string()
+            },
+        )?;
+        let value = value
+            .map(|value| color(value, self.doc.palette.len()))
+            .transpose()?;
+        require(value != Some(0), "INVALID_COLOR", || {
             "Outline must use an opaque color.".to_string()
         })?;
+        require(
+            darken.is_none_or(|steps| (1..=15).contains(&steps)),
+            "INVALID_OPERATION",
+            || "darken must be 1..15 ramp steps.".to_string(),
+        )?;
+        let ramps = self.doc.ramps.clone().unwrap_or_default();
         // The outline grows around the reference shape and stays inside the rect, edit rectangle and mask.
         let source = if reference == Some(Reference::Composite) {
             composite_indices(&self.doc, &self.doc.frames[target.frame])
@@ -2901,16 +3204,26 @@ impl<'a> Edit<'a> {
                 {
                     continue;
                 }
-                let neighbor = (-1..=1).any(|dy: i64| {
-                    (-1..=1).any(|dx: i64| {
-                        (corners || dx == 0 || dy == 0)
-                            && pen.inside(x + dx, y + dy)
-                            && source[((y + dy) * width + x + dx) as usize] != 0
-                    })
+                // Sides before corners, so a darkened outline takes the color it touches most directly.
+                let neighbor = NEIGHBORS.iter().find_map(|&(dx, dy)| {
+                    ((corners || dx == 0 || dy == 0) && pen.inside(x + dx, y + dy))
+                        .then(|| source[((y + dy) * width + x + dx) as usize])
+                        .filter(|&index| index != 0)
                 });
-                if neighbor {
-                    pen.write(x, y, value)?;
-                }
+                let Some(neighbor) = neighbor else { continue };
+                let shade = match darken {
+                    None => value,
+                    Some(steps) => ramp_shade(&ramps, neighbor, steps).or(value),
+                };
+                let Some(shade) = shade else {
+                    return fail(
+                        "NO_RAMP",
+                        format!(
+                            "Palette index {neighbor} is in no ramp; add it to a ramp with palette_names or pass color as a fallback."
+                        ),
+                    );
+                };
+                pen.write(x, y, shade)?;
             }
         }
         Ok(())

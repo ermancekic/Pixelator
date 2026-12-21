@@ -1,6 +1,6 @@
 # Pixelator Artist Guide
 
-Version: 2026-11-09.1. Apply this guide to every Pixelator creation, variant, edit and visual review. These are working defaults, not a mandate to change the requested aesthetic. Explicit user direction and the saved project/asset style take precedence; explain relevant departures in the review. A local edit must stay local even when unrelated art could be improved.
+Version: 2026-12-21.1. Apply this guide to every Pixelator creation, variant, edit and visual review. These are working defaults, not a mandate to change the requested aesthetic. Explicit user direction and the saved project/asset style take precedence; explain relevant departures in the review. A local edit must stay local even when unrelated art could be improved.
 
 ## Design for the game
 
@@ -8,7 +8,7 @@ Before drawing, identify the intended size, view, proportions, palette, light di
 
 ## Shape and pixel placement
 
-Build with connected color clusters, refining large forms into smaller ones. Clean accidental bumps and inconsistent stair steps on curves. Remove stray pixels that add noise; retain deliberate eyes, highlights and other essential single-pixel details. Cluster count is a diagnostic, not a score to minimize blindly. [Pedro Medeiros / Saint11: Cluster Sketching and Painting](https://saint11.art/pixel_art_articles/article2/)
+Build with connected color clusters, refining large forms into smaller ones. Clean accidental bumps and inconsistent stair steps on curves; `curve` draws a pixel-perfect arc to start from. Remove stray pixels that add noise; retain deliberate eyes, highlights and other essential single-pixel details. Cluster count is a diagnostic, not a score to minimize blindly. [Pedro Medeiros / Saint11: Cluster Sketching and Painting](https://saint11.art/pixel_art_articles/article2/)
 
 ## Palette and contrast
 
@@ -20,7 +20,7 @@ When the style uses shading, shade the represented volume from the chosen light 
 
 ## Edges and texture
 
-Check for parallel color strips that merely follow contours and flatten the image (banding). Dithering must explain texture or a useful transition; remove it when it becomes distracting noise. Isolated pixels can be justified by tiny features or specular highlights. These choices require looking at the image, not automatically deleting every isolated pixel. [cure: The Pixel Art Tutorial](https://pixeljoint.com/forum/forum_posts.asp?TID=11299)
+Check for parallel color strips that merely follow contours and flatten the image (banding). Dithering must explain texture or a useful transition; remove it when it becomes distracting noise. `gradient` and the `pattern` of a fill or shape dither with an ordered pattern aligned to the canvas, so neighboring areas match. Isolated pixels can be justified by tiny features or specular highlights. These choices require looking at the image, not automatically deleting every isolated pixel. [cure: The Pixel Art Tutorial](https://pixeljoint.com/forum/forum_posts.asp?TID=11299)
 
 Anti-alias only where the style, palette and size benefit. Too many intermediate tones blur forms. Never bake an unknown background color into a transparent game sprite's outer edge. Keep the native raster and lossless PNG; use integer nearest-neighbor enlargement for inspection, without resampling the actual asset. [Saint11: Anti-Alias and Banding](https://saint11.art/pixel_art_articles/article5/), [Derek Yu: Basics](https://www.derekyu.com/makegames/pixelart.html)
 
@@ -34,7 +34,7 @@ Keep the silhouette readable in every frame at native size, and keep proportions
 
 These are Pixelator's own starting points, distilled from the principles above; they are not quotations from the cited sources. The request and the project style override them.
 
-**Order of work.** (1) Silhouette in one flat color per part, each part on its layer; check it with `inspect_asset` `mode: "silhouette"`. (2) Two or three flat color masses. (3) One shadow and one highlight step per material along a ramp, from the chosen light direction. (4) Outline or selective outline. (5) A few single-pixel accents such as eyes and a glint. Look at the image after each step, not only at the end.
+**Order of work.** (1) Silhouette in one flat color per part, each part on its layer; check it with `inspect_asset` `mode: "silhouette"`. (2) Two or three flat color masses. (3) One shadow and one highlight step per material along a ramp, from the chosen light direction. (4) Outline or selective outline (`outline` with `darken: 1` takes the next darker ramp shade of each neighboring material). (5) A few single-pixel accents such as eyes and a glint. Look at the image after each step, not only at the end.
 
 **Size budget.**
 
@@ -122,7 +122,7 @@ A second idle frame for the slime changes only what moves: `duplicate_frame` (`f
 
 ## Required visual review
 
-Inspect the exact current revision with `inspect_asset` at an enlarged integer scale and small on the intended game background, for example `scales: [1, 8]` with `background` (when the game background is unknown, on a dark and a light color); for sprites of 32 pixels or less, `[2, 8]` is easier to judge than a 16-pixel image. Zoom into details with `rect`, check the shape with `mode: "silhouette"` and material contrast with `mode: "values"`. For animations inspect every frame, as one sprite sheet or in several parts, with onion skin when judging motion. Review the actual PNGs. If the client cannot show them, finish as `needs_review`.
+Inspect the exact current revision with `inspect_asset` at an enlarged integer scale and small on the intended game background (without `background`, transparency shows on a checkerboard), for example `scales: [1, 8]` with `background` (when the game background is unknown, on a dark and a light color); for sprites of 32 pixels or less, `[2, 8]` is easier to judge than a 16-pixel image. Zoom into details with `rect`, check the shape with `mode: "silhouette"` and material contrast with `mode: "values"`. For animations inspect every frame, as one sprite sheet or in several parts, with onion skin when judging motion. After a local edit, `compareRevision` shows exactly which pixels changed. Review the actual PNGs. If the client cannot show them, finish as `needs_review`.
 
 A review by fresh eyes finds more than a self-check. When the client can start a separate agent, give it only the task, the asset ID and this checklist, let it inspect the asset and report defects, and record its findings with `reviewer: "independent"`.
 

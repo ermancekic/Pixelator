@@ -5,6 +5,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 use crate::json::{Patch, js_number, js_number_option};
+use crate::paint::{Direction, Pattern};
 
 /// One raster per layer ID, in layer creation order: palette indices, row by row.
 pub type Cels = IndexMap<String, Vec<u8>>;
@@ -422,6 +423,9 @@ pub struct ValidationReport {
     pub opaque_pixels: i64,
     pub bounding_box: Option<Rect>,
     pub isolated_pixels: i64,
+    /// Opaque pixels with no pixel of their own color within two pixels; reports stored before it read as 0.
+    #[serde(default)]
+    pub stray_pixels: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frames: Option<Vec<FrameReport>>,
 }
@@ -524,7 +528,7 @@ impl<'de> Deserialize<'de> for FrameIds {
     }
 }
 
-/// The layer and frames a drawing operation writes.
+/// The layer and frames a drawing operation writes. clip drops opaque pixels beyond the canvas instead of failing.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Draw {
@@ -533,6 +537,8 @@ pub struct Draw {
     pub frame_id: Option<String>,
     #[serde(default)]
     pub frame_ids: Option<FrameIds>,
+    #[serde(default)]
+    pub clip: Option<bool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -653,6 +659,10 @@ pub enum Operation {
         color: i64,
         #[serde(default)]
         filled: Option<bool>,
+        #[serde(default)]
+        pattern: Option<Pattern>,
+        #[serde(default)]
+        secondary: Option<i64>,
     },
     Ellipse {
         #[serde(flatten)]
@@ -664,6 +674,10 @@ pub enum Operation {
         color: i64,
         #[serde(default)]
         filled: Option<bool>,
+        #[serde(default)]
+        pattern: Option<Pattern>,
+        #[serde(default)]
+        secondary: Option<i64>,
     },
     Polygon {
         #[serde(flatten)]
@@ -672,6 +686,16 @@ pub enum Operation {
         color: i64,
         #[serde(default)]
         filled: Option<bool>,
+        #[serde(default)]
+        pattern: Option<Pattern>,
+        #[serde(default)]
+        secondary: Option<i64>,
+    },
+    Curve {
+        #[serde(flatten)]
+        draw: Draw,
+        points: Vec<[i64; 2]>,
+        color: i64,
     },
     Fill {
         #[serde(flatten)]
@@ -683,6 +707,26 @@ pub enum Operation {
         reference: Option<Reference>,
         #[serde(default)]
         contiguous: Option<bool>,
+        #[serde(default)]
+        pattern: Option<Pattern>,
+        #[serde(default)]
+        secondary: Option<i64>,
+    },
+    #[serde(rename_all = "camelCase")]
+    Gradient {
+        #[serde(flatten)]
+        draw: Draw,
+        x: i64,
+        y: i64,
+        width: i64,
+        height: i64,
+        colors: Vec<i64>,
+        #[serde(default)]
+        direction: Option<Direction>,
+        #[serde(default)]
+        dither: Option<bool>,
+        #[serde(default)]
+        preserve_transparency: Option<bool>,
     },
     Move {
         #[serde(flatten)]
@@ -725,13 +769,16 @@ pub enum Operation {
     Outline {
         #[serde(flatten)]
         draw: Draw,
-        color: i64,
+        #[serde(default)]
+        color: Option<i64>,
         #[serde(default)]
         rect: Option<Rect>,
         #[serde(default)]
         reference: Option<Reference>,
         #[serde(default)]
         corners: Option<bool>,
+        #[serde(default)]
+        darken: Option<i64>,
     },
     Shift {
         #[serde(flatten)]
@@ -895,7 +942,9 @@ impl Operation {
             Operation::Rect { .. } => "rect",
             Operation::Ellipse { .. } => "ellipse",
             Operation::Polygon { .. } => "polygon",
+            Operation::Curve { .. } => "curve",
             Operation::Fill { .. } => "fill",
+            Operation::Gradient { .. } => "gradient",
             Operation::Move { .. } => "move",
             Operation::Copy { .. } => "copy",
             Operation::Flip { .. } => "flip",
@@ -937,7 +986,9 @@ impl Operation {
             | Operation::Rect { draw, .. }
             | Operation::Ellipse { draw, .. }
             | Operation::Polygon { draw, .. }
+            | Operation::Curve { draw, .. }
             | Operation::Fill { draw, .. }
+            | Operation::Gradient { draw, .. }
             | Operation::Move { draw, .. }
             | Operation::Copy { draw, .. }
             | Operation::Flip { draw, .. }
@@ -960,7 +1011,9 @@ impl Operation {
             | Operation::Rect { draw, .. }
             | Operation::Ellipse { draw, .. }
             | Operation::Polygon { draw, .. }
+            | Operation::Curve { draw, .. }
             | Operation::Fill { draw, .. }
+            | Operation::Gradient { draw, .. }
             | Operation::Move { draw, .. }
             | Operation::Copy { draw, .. }
             | Operation::Flip { draw, .. }

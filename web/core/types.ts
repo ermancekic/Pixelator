@@ -1,3 +1,5 @@
+import type { Direction, Pattern } from './paint.js';
+
 export type AssetType = 'character' | 'item' | 'prop' | 'ui' | 'tileset';
 export type PixelStyle = '1-bit' | 'game-boy' | '8-bit' | '16-bit';
 export type Perspective = 'front' | 'side' | 'top-down' | 'three-quarter' | 'isometric';
@@ -83,6 +85,8 @@ export interface ValidationReport {
   opaquePixels: number;
   boundingBox: Rect | null;
   isolatedPixels: number;
+  /** Opaque pixels with no pixel of their own color within two pixels. */
+  strayPixels: number;
   frames?: FrameReport[];
 }
 /** changedPixels counts changed (frame, position) pairs; boundingBox covers all frames. */
@@ -112,21 +116,28 @@ export interface EditScope {
   allowLayerChanges?: boolean;
   allowFrameChanges?: boolean;
 }
-/** frameIds repeats a drawing operation on several frames; "all" means every frame the edit scope allows. */
-type DrawingBase = { layerId: string; frameId?: string; frameIds?: string[] | 'all' };
+/**
+ * frameIds repeats a drawing operation on several frames; "all" means every frame the edit scope allows. clip drops opaque
+ * pixels beyond the canvas instead of failing.
+ */
+type DrawingBase = { layerId: string; frameId?: string; frameIds?: string[] | 'all'; clip?: boolean };
+/** A dither pattern for a shape or fill: the color where it applies, secondary (or nothing) in its gaps. */
+type Patterned = { pattern?: Pattern; secondary?: number };
 export type Operation =
   | (DrawingBase & { op: 'pixels'; points: [number, number, number][] })
   | (DrawingBase & { op: 'patch'; x: number; y: number; width: number; height: number; pixels: number[] })
   | (DrawingBase & { op: 'rows'; x: number; y: number; rows: string[]; mode?: 'replace' | 'over'; encoding?: 'char' | 'hex' })
   | (DrawingBase & { op: 'line'; x1: number; y1: number; x2: number; y2: number; color: number })
-  | (DrawingBase & { op: 'rect' | 'ellipse'; x: number; y: number; width: number; height: number; color: number; filled?: boolean })
-  | (DrawingBase & { op: 'polygon'; points: [number, number][]; color: number; filled?: boolean })
-  | (DrawingBase & { op: 'fill'; x: number; y: number; color: number; reference?: 'layer' | 'composite'; contiguous?: boolean })
+  | (DrawingBase & Patterned & { op: 'rect' | 'ellipse'; x: number; y: number; width: number; height: number; color: number; filled?: boolean })
+  | (DrawingBase & Patterned & { op: 'polygon'; points: [number, number][]; color: number; filled?: boolean })
+  | (DrawingBase & { op: 'curve'; points: [number, number][]; color: number })
+  | (DrawingBase & Patterned & { op: 'fill'; x: number; y: number; color: number; reference?: 'layer' | 'composite'; contiguous?: boolean })
+  | (DrawingBase & { op: 'gradient'; x: number; y: number; width: number; height: number; colors: number[]; direction?: Direction; dither?: boolean; preserveTransparency?: boolean })
   | (DrawingBase & { op: 'move' | 'copy'; dx: number; dy: number; rect?: Rect })
   | (DrawingBase & { op: 'flip'; axis: 'x' | 'y'; rect?: Rect })
   | (DrawingBase & { op: 'rotate'; turns: 1 | 2 | 3; rect?: Rect })
   | (DrawingBase & { op: 'replace'; from: number; to: number; rect?: Rect })
-  | (DrawingBase & { op: 'outline'; color: number; rect?: Rect; reference?: 'layer' | 'composite'; corners?: boolean })
+  | (DrawingBase & { op: 'outline'; color?: number; rect?: Rect; reference?: 'layer' | 'composite'; corners?: boolean; darken?: number })
   | (DrawingBase & { op: 'shift'; dx: number; dy: number; rect?: Rect })
   | (DrawingBase & { op: 'autotile'; template: AutotileTemplate; x?: number; y?: number; terrain?: number })
   | (DrawingBase & { op: 'stamp'; sourceAssetId?: string; sourceLayerId?: string; sourceFrameId?: string; rect?: Rect; dx?: number; dy?: number; mode?: 'over' | 'replace'; colorMatch?: 'exact' | 'nearest' })

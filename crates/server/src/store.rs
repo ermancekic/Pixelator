@@ -352,6 +352,16 @@ pub struct ApplyResult {
     pub asset: Asset,
     pub revision: Revision,
     pub diff: PixelDiff,
+    /// Notes that did not stop the batch, such as clipped pixels; a replay returns them again.
+    pub warnings: Vec<String>,
+}
+
+/// What a replayed request answered the first time.
+struct Replayed {
+    asset: Asset,
+    revision: Revision,
+    diff: Option<PixelDiff>,
+    warnings: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -361,6 +371,8 @@ struct StoredRequest {
     revision_id: Option<String>,
     #[serde(default)]
     diff: Option<PixelDiff>,
+    #[serde(default)]
+    warnings: Vec<String>,
     #[serde(default)]
     revision: Option<Value>,
     #[serde(default)]
@@ -1104,7 +1116,7 @@ impl Store {
         asset_id: &str,
         request_id: &str,
         payload: &Value,
-    ) -> StoreResult<Option<(Asset, Revision, Option<PixelDiff>)>> {
+    ) -> StoreResult<Option<Replayed>> {
         let row = sql(self
             .db
             .prepare_cached("SELECT hash,data FROM requests WHERE id=?")
@@ -1144,7 +1156,12 @@ impl Store {
                 asset
             }
         };
-        Ok(Some((asset, revision, stored.diff)))
+        Ok(Some(Replayed {
+            asset,
+            revision,
+            diff: stored.diff,
+            warnings: stored.warnings,
+        }))
     }
 
     fn save_request(
@@ -1154,11 +1171,15 @@ impl Store {
         payload: &Value,
         revision: &Revision,
         diff: Option<&PixelDiff>,
+        warnings: &[String],
     ) -> StoreResult<()> {
         let asset_id = &asset.id;
         let mut record = json!({ "revisionId": revision.id, "asset": asset });
         if let Some(diff) = diff {
             record["diff"] = serde_json::to_value(diff).map_err(internal)?;
+        }
+        if !warnings.is_empty() {
+            record["warnings"] = json!(warnings);
         }
         sql(self.db.execute(
             "INSERT INTO requests(id,hash,data) VALUES(?,?,?)",
@@ -1195,18 +1216,17 @@ impl Store {
             .cloned()
             .unwrap_or_default();
         let result = self.transaction(|store| {
-            if let Some((asset, revision, diff)) =
-                store.replay(asset_id, &request.request_id, &payload)?
-            {
+            if let Some(replayed) = store.replay(asset_id, &request.request_id, &payload)? {
                 return Ok(ApplyResult {
-                    asset,
-                    revision,
-                    diff: diff.unwrap_or(PixelDiff {
+                    asset: replayed.asset,
+                    revision: replayed.revision,
+                    diff: replayed.diff.unwrap_or(PixelDiff {
                         changed_pixels: 0,
                         changed_layers: vec![],
                         changed_frames: vec![],
                         bounding_box: None,
                     }),
+                    warnings: replayed.warnings,
                 });
             }
             let AssetDetail {
@@ -1277,11 +1297,13 @@ impl Store {
                 &payload,
                 &revision,
                 Some(&applied.diff),
+                &applied.warnings,
             )?;
             Ok(ApplyResult {
                 asset,
                 revision,
                 diff: applied.diff,
+                warnings: applied.warnings,
             })
         })?;
         self.changed("asset", &result.asset.project_id, Some(asset_id));
@@ -1297,10 +1319,11 @@ impl Store {
         }
         let payload = Value::Object(payload);
         let result = self.transaction(|store| {
-            if let Some((asset, revision, _)) =
-                store.replay(asset_id, &request.request_id, &payload)?
-            {
-                return Ok(AssetDetail { asset, revision });
+            if let Some(replayed) = store.replay(asset_id, &request.request_id, &payload)? {
+                return Ok(AssetDetail {
+                    asset: replayed.asset,
+                    revision: replayed.revision,
+                });
             }
             let AssetDetail {
                 mut asset,
@@ -1330,7 +1353,7 @@ impl Store {
                 ..source
             };
             store.append_revision(&mut asset, &revision)?;
-            store.save_request(&asset, &request.request_id, &payload, &revision, None)?;
+            store.save_request(&asset, &request.request_id, &payload, &revision, None, &[])?;
             Ok(AssetDetail { asset, revision })
         })?;
         self.changed("asset", &result.asset.project_id, Some(asset_id));

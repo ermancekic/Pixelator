@@ -21,7 +21,8 @@ use pixelator_render::images::{
 };
 use pixelator_render::inspect::{
     ContactSheetOptions, InspectMode, InspectionOptions, MAX_INSPECT_PIXELS, Origin, VISION_EDGE,
-    render_contact_sheet, render_inspection, view_document,
+    default_zoom, render_comparison, render_contact_sheet, render_inspection, shrunk_by_vision,
+    view_document,
 };
 use pixelator_render::js;
 use serde_json::{Map, Value, json};
@@ -155,7 +156,18 @@ pub fn import_png(ctx: &ToolContext, input: Value) -> Result<Value, AppError> {
 }
 
 fn inspection_note() -> Value {
-    json!({ "recorded": false, "reason": "Detail views (rect, layerIds), terrain previews and the silhouette and values modes are aids. Inspect the frames in full to record them for review and completion." })
+    json!({ "recorded": false, "reason": "Detail views (rect, layerIds), comparisons (compareRevision), terrain previews and the silhouette and values modes are aids. Inspect the frames in full to record them for review and completion." })
+}
+
+/// A note for images that common vision clients shrink, which blurs their pixel grid.
+fn size_note(sizes: &[(i64, i64)], advice: &str) -> Option<String> {
+    let (width, height) = sizes
+        .iter()
+        .copied()
+        .find(|&(width, height)| shrunk_by_vision(width, height))?;
+    Some(format!(
+        "An image is {width}×{height} px. Many vision clients shrink images above about {VISION_EDGE} px on the long edge or about 1.2 megapixels (1092×1092), which blurs pixels. {advice}"
+    ))
 }
 
 pub fn inspect_asset(ctx: &ToolContext, input: Value) -> Result<Value, AppError> {
@@ -165,12 +177,28 @@ pub fn inspect_asset(ctx: &ToolContext, input: Value) -> Result<Value, AppError>
     let document = &revision.document;
     let asset = store.get_asset(asset_id)?.asset;
     let background_input = opt_str(&input, "background");
+    let mode_text = opt_str(&input, "mode");
+    let preview_input = opt_str(&input, "preview");
+    // Clients flatten real transparency to white or black, which hides light or dark edges; without a choice the views
+    // paint a known background, one that the mode's own colors cannot be mistaken for.
+    let chosen = match background_input {
+        Some("none") => None,
+        Some(background) => Some(background),
+        None if preview_input.is_some() => Some("#808080"),
+        None if mode_text == Some("silhouette") => Some("#FFFFFF"),
+        None if mode_text == Some("values") => Some("#FF00FF"),
+        None => Some("checker"),
+    };
     // A flat color is painted by the renderers, which also keep the gutter color away from it; the checkerboard is an
     // overlay of frame and sheet views.
-    let flat = background_input
+    let flat = chosen
         .filter(|background| *background != "checker")
         .map(str::to_string);
-    let background = background_input.map(|_| json!({ "background": flat.as_ref().map(|color| color.to_uppercase()).unwrap_or_else(|| "checker".into()) }));
+    let background = json!({ "background": match chosen {
+        None => "none".to_string(),
+        Some("checker") => "checker".to_string(),
+        Some(color) => color.to_uppercase(),
+    } });
     let rect: Option<Rect> = input
         .get("rect")
         .map(|rect| serde_json::from_value(rect.clone()))
@@ -181,16 +209,25 @@ pub fn inspect_asset(ctx: &ToolContext, input: Value) -> Result<Value, AppError>
         .map(|ids| serde_json::from_value(ids.clone()))
         .transpose()
         .map_err(internal)?;
-    let mode_text = opt_str(&input, "mode");
     let mode = match mode_text {
         Some("silhouette") => InspectMode::Silhouette,
         Some("values") => InspectMode::Values,
         _ => InspectMode::Color,
     };
+    let compare_revision = opt_str(&input, "compareRevision");
+    if compare_revision.is_some()
+        && (preview_input.is_some() || mode != InspectMode::Color || input.get("onion").is_some())
+    {
+        return Err(AppError::new(
+            "INVALID_VIEW",
+            "compareRevision cannot be combined with preview, mode or onion.",
+        ));
+    }
     let detail = rect.is_some()
         || layer_ids.is_some()
         || mode != InspectMode::Color
-        || opt_str(&input, "preview") == Some("terrain");
+        || compare_revision.is_some()
+        || preview_input == Some("terrain");
     let view = if rect.is_some() || layer_ids.is_some() {
         view_document(document, rect, layer_ids.as_deref())?
     } else {
@@ -209,16 +246,13 @@ pub fn inspect_asset(ctx: &ToolContext, input: Value) -> Result<Value, AppError>
             json!({ "inspection": { "recorded": true, "inspectedFrameIds": seen.inspected_frame_ids, "missingFrameIds": seen.missing_frame_ids } }),
         )
     };
-    let sized = |edges: &[(i64, i64)]| -> Value {
-        let edge = edges
-            .iter()
-            .map(|(width, height)| (*width).max(*height))
-            .max()
-            .unwrap_or(0);
-        if edge > VISION_EDGE {
-            json!({ "notes": [format!("An image is {edge} px on its long edge. Many vision clients shrink images above about {VISION_EDGE} px, which blurs pixels. Use rect, fewer frames or columns, or a smaller scale.")] })
-        } else {
-            json!({})
+    let sized = |sizes: &[(i64, i64)]| -> Value {
+        match size_note(
+            sizes,
+            "Use rect, fewer frames or columns, or a smaller scale.",
+        ) {
+            Some(note) => json!({ "notes": [note] }),
+            None => json!({}),
         }
     };
     let mut base = revision_summary(&revision, false)
@@ -245,7 +279,7 @@ pub fn inspect_asset(ctx: &ToolContext, input: Value) -> Result<Value, AppError>
         .and_then(Value::as_array)
         .map(|items| items.iter().filter_map(Value::as_i64).collect());
     let scale_input = int_of(&input, "scale");
-    if let Some(preview) = opt_str(&input, "preview") {
+    if let Some(preview) = preview_input {
         if mode_text.is_some() || input.get("grid").is_some() || background_input == Some("checker")
         {
             return Err(AppError::new(
@@ -278,10 +312,7 @@ pub fn inspect_asset(ctx: &ToolContext, input: Value) -> Result<Value, AppError>
         };
         let native = render(1)?;
         let scales = scales_input.unwrap_or_else(|| {
-            vec![
-                scale_input
-                    .unwrap_or_else(|| 1.max(16.min(512 / native.width.max(native.height).max(1)))),
-            ]
+            vec![scale_input.unwrap_or_else(|| default_zoom(native.width, native.height))]
         });
         if scales
             .iter()
@@ -316,9 +347,7 @@ pub fn inspect_asset(ctx: &ToolContext, input: Value) -> Result<Value, AppError>
             view_out.insert("rows".into(), json!(map.rows));
             view_out.insert("missingCells".into(), json!(map.missing));
         }
-        if let Some(background) = &background {
-            insert_all(&mut view_out, background.clone());
-        }
+        insert_all(&mut view_out, background.clone());
         let mut summary = base.clone();
         summary.insert("scale".into(), json!(images[0].0));
         summary.insert("imageWidth".into(), json!(images[0].1.width));
@@ -379,10 +408,7 @@ pub fn inspect_asset(ctx: &ToolContext, input: Value) -> Result<Value, AppError>
         },
     )?;
     let scales = scales_input.unwrap_or_else(|| {
-        vec![
-            scale_input
-                .unwrap_or_else(|| 1.max(16.min(512 / sheet.width.max(sheet.height).max(1)))),
-        ]
+        vec![scale_input.unwrap_or_else(|| default_zoom(sheet.width, sheet.height))]
     });
     if scales
         .iter()
@@ -402,17 +428,52 @@ pub fn inspect_asset(ctx: &ToolContext, input: Value) -> Result<Value, AppError>
         x: rect.map_or(0, |rect| rect.x),
         y: rect.map_or(0, |rect| rect.y),
     };
+    // The earlier revision seen through the same region and layers; layers it did not have yet show nothing.
+    let earlier = match compare_revision {
+        Some(id) => {
+            let earlier = store.get_revision(asset_id, Some(id))?;
+            let old = &earlier.document;
+            if old.width != document.width || old.height != document.height {
+                return Err(AppError::new(
+                    "INVALID_VIEW",
+                    format!(
+                        "Revision {id} is {}×{}; compareRevision needs a revision with this canvas size ({}×{}).",
+                        old.width, old.height, document.width, document.height
+                    ),
+                ));
+            }
+            let known = layer_ids.as_ref().map(|ids| {
+                ids.iter()
+                    .filter(|id| old.layer(id).is_some())
+                    .cloned()
+                    .collect::<Vec<_>>()
+            });
+            Some((
+                earlier.id.clone(),
+                view_document(old, rect, known.as_deref())?,
+            ))
+        }
+        None => None,
+    };
     let mut images = Vec::new();
+    let mut changes = None;
     for scale in &scales {
         let options = InspectionOptions {
             onion,
             mode: Some(mode),
-            background: background_input.map(str::to_string),
+            background: chosen.map(str::to_string),
             grid: int_of(&input, "grid"),
             origin: Some(origin),
             ..InspectionOptions::new(frame_ids.clone(), sheet.columns, gutter, *scale)
         };
-        images.push((*scale, render_inspection(&view, &options)?));
+        match &earlier {
+            Some((_, before)) => {
+                let (image, report) = render_comparison(&view, before, &options)?;
+                changes = Some(report);
+                images.push((*scale, image));
+            }
+            None => images.push((*scale, render_inspection(&view, &options)?)),
+        }
     }
     let mut view_out = Map::new();
     view_out.insert("layout".into(), json!(layout));
@@ -421,8 +482,27 @@ pub fn inspect_asset(ctx: &ToolContext, input: Value) -> Result<Value, AppError>
     if mode != InspectMode::Color {
         view_out.insert("mode".into(), json!(mode_text));
     }
-    if let Some(background) = &background {
-        insert_all(&mut view_out, background.clone());
+    insert_all(&mut view_out, background);
+    if let (Some((revision_id, _)), Some(report)) = (&earlier, &changes) {
+        let bounding_box = report.bounding_box.map(|area| {
+            Rect::new(
+                area.x + origin.x,
+                area.y + origin.y,
+                area.width,
+                area.height,
+            )
+        });
+        view_out.insert(
+            "compare".into(),
+            json!({
+                "revisionId": revision_id,
+                "changedPixels": report.changed_pixels,
+                "changedFrameIds": report.changed_frame_ids,
+                "boundingBox": bounding_box,
+                "erasedColor": report.erased_color,
+                "note": "Unchanged pixels are faded toward white, changed pixels show at full strength and pixels erased since that revision in erasedColor. changedPixels counts positions over all shown frames; boundingBox is in canvas pixels.",
+            }),
+        );
     }
     if layout == "sheet" {
         view_out.insert("columns".into(), json!(sheet.columns));
@@ -549,7 +629,6 @@ pub fn inspect_assets(ctx: &ToolContext, input: Value) -> Result<Value, AppError
             max_width: None,
         },
     )?;
-    let edge = sheet.width.max(sheet.height);
     let mut summary = json!({
         "scale": scale,
         "imageWidth": sheet.width,
@@ -569,10 +648,11 @@ pub fn inspect_assets(ctx: &ToolContext, input: Value) -> Result<Value, AppError
             "y": cell.y,
         })).collect::<Vec<_>>(),
     });
-    if edge > VISION_EDGE {
-        summary["notes"] = json!([format!(
-            "The image is {edge} px on its long edge. Many vision clients shrink images above about {VISION_EDGE} px; use a smaller scale or fewer assets."
-        )]);
+    if let Some(note) = size_note(
+        &[(sheet.width, sheet.height)],
+        "Use a smaller scale or fewer assets.",
+    ) {
+        summary["notes"] = json!([note]);
     }
     Ok(rich_result(&[&sheet.png], summary))
 }

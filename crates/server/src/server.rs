@@ -812,7 +812,12 @@ async fn apply(
 ) -> ApiResult {
     let input = body_input(&headers, &body)?;
     let result = with_store(&state, move |store, _| store.apply(&id, input)).await?;
-    ok_json(json!({ "asset": result.asset, "revision": result.revision, "diff": result.diff }))
+    let mut out =
+        json!({ "asset": result.asset, "revision": result.revision, "diff": result.diff });
+    if !result.warnings.is_empty() {
+        out["warnings"] = json!(result.warnings);
+    }
+    ok_json(out)
 }
 
 async fn list_revisions(
