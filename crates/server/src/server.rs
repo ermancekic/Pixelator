@@ -279,10 +279,11 @@ impl IntoResponse for ApiError {
         }
         let status =
             StatusCode::from_u16(self.0.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-        json_response(
-            status,
-            &json!({ "error": { "code": self.0.code, "message": self.0.message } }),
-        )
+        let mut error = json!({ "code": self.0.code, "message": self.0.message });
+        if let Some(index) = self.0.operation_index {
+            error["operationIndex"] = json!(index);
+        }
+        json_response(status, &json!({ "error": error }))
     }
 }
 

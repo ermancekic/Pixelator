@@ -182,23 +182,16 @@ pub fn inspect_asset(ctx: &ToolContext, input: Value) -> Result<Value, AppError>
     // Clients flatten real transparency to white or black, which hides light or dark edges; without a choice the views
     // paint a known background, one that the mode's own colors cannot be mistaken for.
     let chosen = match background_input {
-        Some("none") => None,
-        Some(background) => Some(background),
-        None if preview_input.is_some() => Some("#808080"),
-        None if mode_text == Some("silhouette") => Some("#FFFFFF"),
-        None if mode_text == Some("values") => Some("#FF00FF"),
-        None => Some("checker"),
+        Some(background) => background,
+        None if preview_input.is_some() => "#808080",
+        None if mode_text == Some("silhouette") => "#FFFFFF",
+        None if mode_text == Some("values") => "#FF00FF",
+        None => "checker",
     };
     // A flat color is painted by the renderers, which also keep the gutter color away from it; the checkerboard is an
     // overlay of frame and sheet views.
-    let flat = chosen
-        .filter(|background| *background != "checker")
-        .map(str::to_string);
-    let background = json!({ "background": match chosen {
-        None => "none".to_string(),
-        Some("checker") => "checker".to_string(),
-        Some(color) => color.to_uppercase(),
-    } });
+    let flat = (!matches!(chosen, "checker" | "none")).then(|| chosen.to_uppercase());
+    let background = json!({ "background": flat.as_deref().unwrap_or(chosen) });
     let rect: Option<Rect> = input
         .get("rect")
         .map(|rect| serde_json::from_value(rect.clone()))
@@ -461,7 +454,7 @@ pub fn inspect_asset(ctx: &ToolContext, input: Value) -> Result<Value, AppError>
         let options = InspectionOptions {
             onion,
             mode: Some(mode),
-            background: chosen.map(str::to_string),
+            background: Some(chosen.to_string()),
             grid: int_of(&input, "grid"),
             origin: Some(origin),
             ..InspectionOptions::new(frame_ids.clone(), sheet.columns, gutter, *scale)

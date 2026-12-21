@@ -43,15 +43,21 @@ pub struct SheetOptions {
 
 /// The first gutter candidate that is neither a palette color nor the inspection background.
 pub fn gutter_color_for(palette: &[String], background: Option<&str>) -> String {
-    let taken: Vec<String> = palette
+    unused_color(
+        &GUTTER_CANDIDATES,
+        palette.iter().map(String::as_str).chain(background),
+    )
+}
+
+/// Keep sheet and inspection markers distinct even when the art uses every preferred color.
+pub(crate) fn unused_color<'a>(
+    candidates: &[&str],
+    colors: impl Iterator<Item = &'a str>,
+) -> String {
+    let taken: Vec<String> = colors.map(str::to_uppercase).collect();
+    candidates
         .iter()
-        .map(String::as_str)
-        .chain(background.filter(|color| !color.is_empty()))
-        .map(str::to_uppercase)
-        .collect();
-    GUTTER_CANDIDATES
-        .into_iter()
-        .map(str::to_owned)
+        .map(|&color| color.to_owned())
         .chain((0..=taken.len()).map(|index| format!("#{:06X}", 0xFF00FE - index)))
         .find(|color| !taken.contains(color))
         .expect("one more candidate than occupied colors")

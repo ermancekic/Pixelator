@@ -1,4 +1,8 @@
 //! The request schemas of the HTTP API and the MCP tools, ported from the zod definitions of the TypeScript service.
+use pixelator_engine::AppError;
+use pixelator_engine::engine::{
+    COORDINATE_ERROR, CURVE_POINTS_ERROR, DARKEN_ERROR, GRADIENT_COLORS_ERROR,
+};
 use pixelator_engine::raster_text::{MAX_COLORS, ROW_PATTERN};
 use serde_json::{Map, Value};
 
@@ -249,14 +253,12 @@ fn draw(op: &'static str, fields: Vec<(&'static str, Schema)>) -> Schema {
 fn position() -> Schema {
     int()
 }
-fn pattern() -> Schema {
-    enumeration(&[
-        "solid", "checker", "bayer-12", "bayer-25", "bayer-75", "lines-h", "lines-v", "diagonal",
-    ])
-}
+const PATTERNS: &[&str] = &[
+    "solid", "checker", "bayer-12", "bayer-25", "bayer-75", "lines-h", "lines-v", "diagonal",
+];
 /// The dither fields of shapes and fills.
 fn patterned(mut fields: Vec<(&'static str, Schema)>) -> Vec<(&'static str, Schema)> {
-    fields.push(("pattern", pattern().optional()));
+    fields.push(("pattern", enumeration(PATTERNS).optional()));
     fields.push(("secondary", color().optional()));
     fields
 }
@@ -468,6 +470,49 @@ fn actor() -> Schema {
 }
 
 pub const LABEL_LIMIT: usize = 300;
+
+/// Report a schema failure inside a batch at the same operation as the editor preview.
+pub(crate) fn operation_error(issues: &[Issue], partial: &Value) -> Option<AppError> {
+    use PathSegment::{Index, Key};
+    let issue = issues.first()?;
+    let [Key(key), Index(index), path @ ..] = issue.path.as_slice() else {
+        return None;
+    };
+    if key != "operations" {
+        return None;
+    }
+    let op = partial["operations"][*index]["op"].as_str();
+    let (field, rest) = match path {
+        [Key(field), rest @ ..] => (field.as_str(), rest),
+        _ => ("", path),
+    };
+    let error = match (op.unwrap_or_default(), field, rest) {
+        ("curve", "points", []) => AppError::new("INVALID_POINTS", CURVE_POINTS_ERROR),
+        ("curve", "points", [_]) => {
+            AppError::new("INVALID_POINTS", "A curve point must contain x, y.")
+        }
+        ("curve", "points", [_, _]) => AppError::new("INVALID_COORDINATE", COORDINATE_ERROR),
+        ("gradient", "colors", []) => AppError::new("INVALID_COLORS", GRADIENT_COLORS_ERROR),
+        ("gradient", "direction", []) => AppError::new(
+            "INVALID_OPERATION",
+            "direction must be down, up, right or left.",
+        ),
+        ("outline", "darken", []) => AppError::new("INVALID_OPERATION", DARKEN_ERROR),
+        (_, "clip" | "dither" | "preserveTransparency" | "filled" | "corners", []) => {
+            AppError::new("INVALID_OPERATION", format!("{field} must be boolean."))
+        }
+        (_, "pattern", []) => AppError::new(
+            "INVALID_OPERATION",
+            format!("pattern must be one of {}.", PATTERNS.join(", ")),
+        ),
+        _ => {
+            let mut relative = issue.clone();
+            relative.path.drain(..2);
+            AppError::new("INVALID_INPUT", tool_message(&[relative]))
+        }
+    };
+    Some(error.at_operation(*index, op))
+}
 
 pub fn apply_request() -> Schema {
     object(vec![

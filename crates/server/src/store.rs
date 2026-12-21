@@ -79,9 +79,9 @@ pub fn parse_as<T: serde::de::DeserializeOwned>(
     schema: &Schema,
     input: Value,
 ) -> StoreResult<(T, Value)> {
-    let value = schema
-        .parse(input)
-        .map_err(|issues| invalid_input(&issues))?;
+    let value = schema.parse_detailed(input).map_err(|(issues, partial)| {
+        contracts::operation_error(&issues, &partial).unwrap_or_else(|| invalid_input(&issues))
+    })?;
     let typed = serde_json::from_value(value.clone())
         .map_err(|error| AppError::new("INVALID_INPUT", format!(": {error}")))?;
     Ok((typed, value))
@@ -800,8 +800,13 @@ impl Store {
                 "Give a new name or tags.",
             ));
         }
-        let asset = self.transaction(|store| {
+        let (asset, changed) = self.transaction(|store| {
             let mut asset: Asset = store.read("assets", id)?;
+            if changes.name.as_ref().is_none_or(|name| name == &asset.name)
+                && changes.tags.as_ref().is_none_or(|tags| tags == &asset.tags)
+            {
+                return Ok((asset, false));
+            }
             if let Some(name) = changes.name {
                 asset.name = name;
             }
@@ -810,9 +815,11 @@ impl Store {
             }
             asset.updated_at = now();
             store.put_asset(&asset)?;
-            Ok(asset)
+            Ok((asset, true))
         })?;
-        self.changed("asset", &asset.project_id, Some(id));
+        if changed {
+            self.changed("asset", &asset.project_id, Some(id));
+        }
         Ok(asset)
     }
 
@@ -1470,7 +1477,8 @@ impl Store {
                 .map(|frame| frame.id.clone())
                 .collect::<Vec<_>>();
             let mut seen = HashSet::new();
-            if run.inspected_revision_id.as_deref() == Some(revision_id) {
+            let same_revision = run.inspected_revision_id.as_deref() == Some(revision_id);
+            if same_revision {
                 seen.extend(run.inspected_frame_ids.clone().unwrap_or_default());
             }
             seen.extend(
@@ -1483,12 +1491,14 @@ impl Store {
                 .filter(|id| seen.contains(*id))
                 .cloned()
                 .collect::<Vec<_>>();
-            store.put_run(&ArtistRun {
-                inspected_revision_id: Some(revision_id.to_string()),
-                inspected_frame_ids: Some(inspected_frame_ids.clone()),
-                updated_at: now(),
-                ..run
-            })?;
+            if !same_revision || run.inspected_frame_ids.as_ref() != Some(&inspected_frame_ids) {
+                store.put_run(&ArtistRun {
+                    inspected_revision_id: Some(revision_id.to_string()),
+                    inspected_frame_ids: Some(inspected_frame_ids.clone()),
+                    updated_at: now(),
+                    ..run
+                })?;
+            }
             Ok(Inspected {
                 inspected_frame_ids,
                 missing_frame_ids: all.into_iter().filter(|id| !seen.contains(id)).collect(),

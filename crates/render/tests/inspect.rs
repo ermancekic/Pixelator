@@ -8,7 +8,7 @@ use pixelator_engine::types::{
 use pixelator_render::images::render_png;
 use pixelator_render::inspect::{
     ContactSheetOptions, InspectMode, InspectionImage, InspectionOptions, Origin,
-    render_contact_sheet, render_inspection, view_document,
+    render_comparison, render_contact_sheet, render_inspection, view_document,
 };
 use serde_json::json;
 
@@ -130,6 +130,38 @@ fn renders_the_plain_view_like_the_export_and_enlarges_without_smoothing() {
         read_png(&plain.png).data,
         read_png(&render_png(&sprite(), 3.0, Some("a"), None).unwrap()).data
     );
+}
+
+#[test]
+fn comparison_keeps_erasures_distinct_when_all_preferred_colors_are_taken() {
+    let mut before = sprite();
+    before.palette = strings(&[
+        "#00000000",
+        "#00FFFF",
+        "#FF00FF",
+        "#FFFF00",
+        "#00FF00",
+        "#FF8000",
+        "#8000FF",
+        "#0080FF",
+    ]);
+    before.max_colors = 7;
+    let mut after = before.clone();
+    after.palette[7] = "#FF0080".into();
+    after.frames[0].cels["body"][..2].copy_from_slice(&[0, 2]);
+    let mut options = InspectionOptions::new(strings(&["a", "b"]), 2, 1, 1);
+    options.background = Some("#ff00fd".into());
+    options.grid = Some(2);
+    let (image, report) = render_comparison(&after, &before, &options).unwrap();
+    let marker = &report.erased_color;
+    assert!(!before.palette.contains(marker) && !after.palette.contains(marker));
+    assert_ne!(marker, "#FF00FD");
+    assert_ne!(Some(marker), image.layout.gutter_color.as_ref());
+    assert_ne!(marker, &image.grid.unwrap().color);
+    let png = read_png(&image.png);
+    let (x, y) = (image.margin.left as u32, image.margin.top as u32);
+    assert_eq!(png.pixel(x, y), pixelator_render::js::rgba_of(marker));
+    assert_eq!(png.pixel(x + 1, y), [255, 0, 255, 255]);
 }
 
 #[test]

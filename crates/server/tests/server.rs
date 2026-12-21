@@ -2962,6 +2962,20 @@ mod agent_aids_over_mcp {
             image_of(&shape).data[(2 * 8 + 2) * 4..(2 * 8 + 2) * 4 + 8],
             [0, 0, 0, 255, 0, 0, 0, 255]
         );
+        assert_eq!(at(&image_of(&shape), 0, 0), [255, 255, 255, 255]);
+        let transparent = app
+            .ok(
+                "inspect_asset",
+                json!({ "assetId": id, "mode": "silhouette", "scale": 1, "background": "none" }),
+            )
+            .await;
+        assert_eq!(
+            transparent["structuredContent"]["view"]["background"],
+            "none"
+        );
+        let png = image_of(&transparent);
+        assert_eq!(at(&png, 0, 0)[3], 0);
+        assert_eq!(at(&png, 2, 2), [0, 0, 0, 255]);
         let body = app
             .ok(
                 "inspect_asset",
@@ -3181,6 +3195,105 @@ mod agent_aids_over_mcp {
             .status,
             400
         );
+    }
+
+    #[tokio::test]
+    async fn rejected_drawing_fields_locate_the_same_operation_over_mcp_and_rest() {
+        let app = TestApp::open();
+        let (_, detail) = setup(&app).await;
+        let id = &detail.asset.id;
+        let gradient =
+            json!({ "op": "gradient", "x": 0, "y": 0, "width": 4, "height": 4, "colors": [1, 2] });
+        let curve = json!({ "op": "curve", "color": 1 });
+        for (invalid, code, reason) in [
+            (
+                merged(curve.clone(), json!({ "points": [[0, 0], [1, 1]] })),
+                "INVALID_POINTS",
+                "Curves need 3 points (quadratic) or 4 points (cubic).",
+            ),
+            (
+                merged(curve.clone(), json!({ "points": [[0, 0], [1], [2, 0]] })),
+                "INVALID_POINTS",
+                "A curve point must contain x, y.",
+            ),
+            (
+                merged(curve, json!({ "points": [[0, 0], [1, 1.5], [2, 0]] })),
+                "INVALID_COORDINATE",
+                "Coordinates must be safe integers.",
+            ),
+            (
+                merged(gradient.clone(), json!({ "colors": [1] })),
+                "INVALID_COLORS",
+                "A gradient needs 2..16 colors.",
+            ),
+            (
+                merged(gradient.clone(), json!({ "colors": vec![1; 17] })),
+                "INVALID_COLORS",
+                "A gradient needs 2..16 colors.",
+            ),
+            (
+                merged(gradient.clone(), json!({ "direction": "in" })),
+                "INVALID_OPERATION",
+                "direction must be down, up, right or left.",
+            ),
+            (
+                merged(gradient.clone(), json!({ "dither": 0 })),
+                "INVALID_OPERATION",
+                "dither must be boolean.",
+            ),
+            (
+                merged(gradient.clone(), json!({ "preserveTransparency": 1 })),
+                "INVALID_OPERATION",
+                "preserveTransparency must be boolean.",
+            ),
+            (
+                merged(gradient, json!({ "clip": "yes" })),
+                "INVALID_OPERATION",
+                "clip must be boolean.",
+            ),
+            (
+                json!({ "op": "outline", "darken": 0 }),
+                "INVALID_OPERATION",
+                "darken must be 1..15 ramp steps.",
+            ),
+            (
+                json!({ "op": "outline", "darken": 16 }),
+                "INVALID_OPERATION",
+                "darken must be 1..15 ramp steps.",
+            ),
+            (
+                json!({ "op": "fill", "x": 1, "y": 1, "color": 1, "pattern": "dots" }),
+                "INVALID_OPERATION",
+                "pattern must be one of solid, checker, bayer-12, bayer-25, bayer-75, lines-h, lines-v, diagonal.",
+            ),
+            (
+                json!({ "op": "rows", "x": 0, "y": 0, "rows": ["11", "1"] }),
+                "INVALID_ROWS",
+                "Rows must be strings of equal length: row 1 has 1 characters, row 0 has 2.",
+            ),
+        ] {
+            let message = format!("operations[1] ({}): {reason}", text(&invalid["op"]));
+            let request = json!({
+                "expectedRevision": detail.revision.id, "requestId": "invalid", "editScope": { "layerIds": ["body"] },
+                "operations": [
+                    { "op": "pixels", "layerId": "body", "points": [[0, 0, 1]] },
+                    merged(invalid, json!({ "layerId": "body" })),
+                ],
+            });
+            let rest = app.post(&operations_url(id), request.clone()).await;
+            assert_eq!(rest.status, 400);
+            let expected = json!({ "code": code, "message": message, "operationIndex": 1 });
+            assert_json_eq(&rest.json()["error"], &expected);
+            let mcp = app
+                .error(
+                    "apply_operations",
+                    merged(request, json!({ "assetId": id })),
+                )
+                .await;
+            assert_json_eq(&mcp, &merged(expected, json!({ "status": 400 })));
+        }
+        let current: AssetDetail = app.get(&format!("/api/assets/{id}")).await.parse();
+        assert_eq!(current.revision.id, detail.revision.id);
     }
 
     #[tokio::test]
