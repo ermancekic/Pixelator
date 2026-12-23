@@ -12,6 +12,7 @@ import { HERO_DEFAULT, type HeroColors, ROW, palettes } from './game/looks';
 import { Type } from './game/scenery';
 import { Renderer } from './gl/renderer';
 import { ICONS } from './icons';
+import { wireHorses } from './horses';
 import { firstLanguage, language, onLanguage, setLanguage, t } from './i18n';
 import { Studio, paintImage, toImage } from './studio';
 
@@ -99,6 +100,8 @@ function drawMirror(time: number): void {
   const context = canvas.getContext('2d')!; context.clearRect(0, 0, width, height); const scale = Math.max(1, Math.floor(Math.min(width / 60, height / 52))); const tag = ['idle', 'run', 'swing', 'cheer'][Math.floor(time / 2.4) % 4]; const range = art.tags.find(item => item.name === tag)!; let length = 0; for (let i = range.from; i <= range.to; i++) length += art.frames[i].ms; let at = time * 1000 % length; let frame = range.from; while (frame < range.to && at >= art.frames[frame].ms) { at -= art.frames[frame].ms; frame++; }
   paintImage(context, toImage(art.frames[frame].groups.all, art.width, art.height, rgb(rows[ROW.hero + Math.floor(time / 2.4) % 5])), Math.round((width - 56 * scale) / 2), Math.round((height - 48 * scale) / 2), scale);
 }
+
+wireHorses();
 
 // ---- Start -------------------------------------------------------------------------------------------------------------
 

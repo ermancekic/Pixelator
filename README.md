@@ -1,11 +1,11 @@
 <p align="center">
-  <a href="https://ermancekic.github.io/Pixelator/"><img src="docs/assets/readme-header.gif" alt="Pixelator – your pixel art studio" width="100%"></a>
+  <a href="https://ermancekic.github.io/Pixelator/"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme-header.png"><img src="docs/assets/readme-header.gif" alt="Pixelator, pixel art editor and MCP server for AI agents: an eraser monster rubs the banner grey, a small robot paints it back" width="100%"></picture></a>
 </p>
 
 <h1 align="center">Pixelator</h1>
 
 <p align="center">
-  A local pixel art editor with a built-in MCP server.<br>
+  Open-source pixel art editor with a built-in MCP server.<br>
   Draw sprites, tilesets and animations yourself, or let your AI agents draw them.
 </p>
 
@@ -15,9 +15,9 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-e0638d"></a>
-  <a href="https://nodejs.org"><img alt="Node.js 24.13 or newer" src="https://img.shields.io/badge/Node.js-24.13%2B-2f9a5c"></a>
-  <a href="https://www.rust-lang.org/tools/install"><img alt="Rust 1.89 or newer" src="https://img.shields.io/badge/Rust-1.89%2B-2f9a5c"></a>
   <a href="docs/mcp.md"><img alt="MCP server" src="https://img.shields.io/badge/MCP-server-2a5ea8"></a>
+  <a href="https://www.rust-lang.org/tools/install"><img alt="Rust 1.89 or newer" src="https://img.shields.io/badge/Rust-1.89%2B-2f9a5c"></a>
+  <a href="https://nodejs.org"><img alt="Node.js 24.13 or newer" src="https://img.shields.io/badge/Node.js-24.13%2B-2f9a5c"></a>
 </p>
 
 <p align="center">
@@ -28,67 +28,50 @@
   <a href="docs/tiles.md#export"><img alt="Tiled" src="https://img.shields.io/badge/Tiled-b0683f"></a>
   <a href="docs/tiles.md#export"><img alt="Godot" src="https://img.shields.io/badge/Godot-b0683f"></a>
   <a href="docs/editor.md#export"><img alt="Unity" src="https://img.shields.io/badge/Unity-b0683f"></a>
-  <a href="https://www.rust-lang.org"><img alt="Rust" src="https://img.shields.io/badge/Rust-6e7199"></a>
-  <a href="https://www.typescriptlang.org"><img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-6e7199"></a>
-  <a href="https://react.dev"><img alt="React" src="https://img.shields.io/badge/React-6e7199"></a>
 </p>
 
-## Demo
+Pixelator gives Claude Code, Codex, Antigravity and other MCP clients a real pixel art editor to draw in. The agent places pixels with drawing tools, looks at the result and corrects it, and you edit the same project by hand. It is no image generator, runs on your computer and needs no Aseprite, account or API key.
 
-<a href="https://ermancekic.github.io/Pixelator/"><img src="demo/public/preview.png" alt="Paint It Back, a browser game drawn with Pixelator" width="100%"></a>
+![The Pixelator editor with an animated robot sprite: asset library, drawing tools, canvas, frames, palette and layers](docs/assets/editor.png)
 
-[Play Paint It Back](https://ermancekic.github.io/Pixelator/), a browser game drawn by AI agents through Pixelator. [How it works](docs/demo.md)
+The robot is Dab from [Paint It Back](https://ermancekic.github.io/Pixelator/), a browser game that AI agents drew with Pixelator. [How the demo works](docs/demo.md)
 
 ## Features
 
-- Projects and style profiles
-- Layers with visibility, locking, duplicating and merging
-- Pencil, eraser, eyedropper, lines, shapes and polygon
-- Brush sizes, dither patterns, shading and secondary color
-- Fill: contiguous or global, layer or whole image
-- Rectangle, lasso and magic wand selection; move and copy
-- Clipboard between assets and other programs
-- Flip, rotate, outline and color replacement
-- Canvas resize and crop
-- Drawing symmetry and pixel-perfect pencil
-- Palettes with import/export (GPL, PAL, HEX) and transparency
-- Reference image for tracing
-- Tilesets with tile grid, collision and terrain
-- Autotiles (blob, edges, corners) from five key tiles, with a terrain test map
-- Seamless drawing
-- Tileset export for Tiled, Godot and Unity
-- Zoom, hand tool, grids and keyboard shortcuts
-- Menu bar, settings and resizable panels
-- English and German interface
-- Preview with fit zoom and 3×3 tiling
-- Revisions, undo and redo
-- Asset variants
-- Animation: frames, per-frame duration, tags, onion skin and playback
-- PNG, sprite sheet and project import
-- Export window with live preview: PNG, sprite sheet with Aseprite JSON, GIF, tileset, Unity, palette and project file; images 1–16×
-- MCP runs, image inspection, compact raster input/output and agent status
-- Headless use for agents, without editor or running service
-- Inspection aids for agents: region zoom, coordinate grid, silhouette, brightness view, before/after comparison and contact sheets
-- Drawing aids for agents: Bézier curves, dithered gradients and fills, ramp-shaded outlines and clipping at the canvas edge
-- Run quality levels, named palette colors with shading ramps and reuse of art across assets
+**Draw**
 
-## Horse Benchmark
+- Layers, selections (rectangle, lasso, magic wand), clipboard between assets and programs
+- Pencil, eraser, lines, shapes, polygon, fill, dither patterns, shading, symmetry, seamless drawing
+- Flip, rotate, outline, replace colors, resize and crop the canvas
+- Palettes with import and export (GPL, PAL, HEX), reference image for tracing
+- Project styles, asset variants, revisions with undo and redo
 
-Claude, OpenAI and Google models get the same prompt and each draw a 300×300 pixel art horse in side view with Pixelator over MCP.
+**Animate and build tilesets**
 
-<p align="center">
-  <a href="docs/horse-benchmark-results.md"><img src="docs/assets/horse-benchmark/gpt-6.2-astra.png" alt="Horse drawn by gpt-6.2-astra" width="32%"></a>
-  <a href="docs/horse-benchmark-results.md"><img src="docs/assets/horse-benchmark/claude-opus-5-6.png" alt="Horse drawn by claude-opus-5-6" width="32%"></a>
-  <a href="docs/horse-benchmark-results.md"><img src="docs/assets/horse-benchmark/gemini-4-neon.png" alt="Horse drawn by gemini-4-neon" width="32%"></a>
-</p>
+- Frames with their own duration, tags, onion skin and playback
+- Tilesets with collision and terrain, autotiles (blob, edges, corners) from five key tiles
 
-From left to right: gpt-6.2-astra, claude-opus-5-6 and gemini-4-neon. [Prompt and rules](docs/horse-benchmark.md) · [Results](docs/horse-benchmark-results.md)
+**Import and export**
+
+- Import PNG, sprite sheets and projects
+- Export PNG, GIF, sprite sheets with Aseprite JSON, tilesets for Tiled, Godot and Unity, palettes; 1–16×
+
+**For AI agents**
+
+- 25 MCP tools over HTTP, or headless over stdio without editor or Node.js
+- Drawing: character rows, Bézier curves, gradients, ramp-shaded outlines, stamps from other assets
+- Looking: PNG views with zoom, coordinate grid, silhouette, brightness and before/after comparison
+- Artist Guide, runs with reviews and quality levels, named palette colors with shading ramps
+
+The interface is available in English and German.
 
 ## Start
 
 Requires Node.js **24.13 or newer** for the editor and Rust **1.89 or newer** with a C compiler for the service (it builds SQLite in).
 
 ```powershell
+git clone https://github.com/ermancekic/Pixelator
+cd Pixelator
 npm install
 npm run build
 npm start
@@ -101,11 +84,11 @@ npm start
 With the app running and the MCP server switched on:
 
 ```powershell
-# Codex
-codex mcp add pixelator --url http://127.0.0.1:4317/mcp
-
 # Claude Code
 claude mcp add --transport http pixelator http://127.0.0.1:4317/mcp --scope user
+
+# Codex
+codex mcp add pixelator --url http://127.0.0.1:4317/mcp
 ```
 
 **Antigravity:** add this under **MCP Servers → Manage MCP Servers → View raw config** and keep your existing servers:
@@ -121,10 +104,14 @@ cargo build --release -p pixelator
 claude mcp add --scope user pixelator -- C:\path\to\Pixelator\target\release\pixelator.exe stdio
 ```
 
-Then reload the MCP connection in the client. [More details](docs/mcp.md) · [Editor](docs/editor.md) · [Tiles](docs/tiles.md) · [Tests](docs/testing.md) · [Quality comparison](docs/benchmark.md)
+Then reload the MCP connection in the client and ask for art, for example: *Use Pixelator to draw a 32×32 fox knight with a four-frame idle animation.*
 
-Data lives in `data/`. For backups, stop the app and copy the folder. [Storage](docs/storage.md)
+## Documentation
+
+[MCP](docs/mcp.md) · [Editor](docs/editor.md) · [Tiles](docs/tiles.md) · [Storage and backups](docs/storage.md) · [Tests](docs/testing.md) · [Quality comparison](docs/benchmark.md)
 
 [MIT License](LICENSE)
 
-![Pixelator panorama](docs/assets/readme-footer.gif)
+<p align="center">
+  <a href="https://ermancekic.github.io/Pixelator/"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme-footer.png"><img src="docs/assets/readme-footer.gif" alt="Made with Pixelator: the robot, the slimes and the sleeping eraser monster around a campfire" width="100%"></picture></a>
+</p>

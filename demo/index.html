@@ -4,22 +4,26 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#161b1e" />
-    <title>Paint It Back · a playable Pixelator demo</title>
-    <meta name="description" content="A browser game whose every pixel AI agents drew through Pixelator's MCP server. Watch the art draw itself, then play it." />
+    <title>Pixelator: pixel art editor and MCP server for AI agents</title>
+    <meta name="description" content="Free, open-source pixel art editor with a built-in MCP server. Claude Code, Codex and other AI agents draw sprites, tilesets and animations. Runs locally." />
+    <link rel="canonical" href="https://ermancekic.github.io/Pixelator/" />
+    <link rel="alternate" type="text/markdown" title="Pixelator for language models" href="https://ermancekic.github.io/Pixelator/llms.txt" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Paint It Back · a playable Pixelator demo" />
-    <meta property="og:description" content="AI agents drew every pixel through Pixelator's MCP server. Watch the art draw itself, then play it." />
+    <meta property="og:title" content="Pixelator: pixel art editor and MCP server for AI agents" />
+    <meta property="og:description" content="AI agents drew every pixel of this browser game through Pixelator's MCP server. Watch the art draw itself, then play it." />
     <meta property="og:image" content="https://ermancekic.github.io/Pixelator/preview.png" />
     <meta property="og:url" content="https://ermancekic.github.io/Pixelator/" />
     <meta name="twitter:card" content="summary_large_image" />
+    <!--structured-data-->
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='0' y='0' width='6' height='6' fill='%23c2e79b'/%3E%3Crect x='9' y='0' width='6' height='6' fill='%2380a55b'/%3E%3Crect x='9' y='9' width='6' height='6' fill='%23c2e79b'/%3E%3Crect x='18' y='9' width='6' height='6' fill='%23c2e79b'/%3E%3Crect x='0' y='18' width='6' height='6' fill='%23c2e79b'/%3E%3Crect x='9' y='18' width='6' height='6' fill='%2380a55b'/%3E%3Crect x='18' y='18' width='6' height='6' fill='%23c2e79b'/%3E%3C/svg%3E" />
   </head>
   <body>
     <header class="bar">
-      <a class="brand" href="#game"><span>Pixelator<span class="brand-dot">.</span></span></a>
+      <a class="brand" href="#game" aria-label="Pixelator"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span>pixelator<span class="brand-dot">.</span></span></a>
       <nav class="bar-links">
+        <a href="#about" data-t="navAbout">What it is</a>
         <a href="#studio" data-t="navStudio">How it was drawn</a>
-        <a href="#recolor" data-t="navRecolor">Recolor</a>
+        <a href="#horses" data-t="navHorses">Horse Benchmark</a>
         <a href="#connect" data-t="navConnect">Get Pixelator</a>
       </nav>
       <div class="bar-actions">
@@ -35,7 +39,7 @@
     <main>
       <section class="stage" id="game" data-mode="intro" aria-label="Paint It Back">
         <canvas id="screen" tabindex="-1"></canvas>
-        <h1 class="visually-hidden">Paint It Back</h1>
+        <h2 class="visually-hidden">Paint It Back</h2>
 
         <div class="panel title-panel">
           <p data-t="tagline">AI agents drew every pixel of this game through Pixelator. Your browser redraws it from their recorded strokes.</p>
@@ -86,6 +90,20 @@
         <p class="failure" id="failure" hidden></p>
       </section>
 
+      <section class="block about" id="about">
+        <div class="block-head">
+          <h1 data-t="aboutTitle">A pixel art editor your AI agents can draw with</h1>
+          <p data-t="aboutText">Pixelator is a free, open-source pixel art editor with a built-in MCP server. Claude Code, Codex, Antigravity and other MCP clients draw sprites, tilesets and animations with it, and you edit the same projects by hand. Everything runs on your computer, without Aseprite, an account or an API key.</p>
+        </div>
+        <img class="editor-shot" src="../docs/assets/editor.png" width="2160" height="1290" loading="lazy" alt="The Pixelator editor with an animated robot sprite: asset library on the left, drawing tools and canvas in the middle, frames below, palette and layers on the right" />
+        <ul class="facts-grid">
+          <li><h3 data-t="fact1t">Draw</h3><p data-t="fact1">Layers, selections, dithering, symmetry and shading along the ramps of a palette.</p></li>
+          <li><h3 data-t="fact2t">Animate</h3><p data-t="fact2">Frames with their own duration, tags and onion skin, exported as GIF or sprite sheet with Aseprite JSON.</p></li>
+          <li><h3 data-t="fact3t">Build tilesets</h3><p data-t="fact3">Autotiles from five key tiles, collision and terrain, exported for Tiled, Godot and Unity.</p></li>
+          <li><h3 data-t="fact4t">Hand it to an agent</h3><p data-t="fact4">25 MCP tools to draw, look at the result with zoom and grid, correct it and export it.</p></li>
+        </ul>
+      </section>
+
       <section class="block" id="studio">
         <div class="block-head">
           <h2 data-t="studioTitle">Watch any sprite being drawn</h2>
@@ -123,6 +141,44 @@
         </div>
       </section>
 
+      <section class="block" id="horses">
+        <div class="block-head">
+          <h2 data-t="horsesTitle" data-n="%horse-count%">%horse-count% language models draw the same horse</h2>
+          <p data-t="horsesText">An LLM benchmark for pixel art: every model gets the same prompt and draws one 300×300 picture with Pixelator over MCP, at the highest reasoning effort its client offers. No image generator, no imported picture, no code that computes pixels.</p>
+        </div>
+        <div class="horse-bar">
+          <div class="segmented" id="horse-filter" role="group" aria-label="Vendor"><button type="button" data-vendor="" aria-pressed="true" data-t="horsesAll">All</button><!--horse-vendors--></div>
+          <label class="horse-sort"><span data-t="horsesSort">Sort by</span>
+            <select id="horse-sort"><option value="" data-t="horsesFamily">Model family</option><option value="dollars" data-t="horsesCost">API cost</option><option value="minutes" data-t="horsesTime">Time</option></select>
+          </label>
+        </div>
+        <ul class="horses" id="horse-list">
+            <!--horse-cards-->
+        </ul>
+        <p class="horse-note" data-t="horsesNote">One run per model. API cost is what the run would have cost at the published API prices of its day; the runs themselves used subscriptions.</p>
+        <details class="fold"><summary data-t="horsesTable">All runs as a table</summary>
+          <div class="horse-table">
+            <table>
+              <thead><tr><th>Model</th><th>Vendor</th><th>Client</th><th>Effort</th><th>Time</th><th>API cost</th><th>Batches</th><th>Reviews</th><th>Notes</th></tr></thead>
+              <tbody id="horse-rows">
+                <!--horse-rows-->
+              </tbody>
+            </table>
+          </div>
+        </details>
+        <details class="fold"><summary data-t="horsesPrompt">The prompt</summary><pre class="horse-prompt"><!--horse-prompt--></pre></details>
+        <p class="horse-note"><a href="https://github.com/ermancekic/Pixelator/blob/main/docs/horse-benchmark.md" data-t="horsesRules">Rules and how to run it yourself</a></p>
+        <dialog class="horse-dialog" id="horse-dialog" aria-labelledby="horse-name">
+          <img id="horse-image" width="600" height="600" alt="" />
+          <div class="horse-facts">
+            <h3 id="horse-name"></h3>
+            <dl id="horse-details"></dl>
+            <p id="horse-remark"></p>
+            <div class="panel-actions"><button class="icon-button" id="horse-previous" type="button"></button><button class="icon-button" id="horse-next" type="button"></button><button class="button" id="horse-close" type="button" data-t="close">Close</button></div>
+          </div>
+        </dialog>
+      </section>
+
       <section class="block connect" id="connect">
         <div class="block-head">
           <h2 data-t="connectTitle">Let your own agent draw</h2>
@@ -138,10 +194,17 @@ npm start</pre><button class="button small" type="button" data-copy data-t="copy
           <li><h3 data-t="step3">Ask for art</h3><div class="code"><pre data-t="prompt">Use Pixelator to draw a 32×32 fox knight with a four-frame idle animation.</pre><button class="button small" type="button" data-copy data-t="copy">Copy</button></div></li>
         </ol>
       </section>
+
+      <section class="block faq" id="faq">
+        <h2 data-t="faqTitle">Questions</h2>
+        <div>
+          <!--faq-->
+        </div>
+      </section>
     </main>
 
     <footer class="foot">
-      <span class="brand"><span>Pixelator<span class="brand-dot">.</span></span></span>
+      <span class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span>pixelator<span class="brand-dot">.</span></span></span>
       <span data-t="license">Open source under the MIT License</span>
       <a href="https://github.com/ermancekic/Pixelator/tree/main/demo" data-t="source">Source of this page</a>
       <a href="https://github.com/ermancekic/Pixelator/blob/main/docs/mcp.md" data-t="docs">MCP documentation</a>

@@ -1,0 +1,27 @@
+# Pixelator
+
+> Free, open-source (MIT) pixel art editor with a built-in MCP server. AI agents such as Claude Code, Codex and Antigravity draw sprites, tilesets, animations and backgrounds with it, pixel by pixel. People edit the same projects in the editor. It runs locally.
+
+- It needs no Aseprite, no account and no API key. It is no image generator: agents place pixels with drawing operations, look at PNG renderings and correct them.
+- 25 MCP tools over HTTP (`http://127.0.0.1:4317/mcp`) while the editor runs, or headless over stdio (`pixelator stdio`) without editor, port or Node.js.
+- Exports PNG, GIF, sprite sheets with Aseprite-compatible JSON, tilesets for Tiled, Godot and Unity, and palettes.
+- Runs on Windows, macOS and Linux. Building it needs Rust 1.89 or newer with a C compiler; the editor also needs Node.js 24.13 or newer.
+
+## Install
+
+- With the editor: `git clone https://github.com/ermancekic/Pixelator && cd Pixelator && npm install && npm run build && npm start`, then `claude mcp add --transport http pixelator http://127.0.0.1:4317/mcp --scope user`
+- Headless: `cargo build --release -p pixelator`, then `claude mcp add --scope user pixelator -- /path/to/Pixelator/target/release/pixelator stdio`
+
+## Documentation
+
+- [README](https://raw.githubusercontent.com/ermancekic/Pixelator/main/README.md): overview, features, setup
+- [MCP](https://raw.githubusercontent.com/ermancekic/Pixelator/main/docs/mcp.md): connecting Claude Code, Codex and Antigravity, all agent features
+- [Editor](https://raw.githubusercontent.com/ermancekic/Pixelator/main/docs/editor.md): drawing, animation and export
+- [Tiles](https://raw.githubusercontent.com/ermancekic/Pixelator/main/docs/tiles.md): tilesets, autotiles and export to Tiled, Godot and Unity
+- [Pixel Artist skill](https://raw.githubusercontent.com/ermancekic/Pixelator/main/skills/pixel-artist/SKILL.md): how an agent should work with the tools
+
+## Examples
+
+- [Demo](https://ermancekic.github.io/Pixelator/): a browser game drawn by AI agents through Pixelator, with a replay of every MCP call
+- [Horse Benchmark results](https://raw.githubusercontent.com/ermancekic/Pixelator/main/docs/horse-benchmark-results.md): the same pixel art prompt drawn by language models from OpenAI, Anthropic and Google, with time and cost
+- [Horse Benchmark prompt and rules](https://raw.githubusercontent.com/ermancekic/Pixelator/main/docs/horse-benchmark.md)
