@@ -62,7 +62,7 @@ export class Game {
 
   reset(level: Level): void {
     const tiles = this.level.tiles; this.level = level; level.tiles.set(tiles);
-    Object.assign(this.player, { x: level.start.x, y: level.start.y, vx: 0, vy: 0, facing: 1, grounded: true, hp: 4, paint: 0, hurt: 9, swing: 9, spin: 9, safeX: level.start.x, safeY: level.start.y, cheer: false, jumps: 0, rainbow: 0 }); this.loot = []; this.notes = []; this.trail = []; this.charge = 0; this.opening = -1;
+    Object.assign(this.player, { x: level.start.x, y: level.start.y, vx: 0, vy: 0, facing: 1, grounded: true, hp: 4, paint: 0, hurt: 9, swing: 9, spin: 9, safeX: level.start.x, safeY: level.start.y, cheer: false, jumps: 0, rainbow: 0, cooldown: 0 }); this.wipe = -1; this.loot = []; this.notes = []; this.trail = []; this.charge = 0; this.opening = -1;
     this.enemies = level.enemies.map(spawnEnemy); this.boss = null;
     this.shots = []; this.discs = []; this.drops = []; this.effects = []; this.decals = [];
     this.pigments = 0; this.falls = 0; this.seconds = 0; this.peakPainted = 0; this.checkpoint = level.start; this.tint = [1, 1, 1]; this.fade = 0; this.fadeGoal = 0; this.respawnIn = -1; this.winTime = 0;

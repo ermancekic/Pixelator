@@ -23,12 +23,10 @@ use tokio::sync::{broadcast, watch};
 use crate::mcp::{self, ToolContext};
 use crate::media;
 use crate::schema::{self, Schema};
-use crate::store::{Store, internal, invalid_input, now};
+use crate::store::{ProjectImport, Store, internal, invalid_input, now};
 
 pub const DEFAULT_PORT: u16 = 4317;
 const BODY_LIMIT: usize = 16 * 1024 * 1024;
-/// shortcut: project imports are capped at 128 MiB; use a streaming container for larger histories.
-const IMPORT_BODY_LIMIT: usize = 128 * 1024 * 1024;
 const SESSION_IDLE_MS: i64 = 300_000;
 /// The clock value meaning "read the system clock".
 const SYSTEM_CLOCK: i64 = i64::MIN;
@@ -82,7 +80,6 @@ struct Session {
     agent: Option<Agent>,
     last_seen: i64,
     active_requests: usize,
-    streams: usize,
     closing: bool,
     /// The client's name from initialize; a session without one never finished initializing.
     client: Option<String>,
@@ -225,7 +222,7 @@ impl AppState {
             .iter()
             .filter(|(_, session)| {
                 session.active_requests == 0
-                    && session.streams == 0
+                    && !session.standalone_stream
                     && now - session.last_seen >= SESSION_IDLE_MS
             })
             .map(|(id, _)| id.clone())
@@ -337,15 +334,16 @@ pub(crate) fn png_response(bytes: Vec<u8>) -> Response {
     response
 }
 
+fn unreadable(status: u16) -> AppError {
+    AppError::with_status(
+        "INVALID_REQUEST",
+        "The request could not be read. Check the JSON and Content-Type.",
+        status,
+    )
+}
+
 /// Request bodies as Fastify read them: JSON by content type, text as a string, nothing as undefined.
 pub(crate) fn read_body(headers: &HeaderMap, bytes: &Bytes) -> Result<Option<Value>, AppError> {
-    let unreadable = |status: u16| {
-        AppError::with_status(
-            "INVALID_REQUEST",
-            "The request could not be read. Check the JSON and Content-Type.",
-            status,
-        )
-    };
     let content_type = headers
         .get(header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
@@ -576,7 +574,8 @@ pub fn create_app(options: Options) -> Result<(Router, Shared), AppError> {
         .route("/api/projects/overview", get(project_overview))
         .route(
             "/api/projects/import",
-            post(import_project).layer(DefaultBodyLimit::max(IMPORT_BODY_LIMIT)),
+            // Every exported project must import again, however long its history.
+            post(import_project).layer(DefaultBodyLimit::disable()),
         )
         .route(
             "/api/projects/{id}",
@@ -895,11 +894,35 @@ async fn export_project(State(state): State<Shared>, UrlPath(id): UrlPath<String
     Ok(response)
 }
 
+/// The project file stays text until the import reads it.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ImportBody<'a> {
+    #[serde(borrow)]
+    project: &'a serde_json::value::RawValue,
+}
+
 async fn import_project(State(state): State<Shared>, headers: HeaderMap, body: Bytes) -> ApiResult {
-    let input = body_input(&headers, &body)?;
-    let input = parse_with(&schema::object(vec![("project", schema::unknown())]), input)?;
-    let project = input.get("project").cloned().unwrap_or(Value::Null);
-    ok_json(with_store(&state, move |store, _| store.import_project(project)).await?)
+    let json = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.starts_with("application/json"));
+    if !json {
+        return Err(unreadable(415).into());
+    }
+    let import = tokio::task::spawn_blocking(move || {
+        let body: ImportBody = serde_json::from_slice(&body).map_err(|error| {
+            if error.is_data() {
+                AppError::new("INVALID_INPUT", error.to_string())
+            } else {
+                unreadable(400)
+            }
+        })?;
+        ProjectImport::parse(body.project.get())
+    })
+    .await
+    .map_err(internal)??;
+    ok_json(with_store(&state, move |store, _| store.import_project(import)).await?)
 }
 
 async fn list_runs(State(state): State<Shared>) -> ApiResult {
@@ -1234,11 +1257,16 @@ async fn mcp_request(
         }
         state.broadcast_status(&mut mcp);
     }
-    let response = match method {
+    Ok(match method {
         Method::POST => {
+            let mut guard = RequestGuard {
+                state: state.clone(),
+                session_id: session_id.clone(),
+            };
             mcp_post(
                 state,
-                session_id.clone(),
+                &mut guard,
+                session_id,
                 headers,
                 json_body,
                 body,
@@ -1246,43 +1274,42 @@ async fn mcp_request(
             )
             .await
         }
-        Method::GET => return Ok(mcp_get(state, session_id.unwrap_or_default(), headers)),
-        Method::DELETE => mcp_delete(state, session_id.clone().unwrap_or_default(), headers),
+        Method::GET => mcp_get(state, session_id.unwrap_or_default(), headers),
+        Method::DELETE => mcp_delete(state, session_id.unwrap_or_default(), headers),
         _ => rpc_error(
             StatusCode::METHOD_NOT_ALLOWED,
             -32000,
             "Method not allowed.",
             Value::Null,
         ),
-    };
-    {
-        let mut mcp = state
+    })
+}
+
+/// Counts a running POST until it is answered or dropped, which hyper does when the client goes away.
+struct RequestGuard {
+    state: Shared,
+    /// The session of the request; initialize sets the one it opens.
+    session_id: Option<String>,
+}
+
+impl Drop for RequestGuard {
+    fn drop(&mut self) {
+        let mut mcp = self
+            .state
             .mcp
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if post {
-            mcp.active_requests -= 1;
-        }
-        let current = session_id.clone().or_else(|| {
-            response
-                .headers()
-                .get("mcp-session-id")
-                .and_then(|value| value.to_str().ok())
-                .map(str::to_string)
-        });
-        if let Some(id) = current
-            && let Some(session) = mcp.sessions.get_mut(&id)
+        mcp.active_requests -= 1;
+        if let Some(id) = &self.session_id
+            && let Some(session) = mcp.sessions.get_mut(id)
         {
-            if post && session_id.is_some() {
-                session.active_requests = session.active_requests.saturating_sub(1);
-            }
+            session.active_requests = session.active_requests.saturating_sub(1);
             if session.client.is_none() || (session.closing && session.active_requests == 0) {
-                state.close_session(&mut mcp, &id);
+                self.state.close_session(&mut mcp, id);
             }
         }
-        state.broadcast_status(&mut mcp);
+        self.state.broadcast_status(&mut mcp);
     }
-    Ok(response)
 }
 
 fn protocol_error(headers: &HeaderMap) -> Option<Response> {
@@ -1304,6 +1331,7 @@ fn protocol_error(headers: &HeaderMap) -> Option<Response> {
 
 async fn mcp_post(
     state: &Shared,
+    guard: &mut RequestGuard,
     session_id: Option<String>,
     headers: &HeaderMap,
     json_body: bool,
@@ -1395,13 +1423,13 @@ async fn mcp_post(
                     agent: None,
                     last_seen: state.now_ms(),
                     active_requests: 1,
-                    streams: 0,
                     closing: false,
                     client: None,
                     standalone_stream: false,
                     closed,
                 },
             );
+            guard.session_id = Some(id.clone());
             new_session = Some(id);
         }
     } else {
@@ -1473,9 +1501,6 @@ async fn mcp_post(
                     session.client = Some(name);
                 }
             }
-            if new_session.is_some() {
-                session.active_requests = session.active_requests.saturating_sub(1);
-            }
         }
     }
     let responses = handled
@@ -1543,7 +1568,6 @@ fn mcp_get(state: &Shared, session_id: String, headers: &HeaderMap) -> Response 
             );
         }
         session.standalone_stream = true;
-        session.streams += 1;
         session.last_seen = state.now_ms();
         let receiver = session.closed.subscribe();
         state.broadcast_status(&mut mcp);
@@ -1596,7 +1620,6 @@ impl Drop for StreamGuard {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         if let Some(session) = mcp.sessions.get_mut(&self.session_id) {
-            session.streams = session.streams.saturating_sub(1);
             session.standalone_stream = false;
             session.last_seen = self.state.now_ms();
         }

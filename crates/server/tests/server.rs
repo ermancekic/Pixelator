@@ -824,6 +824,28 @@ mod mcp_transport {
         }
     }
 
+    /// The store is only busy on this thread, and the request waits for it on another.
+    #[allow(clippy::await_holding_lock)]
+    #[tokio::test]
+    async fn a_client_that_goes_away_during_a_request_no_longer_counts_as_active() {
+        let app = TestApp::open();
+        let session = connect(&app, "claude-code", "2025-11-25").await;
+        let body = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }).to_string();
+        {
+            let _busy = app.state.store();
+            let headers = session.headers();
+            let request = app.inject("POST", "/mcp", &headers, body.clone());
+            let answered = tokio::time::timeout(std::time::Duration::from_millis(100), request);
+            assert!(answered.await.is_err());
+        }
+        let status = app.get("/api/mcp/status").await.json();
+        assert_match(&status, &json!({ "activeRequests": 0 }));
+        // Idle again, so the session expires after its five minutes.
+        app.state.set_clock(Some(4_102_444_800_000));
+        let late = app.inject("POST", "/mcp", &session.headers(), body).await;
+        assert_eq!(late.status, 404);
+    }
+
     async fn connect(app: &TestApp, name: &str, protocol_version: &str) -> Session {
         let response = app
             .mcp(&MCP_HEADERS, json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": protocol_version, "capabilities": {}, "clientInfo": { "name": name, "version": "1.0.0" } } }))
@@ -3364,6 +3386,10 @@ mod agent_aids_over_mcp {
         // An agent cannot pose as the human: the tool schema has no actor field.
         let spoofed = app
             .call("restore_revision", json!({ "assetId": id, "revisionId": detail.revision.id, "expectedRevision": restored["revision"]["id"], "requestId": "spoof", "actor": "human" }))
+            .await;
+        assert_eq!(spoofed["isError"], true);
+        let spoofed = app
+            .call("apply_operations", json!({ "assetId": id, "expectedRevision": restored["revision"]["id"], "requestId": "spoof", "actor": "human", "editScope": { "layerIds": ["body"] }, "operations": [{ "op": "pixels", "layerId": "body", "points": [[0, 0, 1]] }] }))
             .await;
         assert_eq!(spoofed["isError"], true);
         assert_eq!(

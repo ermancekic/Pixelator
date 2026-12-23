@@ -249,9 +249,9 @@ pub const COORDINATE_ERROR: &str = "Coordinates must be safe integers.";
 
 /// Number.MAX_SAFE_INTEGER: larger integers are not safe integers in JavaScript, and the engine rejects them.
 const MAX_SAFE: i64 = 9_007_199_254_740_991;
-/// The longest JavaScript array. A larger raster failed with a RangeError in the TypeScript engine (an internal error).
-const MAX_ARRAY_LENGTH: i64 = 4_294_967_295;
-const SIZE_MESSAGE: &str = "Canvas dimensions and pixel count must be positive safe integers.";
+/// The largest canvas, 4096×4096 pixels. Everything drawn, composed or encoded from it still fits in memory.
+const MAX_CANVAS_PIXELS: i64 = 4096 * 4096;
+const SIZE_MESSAGE: &str = "Canvas width and height must be positive integers, together at most 16777216 pixels (4096×4096).";
 
 fn safe(value: i64) -> bool {
     (-MAX_SAFE..=MAX_SAFE).contains(&value)
@@ -296,7 +296,7 @@ fn positive_size(width: i64, height: i64) -> bool {
         && height >= 1
         && width
             .checked_mul(height)
-            .is_some_and(|cells| cells <= MAX_SAFE)
+            .is_some_and(|cells| cells <= MAX_CANVAS_PIXELS)
 }
 fn strings(items: &[&str]) -> Vec<String> {
     items.iter().map(|item| item.to_string()).collect()
@@ -308,19 +308,19 @@ fn error_of(issue: Issue) -> AppError {
     AppError::new(issue.code, issue.message)
 }
 
-/// A transparent raster. Sizes JavaScript could not allocate fail as an internal error instead of aborting the process.
+/// A transparent raster. Many layers and frames can still exceed the memory, which fails instead of aborting the process.
 // try_reserve_exact before filling is the point: vec![0; n] would abort on a failed allocation.
 #[allow(clippy::slow_vector_initialization)]
 fn blank_raster(cells: i64) -> AppResult<Vec<u8>> {
     let mut raster = Vec::new();
     match usize::try_from(cells) {
-        Ok(length) if cells <= MAX_ARRAY_LENGTH && raster.try_reserve_exact(length).is_ok() => {
+        Ok(length) if raster.try_reserve_exact(length).is_ok() => {
             raster.resize(length, 0);
             Ok(raster)
         }
         _ => Err(AppError::with_status(
             "INTERNAL_ERROR",
-            "Invalid array length",
+            "Not enough memory for the raster.",
             500,
         )),
     }

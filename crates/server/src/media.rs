@@ -662,31 +662,14 @@ fn export_options(input: &Value) -> ExportOptions {
     }
 }
 
-/// The bytes of one export file: images and GIFs encoded, the project as its bundle, data as indented JSON.
-fn file_bytes(
-    store: &Store,
-    asset_id: &str,
-    content: &ExportContent,
-    pretty: bool,
-) -> Result<Vec<u8>, AppError> {
+/// The bytes of one export file: images and GIFs encoded, data as indented JSON, the project compact because it lists
+/// every pixel of every revision.
+fn file_bytes(store: &Store, asset_id: &str, content: &ExportContent) -> Result<Vec<u8>, AppError> {
     Ok(match content {
         ExportContent::Image(_) | ExportContent::Gif(_) => encode_export(content)?,
         ExportContent::Text(text) => text.clone().into_bytes(),
-        ExportContent::Data(value) => if pretty {
-            js::to_json_pretty(value)
-        } else {
-            js::to_json_string(value)
-        }
-        .into_bytes(),
-        ExportContent::Project => {
-            let bundle = store.export_asset(asset_id)?;
-            if pretty {
-                js::to_json_pretty(&bundle)
-            } else {
-                js::to_json_string(&bundle)
-            }
-            .into_bytes()
-        }
+        ExportContent::Data(value) => js::to_json_pretty(value).into_bytes(),
+        ExportContent::Project => js::to_json_string(&store.export_asset(asset_id)?).into_bytes(),
     })
 }
 
@@ -803,7 +786,7 @@ pub fn export_asset(ctx: &ToolContext, input: Value) -> Result<Value, AppError> 
         .collect::<Vec<_>>();
     let result = (|| {
         for (file, path) in files.iter().zip(&pending) {
-            let bytes = file_bytes(ctx.store, &detail.asset.id, &file.content()?, true)?;
+            let bytes = file_bytes(ctx.store, &detail.asset.id, &file.content()?)?;
             fs::write(&path.staged, bytes).map_err(internal)?;
         }
         publish(&pending).map_err(internal)
@@ -964,7 +947,7 @@ pub async fn export_route(
         let file = export_file(subject, key, &export_options(&query))?;
         let bytes = file
             .content()
-            .and_then(|content| file_bytes(store, &id, &content, false));
+            .and_then(|content| file_bytes(store, &id, &content));
         Ok((file.name.clone(), file.mime, bytes))
     })
     .await?;

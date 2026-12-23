@@ -1274,19 +1274,18 @@
 
 /* --------------------------------------------------------------------------------------------------------------------
    Checkerboard behind transparent pixels (data colours). It comes after the surfaces it paints, so it wins over their
-   background colour; each surface sets its cell size through --checker.
+   background colour; each surface can set its cell size through --checker.
    -------------------------------------------------------------------------------------------------------------------- */
 
 .checker {
-  --checker: 16px;
   background-color: #1c2529;
   background-image:
     linear-gradient(45deg, #243035 25%, transparent 25%),
     linear-gradient(-45deg, #243035 25%, transparent 25%),
     linear-gradient(45deg, transparent 75%, #243035 75%),
     linear-gradient(-45deg, transparent 75%, #243035 75%);
-  background-size: var(--checker) var(--checker);
-  background-position: 0 0, 0 calc(var(--checker) / 2), calc(var(--checker) / 2) calc(var(--checker) / -2), calc(var(--checker) / -2) 0;
+  background-size: var(--checker, 16px) var(--checker, 16px);
+  background-position: 0 0, 0 calc(var(--checker, 16px) / 2), calc(var(--checker, 16px) / 2) calc(var(--checker, 16px) / -2), calc(var(--checker, 16px) / -2) 0;
 }
 
 /* --------------------------------------------------------------------------------------------------------------------

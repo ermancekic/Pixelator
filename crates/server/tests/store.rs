@@ -6,7 +6,7 @@ mod common;
 use std::sync::{Arc, Mutex};
 
 use common::*;
-use pixelator::store::{ApplyResult, Store, run_budget, run_limits_json};
+use pixelator::store::{ApplyResult, ProjectImport, Store, run_budget, run_limits_json};
 use pixelator_engine::AppError;
 use pixelator_engine::types::*;
 use rusqlite::{Connection, params};
@@ -14,6 +14,17 @@ use serde_json::{Value, json};
 
 fn open(path: &str) -> Store {
     Store::open(path).expect("store")
+}
+
+trait ImportJson {
+    fn import_json(&self, bundle: Value) -> Result<Project, AppError>;
+}
+
+impl ImportJson for Store {
+    /// A project file as the import route reads it.
+    fn import_json(&self, bundle: Value) -> Result<Project, AppError> {
+        self.import_project(ProjectImport::parse(&bundle.to_string())?)
+    }
 }
 
 fn request(revision_id: &str, request_id: &str, extra: Value) -> Value {
@@ -236,11 +247,40 @@ mod durable_revisions_and_request_replay {
             format!("Restored: {}", "x".repeat(289))
         );
         let mut bundle = bundle_of(&store, &project.id);
-        store.import_project(bundle.clone()).unwrap();
+        store.import_json(bundle.clone()).unwrap();
         bundle["revisions"][0]["label"] = json!(format!("Restored: Restored: {label}"));
-        store.import_project(bundle.clone()).unwrap();
+        store.import_json(bundle.clone()).unwrap();
         bundle["revisions"][0]["label"] = json!("x".repeat(301));
-        app_error(store.import_project(bundle), "INVALID_INPUT", 400);
+        app_error(store.import_json(bundle), "INVALID_INPUT", 400);
+    }
+
+    #[test]
+    fn imports_projects_with_more_assets_and_revisions_than_any_fixed_limit() {
+        let (store, project, detail) = setup();
+        let mut bundle = bundle_of(&store, &project.id);
+        let (asset, revision) = (bundle["assets"][0].clone(), bundle["revisions"][0].clone());
+        let assets = (0..501).map(|index| {
+            merged(
+                asset.clone(),
+                json!({ "id": format!("a{index}"), "headRevisionId": format!("r{index}") }),
+            )
+        });
+        let revisions = (0..10_001).map(|index| {
+            merged(
+                revision.clone(),
+                json!({ "id": format!("r{index}"), "assetId": format!("a{}", index % 501) }),
+            )
+        });
+        bundle["assets"] = assets.collect();
+        bundle["revisions"] = revisions.collect();
+        let imported = store.import_json(bundle).unwrap();
+        let copies = store.list_assets(&imported.id, None, None).unwrap();
+        assert_eq!(copies.len(), 501);
+        assert_eq!(
+            store.get_asset(&copies[0].id).unwrap().revision.document,
+            detail.revision.document
+        );
+        assert_eq!(store.list_revisions(&copies[0].id).unwrap().len(), 20);
     }
 
     #[test]
@@ -399,7 +439,7 @@ mod asset_and_project_deletion {
         assert_eq!(changes.lock().unwrap().len(), 1);
         assert_ne!(
             store
-                .import_project(bundle_of(&store, &project.id))
+                .import_json(bundle_of(&store, &project.id))
                 .unwrap()
                 .id,
             project.id
@@ -564,9 +604,7 @@ mod revision_summaries {
         store
             .create_variant(&detail.asset.id, "Summary variant")
             .unwrap();
-        let imported = store
-            .import_project(bundle_of(&store, &project.id))
-            .unwrap();
+        let imported = store.import_json(bundle_of(&store, &project.id)).unwrap();
         for project_id in [&project.id, &imported.id] {
             for asset in store.list_assets(project_id, None, None).unwrap() {
                 let expected = store
@@ -737,9 +775,7 @@ mod project_portability_and_revision_ownership {
                 .count(),
             62
         );
-        let imported = store
-            .import_project(bundle_of(&store, &project.id))
-            .unwrap();
+        let imported = store.import_json(bundle_of(&store, &project.id)).unwrap();
         let copy = store
             .list_assets(&imported.id, None, None)
             .unwrap()
@@ -757,9 +793,7 @@ mod project_portability_and_revision_ownership {
             .unwrap();
         for _ in 0..3 {
             let previous_id = project.id.clone();
-            project = store
-                .import_project(bundle_of(&store, &previous_id))
-                .unwrap();
+            project = store.import_json(bundle_of(&store, &previous_id)).unwrap();
             assert_ne!(project.id, previous_id);
             assert!(
                 project.name.encode_utf16().count() <= 160,
@@ -810,7 +844,7 @@ mod project_portability_and_revision_ownership {
             .create_variant(&detail.asset.id, "Skeleton Elite")
             .unwrap();
         let bundle = store.export_project(&project.id).unwrap();
-        let imported = store.import_project(json_of(&bundle)).unwrap();
+        let imported = store.import_json(json_of(&bundle)).unwrap();
         assert_ne!(imported.id, project.id);
         assert_eq!(imported.style, project.style);
         let copies = store.list_assets(&imported.id, None, None).unwrap();
@@ -879,9 +913,7 @@ mod project_portability_and_revision_ownership {
             .unwrap();
         store.record_review(&run.id, json!({ "revisionId": result.revision.id, "observations": "The silhouette is visible.", "issues": [] })).unwrap();
         store.finish_run(&run.id, RunStatus::Completed).unwrap();
-        let imported = store
-            .import_project(bundle_of(&store, &project.id))
-            .unwrap();
+        let imported = store.import_json(bundle_of(&store, &project.id)).unwrap();
         let copy = store
             .list_assets(&imported.id, None, None)
             .unwrap()
@@ -950,11 +982,7 @@ mod project_portability_and_revision_ownership {
                 .unwrap()
                 .parent_id = Some(foreign.revision.id.clone());
         }
-        app_error(
-            store.import_project(json_of(&bundle)),
-            "INVALID_IMPORT",
-            400,
-        );
+        app_error(store.import_json(json_of(&bundle)), "INVALID_IMPORT", 400);
         assert_eq!(store.list_projects().unwrap(), vec![project]);
         assert_eq!(store.get_asset(&detail.asset.id).unwrap(), detail);
     }
@@ -1226,7 +1254,7 @@ mod documents_stored_before_animation_support {
             json_of(&bundle),
             json!({ "schemaVersion": 1, "revisions": revisions }),
         );
-        let imported = store.import_project(legacy).unwrap();
+        let imported = store.import_json(legacy).unwrap();
         let copy = store
             .list_assets(&imported.id, None, None)
             .unwrap()
@@ -1590,7 +1618,7 @@ mod run_quality_review_budget_and_partial_inspections {
         store.finish_run(&run.id, RunStatus::Completed).unwrap();
         let text = serde_json::to_string(&store.export_project(&project.id).unwrap()).unwrap();
         let imported = store
-            .import_project(serde_json::from_str(&text).unwrap())
+            .import_json(serde_json::from_str(&text).unwrap())
             .unwrap();
         let run = store
             .list_runs()
