@@ -1,0 +1,22 @@
+# Demo: Paint It Back
+
+[Play it](https://ermancekic.github.io/Pixelator/). The game's art is not stored as images. `demo/art/` holds the recorded MCP calls, and the browser replays them with `web/core`, the engine of the editor.
+
+```powershell
+npm run demo         # development server
+npm run demo:build   # dist/demo
+```
+
+| Folder | Contents |
+| --- | --- |
+| `demo/art/` | One recording per asset: the `create_asset` input, every `apply_operations` batch with its label and a checksum of the revision the service returned |
+| `demo/src/art/` | Replay, workers and the sprite atlas |
+| `demo/src/gl/` | WebGL 2 renderer: palette lookup, paint mask, water, light |
+| `demo/src/game/` | Level, physics, enemies, boss, intro and sound |
+| `demo/src/studio.ts` | The drawing replay below the game |
+
+`tests/demo-art.test.ts` replays every recording and compares the checksum. If a change to the engine breaks it, the change alters how existing drawings turn out.
+
+To replace an asset, record the batches you send in the same format: `label`, optional `scope` and `ops`. All assets use the palette in `demo/src/art/palette.ts`. Sizes, frame ids and tag names are what the game looks them up by.
+
+A push to `main` that touches the demo or the engine deploys it through `.github/workflows/pages.yml`.

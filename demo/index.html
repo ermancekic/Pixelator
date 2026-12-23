@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#161b1e" />
+    <title>Paint It Back · a playable Pixelator demo</title>
+    <meta name="description" content="A browser game whose every pixel AI agents drew through Pixelator's MCP server. Watch the art draw itself, then play it." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Paint It Back · a playable Pixelator demo" />
+    <meta property="og:description" content="AI agents drew every pixel through Pixelator's MCP server. Watch the art draw itself, then play it." />
+    <meta property="og:image" content="https://ermancekic.github.io/Pixelator/preview.png" />
+    <meta property="og:url" content="https://ermancekic.github.io/Pixelator/" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='0' y='0' width='6' height='6' fill='%23c2e79b'/%3E%3Crect x='9' y='0' width='6' height='6' fill='%2380a55b'/%3E%3Crect x='9' y='9' width='6' height='6' fill='%23c2e79b'/%3E%3Crect x='18' y='9' width='6' height='6' fill='%23c2e79b'/%3E%3Crect x='0' y='18' width='6' height='6' fill='%23c2e79b'/%3E%3Crect x='9' y='18' width='6' height='6' fill='%2380a55b'/%3E%3Crect x='18' y='18' width='6' height='6' fill='%23c2e79b'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <header class="bar">
+      <a class="brand" href="#game"><span>Pixelator<span class="brand-dot">.</span></span></a>
+      <nav class="bar-links">
+        <a href="#studio" data-t="navStudio">How it was drawn</a>
+        <a href="#recolor" data-t="navRecolor">Recolor</a>
+        <a href="#connect" data-t="navConnect">Get Pixelator</a>
+      </nav>
+      <div class="bar-actions">
+        <button class="icon-button" id="sound" type="button" aria-pressed="false" aria-label="Mute sound"></button>
+        <div class="segmented" id="language" role="group" aria-label="Language">
+          <button type="button" data-lang="en" aria-pressed="true">EN</button>
+          <button type="button" data-lang="de" aria-pressed="false">DE</button>
+        </div>
+        <a class="button" href="https://github.com/ermancekic/Pixelator">GitHub</a>
+      </div>
+    </header>
+
+    <main>
+      <section class="stage" id="game" data-mode="intro" aria-label="Paint It Back">
+        <canvas id="screen" tabindex="-1"></canvas>
+        <h1 class="visually-hidden">Paint It Back</h1>
+
+        <div class="panel title-panel">
+          <p data-t="tagline">AI agents drew every pixel of this game through Pixelator. Your browser redraws it from their recorded strokes.</p>
+          <div class="panel-actions">
+            <button class="button primary large" id="play" type="button"><span data-t="play">Play</span></button>
+            <a class="button large" href="#studio" data-t="seeDrawing">See how it was drawn</a>
+          </div>
+          <p class="keys" data-t-html="keys"></p>
+        </div>
+
+        <div class="calls" id="calls" aria-hidden="true"></div>
+
+        <div class="panel center-panel" id="pause" hidden>
+          <h2 data-t="paused">Paused</h2>
+          <div class="panel-actions">
+            <button class="button primary large" id="resume" type="button" data-t="resume">Keep painting</button>
+            <button class="button large" id="restart" type="button" data-t="restart">Start over</button>
+          </div>
+        </div>
+
+        <div class="panel center-panel" id="results" hidden>
+          <h2 data-t="won">The world has its color back</h2>
+          <dl class="scores">
+            <div><dt data-t="scorePainted">Painted by you</dt><dd id="score-painted"></dd></div>
+            <div><dt data-t="scoreSlimes">Slimes freed</dt><dd id="score-slimes"></dd></div>
+            <div><dt data-t="scorePigments">Pigments</dt><dd id="score-pigments"></dd></div>
+            <div><dt data-t="scoreTime">Time</dt><dd id="score-time"></dd></div>
+          </dl>
+          <p id="best"></p>
+          <div class="panel-actions">
+            <button class="button primary large" id="again" type="button" data-t="again">Play again</button>
+            <a class="button large" href="#studio" data-t="seeDrawing">See how it was drawn</a>
+          </div>
+        </div>
+
+        <button class="icon-button stage-button" id="pause-button" type="button" aria-label="Pause"></button>
+
+        <div class="touch" aria-hidden="true">
+          <div class="touch-move">
+            <span class="touch-key" data-action="left"></span>
+            <span class="touch-key" data-action="right"></span>
+          </div>
+          <div class="touch-act">
+            <span class="touch-key" data-action="fire"></span>
+            <span class="touch-key" data-action="jump"></span>
+          </div>
+        </div>
+        <p class="failure" id="failure" hidden></p>
+      </section>
+
+      <section class="block" id="studio">
+        <div class="block-head">
+          <h2 data-t="studioTitle">Watch any sprite being drawn</h2>
+          <p data-t="studioText">These are the agents' recorded MCP calls. The engine that powers the editor replays them here, so the game ships without a single image file.</p>
+          <p class="facts-line tabular" id="facts"></p>
+        </div>
+        <div class="studio">
+          <div class="shelf" id="shelf" role="listbox" aria-label="Assets"></div>
+          <div class="easel">
+            <div class="easel-stage"><canvas id="easel"></canvas></div>
+            <div class="transport">
+              <button class="icon-button" id="replay-toggle" type="button"></button>
+              <input id="replay-position" type="range" min="0" max="1" value="0" step="1" aria-label="Operation" />
+              <output class="transport-time" id="replay-count"></output>
+            </div>
+          </div>
+          <div class="log">
+            <div class="log-head"><strong id="log-name"></strong><span class="tabular" id="log-size"></span></div>
+            <ol class="log-batches" id="log-batches"></ol>
+            <pre class="log-code" id="log-code"></pre>
+          </div>
+        </div>
+      </section>
+
+      <section class="block recolor" id="recolor">
+        <div class="recolor-view"><canvas id="mirror"></canvas></div>
+        <div class="recolor-side">
+          <h2 data-t="recolorTitle">Recolor Dab</h2>
+          <p data-t="recolorText">Every sprite stores palette indices, not colors. Change a color here and the robot in the game wears it in all 24 frames.</p>
+          <div class="pots" id="pots"></div>
+          <div class="panel-actions">
+            <button class="button primary" id="play-recolored" type="button" data-t="playRecolored">Play with this Dab</button>
+            <button class="button ghost" id="reset-colors" type="button" data-t="resetColors">Reset colors</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="block connect" id="connect">
+        <div class="block-head">
+          <h2 data-t="connectTitle">Let your own agent draw</h2>
+          <p data-t="connectText">Pixelator is a free pixel art editor that runs on your computer. Start it, connect Claude Code, Codex or Antigravity over MCP and ask for a sprite.</p>
+        </div>
+        <ol class="steps">
+          <li><h3 data-t="step1">Start Pixelator</h3><div class="code"><pre>git clone https://github.com/ermancekic/Pixelator
+cd Pixelator
+npm install
+npm run build
+npm start</pre><button class="button small" type="button" data-copy data-t="copy">Copy</button></div><p class="needs" data-t="needs">Needs Node.js 24.13 or newer, Rust 1.89 or newer and a C compiler.</p></li>
+          <li><h3 data-t="step2">Connect your agent</h3><div class="code"><pre>claude mcp add --transport http pixelator http://127.0.0.1:4317/mcp --scope user</pre><button class="button small" type="button" data-copy data-t="copy">Copy</button></div></li>
+          <li><h3 data-t="step3">Ask for art</h3><div class="code"><pre data-t="prompt">Use Pixelator to draw a 32×32 fox knight with a four-frame idle animation.</pre><button class="button small" type="button" data-copy data-t="copy">Copy</button></div></li>
+        </ol>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <span class="brand"><span>Pixelator<span class="brand-dot">.</span></span></span>
+      <span data-t="license">Open source under the MIT License</span>
+      <a href="https://github.com/ermancekic/Pixelator/tree/main/demo" data-t="source">Source of this page</a>
+      <a href="https://github.com/ermancekic/Pixelator/blob/main/docs/mcp.md" data-t="docs">MCP documentation</a>
+    </footer>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

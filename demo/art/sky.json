@@ -1,0 +1,7 @@
+{"key":"sky","checksum":"0df94ec5",
+"create":{"type":"prop","width":32,"height":360,"layers":[{"id":"gradient","name":"gradient"},{"id":"bands","name":"bands"}]},
+"batches":[
+{"label":"Fade the night into violet","ops":[{"op":"gradient","layerId":"gradient","x":0,"y":0,"width":32,"height":150,"colors":[2,2,3,3]},{"op":"gradient","layerId":"gradient","x":0,"y":150,"width":32,"height":80,"colors":[3,4,4,5]}]},
+{"label":"Set the horizon on fire","ops":[{"op":"gradient","layerId":"gradient","x":0,"y":230,"width":32,"height":62,"colors":[5,9,10,10]},{"op":"gradient","layerId":"gradient","x":0,"y":292,"width":32,"height":68,"colors":[10,14,15,16]}]},
+{"label":"Lay thin bands of afterglow","ops":[{"op":"rect","layerId":"bands","x":0,"y":180,"width":32,"height":1,"color":5},{"op":"rect","layerId":"bands","x":0,"y":190,"width":32,"height":1,"color":5},{"op":"rect","layerId":"bands","x":0,"y":197,"width":32,"height":2,"color":5},{"op":"rect","layerId":"bands","x":0,"y":273,"width":32,"height":1,"color":11},{"op":"rect","layerId":"bands","x":0,"y":280,"width":32,"height":2,"color":11},{"op":"rect","layerId":"bands","x":0,"y":287,"width":32,"height":3,"color":11}]}
+]}
