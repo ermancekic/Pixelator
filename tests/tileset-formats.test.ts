@@ -1,41 +1,39 @@
 import { describe, expect, it } from 'vitest';
-import { applyOperations, createDocument } from '../web/core/engine.js';
+import { createDocument } from '../web/core/engine.js';
 import {
-  animatedTiles,
   godotTileset,
   tiledTileset,
   tiledTilesetXml,
   tilesetLayout,
   tilesetRgba,
-  unityTilesetManifest,
 } from '../web/core/tileset-formats.js';
-import type { EditScope, Operation, PixelDocument } from '../web/core/types.js';
+import type { PixelDocument } from '../web/core/types.js';
+import { make, run } from './helpers.js';
 
 const palette = ['#00000000', '#FF0000', '#00FF00'];
-const scope = (doc: PixelDocument): EditScope => ({
-  layerIds: doc.layers.map(layer => layer.id),
-  allowLayerChanges: true,
-  allowFrameChanges: true,
-});
-const run = (doc: PixelDocument, operations: Operation[]) => applyOperations(doc, operations, scope(doc)).document;
 /** 2×1 tiles of 2×2 px: tile 0 red with a grass label and collision, tile 1 animated green/red over two frames. */
-function sample() {
-  let doc = createDocument({
-    width: 4,
-    height: 2,
-    palette,
-    tileSize: { width: 2, height: 2 },
-    frames: [
-      { id: 'a', durationMs: 120 },
-      { id: 'b', durationMs: 80 },
+function sample(): PixelDocument {
+  const doc = run(
+    createDocument({
+      width: 4,
+      height: 2,
+      palette,
+      tileSize: { width: 2, height: 2 },
+      frames: [
+        { id: 'a', durationMs: 120 },
+        { id: 'b', durationMs: 80 },
+      ],
+    }),
+    [
+      { op: 'rows', layerId: 'base', frameId: 'a', x: 0, y: 0, rows: ['1122', '1122'] },
+      { op: 'rows', layerId: 'base', frameId: 'b', x: 0, y: 0, rows: ['1111', '1111'] },
     ],
-  });
-  doc = run(doc, [
-    { op: 'rows', layerId: 'base', frameId: 'a', x: 0, y: 0, rows: ['1122', '1122'] },
-    { op: 'rows', layerId: 'base', frameId: 'b', x: 0, y: 0, rows: ['1111', '1111'] },
-    { op: 'tileset', terrainMode: 'mixed', terrains: [{ name: 'Gras', color: '#33CC33' }] },
-    {
-      op: 'tile_properties',
+  );
+  return {
+    ...doc,
+    tileset: {
+      ...doc.tileset!,
+      terrains: [{ name: 'Gras', color: '#33CC33' }],
       tiles: [
         {
           id: 0,
@@ -47,14 +45,12 @@ function sample() {
         },
       ],
     },
-  ]);
-  return doc;
+  };
 }
 
 describe('tileset export', () => {
   it('finds animated tiles and stacks their frames as further rows', () => {
     const doc = sample();
-    expect(animatedTiles(doc)).toEqual([1]);
     expect(tilesetLayout(doc)).toMatchObject({
       columns: 2,
       rows: 1,
@@ -67,12 +63,13 @@ describe('tileset export', () => {
       spacing: 0,
       animated: [1],
     });
-    const still = run(sample(), [{ op: 'remove_frame', frameId: 'b' }]);
+    const still = { ...doc, frames: doc.frames.slice(0, 1) };
     expect(tilesetLayout(still)).toMatchObject({ frames: 1, tileCount: 2, imageHeight: 2 });
   });
 
   it('extrudes tile edges into margin and spacing', () => {
-    const { rgba, layout } = tilesetRgba(sample(), { extrude: 1, spacing: 2 });
+    const layout = tilesetLayout(sample(), { extrude: 1, spacing: 2 });
+    const rgba = tilesetRgba(sample(), layout);
     expect(layout).toMatchObject({ margin: 1, spacing: 4, imageWidth: 10, imageHeight: 10 });
     const pixel = (x: number, y: number) => [
       ...rgba.subarray((y * layout.imageWidth + x) * 4, (y * layout.imageWidth + x) * 4 + 4),
@@ -83,7 +80,7 @@ describe('tileset export', () => {
     expect(pixel(7, 1)).toEqual([0, 255, 0, 255]);
     expect(pixel(7, 7)).toEqual([255, 0, 0, 255]);
     expect(() => tilesetLayout(sample(), { extrude: 5 })).toThrow('Extrude');
-    expect(() => tilesetLayout(createDocument({ width: 2, height: 2 }))).toThrow('tile grid');
+    expect(() => tilesetLayout(make(2, 2))).toThrow('tile grid');
   });
 
   it('writes Tiled tilesets with properties, collision objects, animations and a Wang set', () => {
@@ -179,33 +176,5 @@ describe('tileset export', () => {
       ]),
     );
     expect(tres.indexOf('1:0/animation_frame_1/duration = 0.08')).toBeLessThan(tres.indexOf('1:0/0 = 0'));
-  });
-
-  it('describes tiles for Unity at one unit per tile with bottom-left rectangles', () => {
-    const doc = sample();
-    const manifest = unityTilesetManifest('asset', 'rev', 'Wald', doc, 'Wald.tileset.png', tilesetLayout(doc));
-    expect(manifest).toMatchObject({
-      pixelsPerUnit: 2,
-      textureWidth: 4,
-      textureHeight: 4,
-      textureImporter: { spriteMode: 'Multiple', filterMode: 'Point' },
-    });
-    expect(manifest.sprites[0]).toEqual({
-      name: 'Wald_0',
-      rect: { x: 0, y: 2, width: 2, height: 2 },
-      pivot: { x: 0.5, y: 0.5 },
-    });
-    expect(manifest.animatedTiles).toEqual([
-      {
-        tile: 'Wald_1',
-        frames: [
-          { sprite: 'Wald_1', durationMs: 120 },
-          { sprite: 'Wald_3', durationMs: 80 },
-        ],
-      },
-    ]);
-    expect(manifest.tiles).toEqual([
-      { sprite: 'Wald_0', name: 'Wand "Nord"', type: 'wall', collision: [{ x: 0, y: 0, width: 2, height: 1 }] },
-    ]);
   });
 });

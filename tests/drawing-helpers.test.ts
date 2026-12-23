@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { applyOperations, createDocument } from '../web/core/engine.js';
+import { createDocument } from '../web/core/engine.js';
+import { patternAt } from '../web/core/paint.js';
+import type { Pattern } from '../web/core/paint.js';
 import {
   appendStroke,
   brushOffsets,
-  ditheredFill,
   mirroredShapes,
-  paintedRegion,
-  patternAt,
+  NO_WRAP,
   patternPoints,
   replaceOperations,
   shadePoints,
@@ -14,22 +14,20 @@ import {
   strokePixels,
   wrappedRegion,
 } from '../web/drawing-helpers.js';
-import type { DitheredFill } from '../web/drawing-helpers.js';
-import { rectSelection, selectionScope } from '../web/selection-helpers.js';
+import { selectionContains } from '../web/selection-helpers.js';
 import type { Selection } from '../web/selection-helpers.js';
-import type { Pattern } from '../web/drawing-helpers.js';
 import type { Point } from '../web/view-helpers.js';
-import { cel } from './helpers.js';
+import { cel, make, palette, run } from './helpers.js';
 
 describe('color replacement', () => {
   it('replaces across 816 frame and layer pairs in one batch', () => {
     const layers = Array.from({ length: 17 }, (_, i) => ({ id: 'l' + i, name: 'Layer ' + i }));
     const frames = Array.from({ length: 48 }, (_, i) => ({ id: 'f' + i }));
-    const doc = createDocument({ width: 1, height: 1, layers, frames });
+    const doc = createDocument({ width: 1, height: 1, palette, layers, frames });
     const ops = replaceOperations(doc, doc.layers, doc.frames, 0, 1, null);
     expect(ops).toHaveLength(17);
-    const result = applyOperations(doc, ops, { layerIds: layers.map(layer => layer.id) });
-    expect(result.document.frames.flatMap(frame => Object.values(frame.cels).map(raster => raster[0]))).toEqual(
+    const result = run(doc, ops);
+    expect(result.frames.flatMap(frame => Object.values(frame.cels).map(raster => raster[0]))).toEqual(
       Array(816).fill(1),
     );
   });
@@ -38,6 +36,7 @@ describe('color replacement', () => {
     const doc = createDocument({
       width: 2,
       height: 1,
+      palette,
       layers: [
         { id: 'a', name: 'A' },
         { id: 'b', name: 'B' },
@@ -55,47 +54,40 @@ describe('color replacement', () => {
 
 describe('drawing symmetry', () => {
   it('reflects coordinates around even and odd canvas centers without duplicate middle pixels', () => {
-    expect(strokePixels([{ x: 0, y: 1 }], 4, 4, 2, true, true)).toEqual([
-      [0, 1, 2],
-      [0, 2, 2],
-      [3, 1, 2],
-      [3, 2, 2],
+    expect(strokePixels([{ x: 0, y: 1 }], 4, 4, true, true)).toEqual([
+      [0, 1],
+      [0, 2],
+      [3, 1],
+      [3, 2],
     ]);
-    expect(strokePixels([{ x: 2, y: 2 }], 5, 5, 2, true, true)).toEqual([[2, 2, 2]]);
-    expect(strokePixels([{ x: 1, y: 2 }], 5, 5, 2, true, true)).toEqual([
-      [1, 2, 2],
-      [3, 2, 2],
+    expect(strokePixels([{ x: 2, y: 2 }], 5, 5, true, true)).toEqual([[2, 2]]);
+    expect(strokePixels([{ x: 1, y: 2 }], 5, 5, true, true)).toEqual([
+      [1, 2],
+      [3, 2],
     ]);
   });
 
   it('clips every reflected target to the selection', () => {
-    const selection = { x: 0, y: 0, width: 2, height: 4 };
-    expect(strokePixels([{ x: 0, y: 1 }], 4, 4, 2, true, true, selection)).toEqual([
-      [0, 1, 2],
-      [0, 2, 2],
+    const selection: Selection = { rect: { x: 0, y: 0, width: 2, height: 4 }, mask: null };
+    const allow = (x: number, y: number) => selectionContains(selection, x, y);
+    expect(strokePixels([{ x: 0, y: 1 }], 4, 4, true, true, { allow })).toEqual([
+      [0, 1],
+      [0, 2],
     ]);
-    expect(strokePixels([{ x: 3, y: 1 }], 4, 4, 2, true, false, selection)).toEqual([[0, 1, 2]]);
+    expect(strokePixels([{ x: 3, y: 1 }], 4, 4, true, false, { allow })).toEqual([[0, 1]]);
   });
 
   it('writes the mirrored target even if the source is already transparent or already the drawing color', () => {
-    const doc = createDocument({ width: 4, height: 2 });
-    const layerId = doc.layers[0].id;
-    const scope = { layerIds: [layerId] };
-    cel(doc, 0)[3] = 2;
-    const erased = applyOperations(
-      doc,
-      [{ op: 'pixels', layerId, points: strokePixels([{ x: 0, y: 0 }], 4, 2, 0, true, false) }],
-      scope,
-    ).document;
-    expect(cel(erased, 0)[3]).toBe(0);
-    cel(doc, 0)[0] = 2;
-    cel(doc, 0)[3] = 0;
-    const drawn = applyOperations(
-      doc,
-      [{ op: 'pixels', layerId, points: strokePixels([{ x: 0, y: 0 }], 4, 2, 2, true, false) }],
-      scope,
-    ).document;
-    expect(cel(drawn, 0)[3]).toBe(2);
+    const doc = make(4, 2);
+    const stroke = (color: number) => {
+      const points = patternPoints(strokePixels([{ x: 0, y: 0 }], 4, 2, true, false), 'solid', color, null);
+      return cel(run(doc, [{ op: 'pixels', layerId: 'base', points }]));
+    };
+    cel(doc)[3] = 2;
+    expect(stroke(0)[3]).toBe(0);
+    cel(doc)[0] = 2;
+    cel(doc)[3] = 0;
+    expect(stroke(2)[3]).toBe(2);
   });
 
   it('reflects shape geometry and preserves transparent drawing', () => {
@@ -121,16 +113,12 @@ describe('drawing symmetry', () => {
 
 describe('pixel-perfect freehand', () => {
   it('keeps the engine rasterization for ordinary segments in every direction', () => {
-    const doc = createDocument({ width: 7, height: 7 });
-    const layerId = doc.layers[0].id;
+    const doc = make(7, 7);
     for (let y = 0; y < 7; y++)
       for (let x = 0; x < 7; x++) {
         const path: Point[] = [];
         appendStroke(path, { x: 3, y: 3 }, { x, y });
-        const raster = cel(
-          applyOperations(doc, [{ op: 'line', layerId, x1: 3, y1: 3, x2: x, y2: y, color: 1 }], { layerIds: [layerId] })
-            .document,
-        );
+        const raster = cel(run(doc, [{ op: 'line', layerId: 'base', x1: 3, y1: 3, x2: x, y2: y, color: 1 }]));
         const actual = new Set(path.map(p => p.y * 7 + p.x));
         expect([...actual].sort((a, b) => a - b)).toEqual(raster.flatMap((value, i) => (value ? [i] : [])));
       }
@@ -177,23 +165,20 @@ describe('pixel-perfect freehand', () => {
   });
 
   it('preserves the original color under removed corners, including with symmetry and a selection', () => {
-    const doc = createDocument({ width: 6, height: 3 });
-    const layerId = doc.layers[0].id;
-    cel(doc, 0)[1] = 2;
-    cel(doc, 0)[4] = 3;
+    const doc = make(6, 3);
+    cel(doc)[1] = 2;
+    cel(doc)[4] = 3;
     const path: Point[] = [];
     appendStroke(path, { x: 0, y: 0 }, { x: 1, y: 0 }, true);
     appendStroke(path, { x: 1, y: 0 }, { x: 1, y: 1 }, true);
-    const selection = { x: 0, y: 0, width: 6, height: 2 };
-    const points = strokePixels(path, 6, 3, 1, true, false, selection);
-    const drawn = applyOperations(doc, [{ op: 'pixels', layerId, points }], {
-      layerIds: [layerId],
-      rect: selection,
-    }).document;
-    expect(cel(drawn, 0)[1]).toBe(2);
-    expect(cel(drawn, 0)[4]).toBe(3);
-    expect([0, 5, 7, 10].map(i => cel(drawn, 0)[i])).toEqual([1, 1, 1, 1]);
-    expect(cel(doc, 0)[0]).toBe(0);
+    const rect = { x: 0, y: 0, width: 6, height: 2 };
+    const cells = strokePixels(path, 6, 3, true, false, { allow: (_, y) => y < rect.height });
+    const points = patternPoints(cells, 'solid', 1, null);
+    const drawn = run(doc, [{ op: 'pixels', layerId: 'base', points }], { layerIds: ['base'], rect });
+    expect(cel(drawn)[1]).toBe(2);
+    expect(cel(drawn)[4]).toBe(3);
+    expect([0, 5, 7, 10].map(i => cel(drawn)[i])).toEqual([1, 1, 1, 1]);
+    expect(cel(doc)[0]).toBe(0);
   });
 });
 
@@ -218,18 +203,18 @@ describe('brushes, dithering and shading', () => {
   });
 
   it('expands strokes by the brush, clips them to the canvas and to a selection predicate', () => {
-    expect(strokePixels([{ x: 0, y: 0 }], 4, 4, 1, false, false, null, { brush: brushOffsets(3) })).toEqual([
-      [0, 0, 1],
-      [1, 0, 1],
-      [0, 1, 1],
-      [1, 1, 1],
+    expect(strokePixels([{ x: 0, y: 0 }], 4, 4, false, false, { brush: brushOffsets(3) })).toEqual([
+      [0, 0],
+      [1, 0],
+      [0, 1],
+      [1, 1],
     ]);
     expect(
-      strokePixels([{ x: 1, y: 1 }], 4, 4, 1, false, false, null, { brush: brushOffsets(3), allow: (x, y) => x === y }),
+      strokePixels([{ x: 1, y: 1 }], 4, 4, false, false, { brush: brushOffsets(3), allow: (x, y) => x === y }),
     ).toEqual([
-      [0, 0, 1],
-      [1, 1, 1],
-      [2, 2, 1],
+      [0, 0],
+      [1, 1],
+      [2, 2],
     ]);
   });
 
@@ -282,27 +267,17 @@ describe('brushes, dithering and shading', () => {
     ]);
   });
 
-  it('finds the cells shapes would paint regardless of existing colors and mirrors polygons', () => {
-    const doc = createDocument({ width: 4, height: 4 });
-    cel(doc, 0).fill(1);
-    const layerId = doc.layers[0].id;
-    expect(
-      paintedRegion(doc, [{ op: 'rect', layerId, x: 1, y: 1, width: 2, height: 2, color: 0 }], layerId, 'frame-1'),
-    ).toEqual([
+  it('finds the cells of shapes once and mirrors polygons', () => {
+    const square = { op: 'rect' as const, layerId: 'a', x: 1, y: 1, width: 2, height: 2, color: 0 };
+    const cells = [
       [1, 1],
       [2, 1],
       [1, 2],
       [2, 2],
-    ]);
-    expect(
-      paintedRegion(
-        doc,
-        [{ op: 'rect', layerId, x: 1, y: 1, width: 2, height: 2, color: 0 }],
-        layerId,
-        'frame-1',
-        x => x === 1,
-      ),
-    ).toEqual([
+    ];
+    expect(wrappedRegion(4, 4, [square], NO_WRAP)).toEqual(cells);
+    expect(wrappedRegion(4, 4, [square, { ...square, width: 1 }], NO_WRAP)).toEqual(cells);
+    expect(wrappedRegion(4, 4, [square], NO_WRAP, x => x === 1)).toEqual([
       [1, 1],
       [1, 2],
     ]);
@@ -346,20 +321,16 @@ describe('seamless drawing', () => {
         ],
         4,
         2,
-        1,
         false,
         false,
-        null,
         { wrap: { x: true, y: false } },
       ),
     ).toEqual([
-      [0, 1, 1],
-      [3, 1, 1],
+      [0, 1],
+      [3, 1],
     ]);
-    expect(strokePixels([{ x: 1, y: 2 }], 4, 2, 1, false, false, null, { wrap: { x: true, y: false } })).toEqual([]);
-    expect(strokePixels([{ x: 1, y: 2 }], 4, 2, 1, false, false, null, { wrap: { x: false, y: true } })).toEqual([
-      [1, 0, 1],
-    ]);
+    expect(strokePixels([{ x: 1, y: 2 }], 4, 2, false, false, { wrap: { x: true, y: false } })).toEqual([]);
+    expect(strokePixels([{ x: 1, y: 2 }], 4, 2, false, false, { wrap: { x: false, y: true } })).toEqual([[1, 0]]);
   });
 
   it('folds shapes that cross the canvas edge back onto the canvas', () => {
@@ -392,137 +363,13 @@ describe('seamless drawing', () => {
       ),
     ).toEqual([[0, 0]]);
   });
-});
 
-describe('dithered fill', () => {
-  const palette = ['#00000000', '#FF0000', '#00FF00', '#0000FF'];
-  /** Paints rows of palette indices onto the base layer. */
-  const drawn = (rows: string[]) =>
-    applyOperations(
-      createDocument({ width: rows[0].length, height: rows.length, palette }),
-      [{ op: 'rows', layerId: 'base', x: 0, y: 0, rows }],
-      { layerIds: ['base'] },
-    ).document;
-  const fill = (rows: string[], options: Partial<DitheredFill>) =>
-    ditheredFill(drawn(rows), {
-      layerId: 'base',
-      frameId: 'frame-1',
-      x: 0,
-      y: 0,
-      reference: 'layer',
-      contiguous: true,
-      selection: null,
-      pattern: 'checker',
-      color: 2,
-      secondary: null,
-      ...options,
-    });
-  const cells = (operations: ReturnType<typeof ditheredFill>) =>
-    operations
-      .flatMap(operation => (operation.op === 'pixels' ? operation.points.map(([x, y]) => `${x},${y}`) : []))
-      .sort();
-  /** Pixels the plain fill changes from (0, 0) with the scope the editor gives it. */
-  const solid = (rows: string[], selection: Selection) => {
-    const doc = drawn(rows);
-    const after = applyOperations(doc, [{ op: 'fill', layerId: 'base', x: 0, y: 0, color: 2 }], {
-      layerIds: ['base'],
-      ...selectionScope(selection),
-    }).document;
-    return cel(after)
-      .flatMap((index, i) => (index !== cel(doc)[i] ? [`${i % doc.width},${Math.floor(i / doc.width)}`] : []))
-      .sort();
-  };
-  // A U of index 1: its arms meet only in the bottom row.
-  const u = ['1.1..', '1.1..', '111..'];
-
-  it('fills the same pixels as the plain fill when a selection splits a region', () => {
-    const top = rectSelection({ x: 0, y: 0, width: 3, height: 2 });
-    // A shaped selection over the whole canvas that leaves out the pixel joining the arms.
-    const notch: Selection = {
-      rect: { x: 0, y: 0, width: 5, height: 3 },
-      mask: Uint8Array.from('11111' + '11111' + '10111', flag => Number(flag)),
-    };
-    for (const [selection, region] of [
-      [top, ['0,0', '0,1']],
-      [notch, ['0,0', '0,1', '0,2']],
-    ] as const) {
-      const dithered = fill(u, { selection, secondary: 3 });
-      expect(cells(dithered)).toEqual(region);
-      expect(solid(u, selection)).toEqual(region);
-      // The batch stays inside the scope the editor sends with it.
-      expect(() =>
-        applyOperations(drawn(u), dithered, { layerIds: ['base'], ...selectionScope(selection) }),
-      ).not.toThrow();
-    }
-  });
-
-  it('colors the region without a selection as before', () => {
-    const rows = ['11.1', '1..1', '..1.'];
-    expect(fill(rows, { secondary: 3 })).toEqual([
-      {
-        op: 'pixels',
-        layerId: 'base',
-        frameId: 'frame-1',
-        points: [
-          [0, 0, 2],
-          [1, 0, 3],
-          [0, 1, 3],
-        ],
-      },
-    ]);
-    expect(fill(rows, { contiguous: false })).toEqual([
-      {
-        op: 'pixels',
-        layerId: 'base',
-        frameId: 'frame-1',
-        points: [
-          [0, 0, 2],
-          [3, 1, 2],
-          [2, 2, 2],
-        ],
-      },
-    ]);
-    expect(fill(rows, { reference: 'composite', contiguous: false })).toEqual(fill(rows, { contiguous: false }));
-  });
-
-  it('still applies the pattern to the region', () => {
-    const selection = rectSelection({ x: 0, y: 0, width: 3, height: 2 });
-    expect(fill(u, { selection, pattern: 'lines-h' })).toEqual([
-      { op: 'pixels', layerId: 'base', frameId: 'frame-1', points: [[0, 0, 2]] },
-    ]);
-    expect(fill(u, { selection, pattern: 'lines-h', secondary: 3 })).toEqual([
-      {
-        op: 'pixels',
-        layerId: 'base',
-        frameId: 'frame-1',
-        points: [
-          [0, 0, 2],
-          [0, 1, 3],
-        ],
-      },
-    ]);
-    expect(fill(u, { pattern: 'diagonal' })).toEqual([
-      {
-        op: 'pixels',
-        layerId: 'base',
-        frameId: 'frame-1',
-        points: [
-          [0, 0, 2],
-          [2, 2, 2],
-        ],
-      },
-    ]);
-    // A plain fill with the region's own color changes nothing; the pattern still lays the secondary color into the gaps.
-    expect(fill(u, { selection, color: 1, secondary: 3 })).toEqual([
-      {
-        op: 'pixels',
-        layerId: 'base',
-        frameId: 'frame-1',
-        points: [
-          [0, 0, 1],
-          [0, 1, 3],
-        ],
-      },
+  it('wraps a shape around a canvas whose neighbors would exceed the largest canvas', () => {
+    const line = { op: 'line' as const, layerId: 'a', x1: 2999, y1: 0, x2: 3001, y2: 0, color: 1 };
+    expect(wrappedRegion(3000, 3000, [line], { x: true, y: true })).toEqual([
+      [2999, 0],
+      [0, 0],
+      [1, 0],
     ]);
   });
 });

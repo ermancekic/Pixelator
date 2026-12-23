@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { applyOperations, createDocument } from '../web/core/engine.js';
+import { createDocument } from '../web/core/engine.js';
 import { onionPixels, paint } from '../web/AssetPreview.js';
-import { cel } from './helpers.js';
+import { cel, run } from './helpers.js';
 
 function canvas() {
   const context = {
@@ -78,7 +78,7 @@ describe('asset preview rendering', () => {
 
 describe('frame-aware preview rendering', () => {
   const animated = () =>
-    applyOperations(
+    run(
       createDocument({
         width: 2,
         height: 1,
@@ -89,8 +89,7 @@ describe('frame-aware preview rendering', () => {
         { op: 'rows', layerId: 'base', frameId: 'a', x: 0, y: 0, rows: ['1.'] },
         { op: 'rows', layerId: 'base', frameId: 'c', x: 0, y: 0, rows: ['.2'] },
       ],
-      { layerIds: ['base'] },
-    ).document;
+    );
 
   it('renders the requested frame and bounded frame thumbnails from separate cache entries', () => {
     const doc = animated();

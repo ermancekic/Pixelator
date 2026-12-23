@@ -16,11 +16,11 @@ describe('demo recordings', () => {
     },
   );
 
-  it('gives the same picture when a batch is applied in one go', () => {
-    const recording = recordings.find(item => item.key === 'crumb')!;
-    expect(checksum(recording.batches.reduce((doc, batch) => apply(doc, batch), blank(recording)))).toBe(
-      recording.checksum,
-    );
+  it('gives the same picture when an animation is applied operation by operation', () => {
+    const recording = recordings.find(item => item.key === 'eraser')!;
+    let doc = blank(recording);
+    for (const batch of recording.batches) for (const operation of batch.ops) doc = apply(doc, batch, [operation]);
+    expect(checksum(doc)).toBe(recording.checksum);
   });
 
   it('has a ground tile for every neighbor combination', () => {

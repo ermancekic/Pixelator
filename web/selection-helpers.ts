@@ -1,4 +1,5 @@
 import { fillRegion } from './core/engine';
+import { linePoints } from './core/paint';
 import type { Rect } from './core/types';
 import { t } from './i18n';
 import type { Point } from './view-helpers';
@@ -75,9 +76,6 @@ export function combineSelections(
 export function polygonSelection(points: Point[], width: number, height: number): Selection | null {
   if (!points.length) return null;
   const flags = new Uint8Array(width * height);
-  const set = (x: number, y: number) => {
-    if (x >= 0 && y >= 0 && x < width && y < height) flags[y * width + x] = 1;
-  };
   for (let y = 0; y < height; y++) {
     const cy = y + 0.5;
     const crossings: number[] = [];
@@ -96,30 +94,11 @@ export function polygonSelection(points: Point[], width: number, height: number)
         flags[y * width + x] = 1;
     }
   }
-  for (let i = 0; i < points.length; i++) {
-    const from = points[i],
-      to = points[(i + 1) % points.length];
-    let x = from.x,
-      y = from.y;
-    const dx = Math.abs(to.x - x),
-      dy = -Math.abs(to.y - y),
-      sx = x < to.x ? 1 : -1,
-      sy = y < to.y ? 1 : -1;
-    let error = dx + dy;
-    for (;;) {
-      set(x, y);
-      if (x === to.x && y === to.y) break;
-      const twice = 2 * error;
-      if (twice >= dy) {
-        error += dy;
-        x += sx;
-      }
-      if (twice <= dx) {
-        error += dx;
-        y += sy;
-      }
-    }
-  }
+  points.forEach((from, i) => {
+    const to = points[(i + 1) % points.length];
+    for (const [x, y] of linePoints(from.x, from.y, to.x, to.y))
+      if (x >= 0 && y >= 0 && x < width && y < height) flags[y * width + x] = 1;
+  });
   return fromCanvasMask(flags, width, height);
 }
 
