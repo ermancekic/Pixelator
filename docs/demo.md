@@ -15,6 +15,10 @@ npm run demo:publish   # puts main online
 | `demo/src/gl/` | WebGL 2 renderer: palette lookup, paint mask, water, light |
 | `demo/src/game/` | Level, physics, enemies, boss, intro and sound |
 | `demo/src/studio.ts` | The drawing replay below the game |
+| `demo/prerender.ts` | Writes the horse gallery, the questions and the structured data into the HTML, so search engines and agents read them without running scripts |
+| `demo/public/llms.txt` | Short description of Pixelator for language models |
+
+The horse gallery comes from the tables in [Horse Benchmark results](horse-benchmark-results.md). A new row with its picture appears on the page after the next publish.
 
 `tests/demo-art.test.ts` replays every recording and compares the checksum. If a change to the engine breaks it, the change alters how existing drawings turn out.
 

@@ -4,7 +4,7 @@ name: Demo
 on:
   push:
     branches: [main]
-    paths: &paths ['demo/**', 'web/core/**', 'web/studio.css', 'tests/demo-art.test.ts', 'package*.json', 'tsconfig.json', '.github/workflows/pages.yml']
+    paths: &paths ['demo/**', 'docs/assets/editor.png', 'docs/horse-benchmark*.md', 'docs/assets/horse-benchmark/**', 'web/core/**', 'web/studio.css', 'tests/demo-*.test.ts', 'package*.json', 'tsconfig.json', '.github/workflows/pages.yml']
   pull_request:
     paths: *paths
   release:
@@ -28,7 +28,7 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-      - run: npx vitest run tests/demo-art.test.ts
+      - run: npx vitest run tests/demo-art.test.ts tests/demo-page.test.ts
       - run: npm run demo:build
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
