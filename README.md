@@ -29,6 +29,12 @@
   <a href="https://react.dev"><img alt="React" src="https://img.shields.io/badge/React-6e7199"></a>
 </p>
 
+## Demo
+
+<a href="https://ermancekic.github.io/Pixelator/"><img src="demo/public/preview.png" alt="Paint It Back, a browser game drawn with Pixelator" width="100%"></a>
+
+[Play Paint It Back](https://ermancekic.github.io/Pixelator/), a browser game drawn by AI agents through Pixelator. [How it works](docs/demo.md)
+
 ## Features
 
 - Projects and style profiles

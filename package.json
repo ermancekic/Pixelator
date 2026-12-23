@@ -12,6 +12,8 @@
     "start": "cargo run --release -p pixelator",
     "test": "vitest run && cargo test --workspace",
     "typecheck": "tsc --noEmit",
+    "demo": "vite --config demo/vite.config.ts",
+    "demo:build": "tsc --noEmit && vite build --config demo/vite.config.ts",
     "mcp:stdio": "cargo run --release -q -p pixelator -- stdio",
     "compact": "cargo run --release -q -p pixelator -- compact"
   },

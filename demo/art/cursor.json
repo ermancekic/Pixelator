@@ -1,0 +1,5 @@
+{"key":"cursor","checksum":"0ac37583",
+"create":{"type":"ui","width":16,"height":16,"layers":[{"id":"arrow","name":"arrow"}],"frames":[{"id":"cursor"}]},
+"batches":[
+{"label":"Point the arrow","ops":[{"op":"rows","layerId":"arrow","x":0,"y":0,"rows":["11..........","191.........","1991........","1vv91.......","1vvv91......","1vvvvv1.....","1vvvvvv1....","1vvvvvvv1...","1vvvvvvvv1..","1vvvvv11111.","1vv1vv1.....","1v11uvv1....","11..1uv1....","1....1uv1...",".....1uu1...","......11...."]}]}
+]}
