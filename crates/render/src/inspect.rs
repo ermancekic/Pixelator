@@ -2,17 +2,16 @@
 //! contact sheets. None of them changes a document; grid lines, rulers, labels and backgrounds are not asset pixels.
 use std::cell::RefCell;
 
-use indexmap::IndexMap;
-use pixelator_engine::engine::{composite, render_frame};
+use pixelator_engine::document::{composite, render_frame};
 use pixelator_engine::errors::{AppError, AppResult};
 use pixelator_engine::types::{Pivot, PixelDocument, PixelFrame, PixelLayer, Rect};
 use serde::{Deserialize, Serialize};
 
 use crate::export_layout::{
-    Onion, PixelTransform, SheetLayout, SheetOptions, sheet_raster, unused_color,
+    Onion, PixelTransform, SheetLayout, SheetOptions, rgba_of, sheet_raster, unused_color,
 };
 use crate::images::enlarge;
-use crate::{js, pngjs};
+use crate::png_codec;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -28,7 +27,7 @@ pub const VISION_EDGE: i64 = 1568;
 /// for a square.
 pub const VISION_PIXELS: i64 = 1092 * 1092;
 /// The long edge the default zoom of an inspection aims for, well inside both limits.
-pub const DEFAULT_IMAGE_EDGE: i64 = 1024;
+const DEFAULT_IMAGE_EDGE: i64 = 1024;
 
 /// Whether common vision clients shrink an image of this size, which blurs its pixel grid.
 pub fn shrunk_by_vision(width: i64, height: i64) -> bool {
@@ -80,61 +79,42 @@ pub fn view_document(
             ..document.clone()
         });
     };
-    // The input schema keeps x and y at 0 or more and sizes at 1 or more; anything else lies outside the canvas too.
-    if rect.x + rect.width > document.width
-        || rect.y + rect.height > document.height
-        || rect.x < 0
-        || rect.y < 0
-        || rect.width < 1
-        || rect.height < 1
-    {
+    if !rect.within(document.canvas()) {
         return Err(AppError::new(
             "INVALID_RECT",
             "The area must lie inside the canvas.",
         ));
     }
     let empty = vec![0u8; (rect.width * rect.height) as usize];
-    let crop = |pixels: &[u8]| -> AppResult<Vec<u8>> {
-        let mut out = Vec::with_capacity(empty.len());
-        for y in 0..rect.height {
-            let start = ((rect.y + y) * document.width + rect.x) as usize;
-            out.extend_from_slice(
-                pixels
-                    .get(start..start + rect.width as usize)
-                    .ok_or_else(crate::internal_error)?,
-            );
-        }
-        Ok(out)
+    let crop = |pixels: &[u8]| -> Vec<u8> {
+        let rows = pixels.chunks(document.width as usize);
+        rows.skip(rect.y as usize)
+            .take(rect.height as usize)
+            .flat_map(|row| &row[rect.x as usize..(rect.x + rect.width) as usize])
+            .copied()
+            .collect()
     };
     let clamp = |value: f64, max: i64| value.clamp(0.0, max as f64);
     let frames = document
         .frames
         .iter()
-        .map(|frame| {
+        .map(|frame| PixelFrame {
+            id: frame.id.clone(),
+            duration_ms: frame.duration_ms,
             // Hidden layers do not reach the image; they share one empty raster instead of being cropped.
-            let cels = layers
+            cels: layers
                 .iter()
                 .map(|layer| {
                     let pixels = if layer.visible {
-                        crop(
-                            frame
-                                .cels
-                                .get(&layer.id)
-                                .ok_or_else(crate::internal_error)?,
-                        )?
+                        crop(frame.raster(&layer.id))
                     } else {
                         empty.clone()
                     };
-                    Ok((layer.id.clone(), pixels))
+                    (layer.id.clone(), pixels)
                 })
-                .collect::<AppResult<IndexMap<String, Vec<u8>>>>()?;
-            Ok(PixelFrame {
-                id: frame.id.clone(),
-                duration_ms: frame.duration_ms,
-                cels,
-            })
+                .collect(),
         })
-        .collect::<AppResult<Vec<PixelFrame>>>()?;
+        .collect();
     Ok(PixelDocument {
         schema_version: document.schema_version,
         width: rect.width,
@@ -167,9 +147,8 @@ fn silhouette(pixels: &mut [u8]) {
 fn values(pixels: &mut [u8]) {
     for pixel in pixels.as_chunks_mut::<4>().0 {
         if pixel[3] != 0 {
-            let gray = js::round(
-                0.299 * pixel[0] as f64 + 0.587 * pixel[1] as f64 + 0.114 * pixel[2] as f64,
-            ) as u8;
+            let [red, green, blue] = [pixel[0], pixel[1], pixel[2]].map(f64::from);
+            let gray = (0.299 * red + 0.587 * green + 0.114 * blue).round() as u8;
             pixel[..3].fill(gray);
         }
     }
@@ -177,15 +156,12 @@ fn values(pixels: &mut [u8]) {
 
 /// Fills transparent pixels with a flat color or a checkerboard in image pixels.
 fn paint_background(image: &mut [u8], width: i64, height: i64, background: &str) {
-    let flat = (background != "checker").then(|| js::rgba_of(background));
-    for y in 0..height {
-        for x in 0..width {
-            let i = ((y * width + x) * 4) as usize;
-            if image[i + 3] == 0 {
-                let color =
-                    flat.unwrap_or(CHECKER[((x / CHECKER_SIZE + y / CHECKER_SIZE) % 2) as usize]);
-                image[i..i + 4].copy_from_slice(&color);
-            }
+    let flat = (background != "checker").then(|| rgba_of(background));
+    let points = Rect::new(0, 0, width, height).points();
+    for ((x, y), pixel) in points.zip(image.as_chunks_mut::<4>().0) {
+        if pixel[3] == 0 {
+            let square = (x / CHECKER_SIZE + y / CHECKER_SIZE) % 2;
+            *pixel = flat.unwrap_or(CHECKER[square as usize]);
         }
     }
 }
@@ -419,7 +395,7 @@ fn render(
         }
         None => None,
     };
-    let marker = erased.as_deref().map(js::rgba_of);
+    let marker = erased.as_deref().map(rgba_of);
     // Changed pixels per frame: count and bounds in view pixels.
     let changes: RefCell<(i64, Option<Rect>, Vec<String>)> = RefCell::new((0, None, Vec::new()));
     let compare = |frame_id: &str, rgba: &mut [u8]| {
@@ -494,7 +470,7 @@ fn render(
     }
     let Some(spacing) = options.grid.filter(|grid| *grid != 0) else {
         let image = InspectionImage {
-            png: pngjs::write(width, height, &image)?,
+            png: png_codec::write(width, height, &image)?,
             width,
             height,
             layout,
@@ -513,7 +489,7 @@ fn render(
     );
     // Lines sit on the left and top edge of the pixel they name; below scale 3 they would hide too much of it.
     let lines = scale >= 3;
-    let line = js::rgba_of(&color);
+    let line = rgba_of(&color);
     if lines {
         for cell in &layout.cells {
             for x in 1..cell.width {
@@ -635,7 +611,7 @@ fn render(
         }
     }
     let image = InspectionImage {
-        png: pngjs::write(total_width, total_height, &out)?,
+        png: png_codec::write(total_width, total_height, &out)?,
         width: total_width,
         height: total_height,
         layout,
@@ -756,13 +732,11 @@ pub fn render_contact_sheet(
             document.height,
             scale,
         );
-        for y in 0..cell.height {
-            for px in 0..cell.width {
-                let source = ((y * cell.width + px) * 4) as usize;
-                if pixels[source + 3] != 0 {
-                    let target = (((cell.y + y) * width + cell.x + px) * 4) as usize;
-                    out[target..target + 4].copy_from_slice(&pixels[source..source + 4]);
-                }
+        let place = Rect::new(cell.x, cell.y, cell.width, cell.height);
+        for ((x, y), pixel) in place.points().zip(pixels.as_chunks::<4>().0) {
+            if pixel[3] != 0 {
+                let target = ((y * width + x) * 4) as usize;
+                out[target..target + 4].copy_from_slice(pixel);
             }
         }
         let label = cell.label.to_string();
@@ -780,7 +754,7 @@ pub fn render_contact_sheet(
         draw_text(&mut out, width, height, &label, cell.x + 2, plate + 2, INK);
     }
     Ok(ContactSheet {
-        png: pngjs::write(width, height, &out)?,
+        png: png_codec::write(width, height, &out)?,
         width,
         height,
         cells,

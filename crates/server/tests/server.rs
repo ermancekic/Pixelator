@@ -2473,6 +2473,32 @@ mod agent_asset_pipeline_over_mcp {
             &json!({ "width": 4, "height": 2, "pivot": { "x": 2, "y": 1 } }),
         );
         let base = json!({ "projectId": project.id, "name": "Bad", "type": "item" });
+        // Base64 as it gets pasted: a data URL with wrapped lines and without padding.
+        let encoded = base64(&png);
+        let lines = encoded.trim_end_matches('=').as_bytes().chunks(20);
+        let lines: Vec<_> = lines.map(String::from_utf8_lossy).collect();
+        let data_url = format!("data:image/png;base64,{}", lines.join("\r\n"));
+        let pasted = app
+            .ok(
+                "import_png",
+                merged(base.clone(), json!({ "pngBase64": data_url })),
+            )
+            .await["structuredContent"]
+            .clone();
+        assert_match(
+            &pasted["revision"]["document"],
+            &json!({ "width": 4, "height": 2 }),
+        );
+        for text in ["not base64!", "bm90IGEgcG5n"] {
+            assert_eq!(
+                app.error(
+                    "import_png",
+                    merged(base.clone(), json!({ "pngBase64": text }))
+                )
+                .await["code"],
+                "PNG_REQUIRED"
+            );
+        }
         assert_eq!(
             app.error("import_png", base.clone()).await["code"],
             "INVALID_INPUT"

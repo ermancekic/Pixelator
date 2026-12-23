@@ -2,8 +2,9 @@
 use std::collections::{HashMap, HashSet};
 
 use pixelator_engine::AppError;
-use pixelator_engine::engine::{upgrade_document, validate_document};
 use pixelator_engine::types::*;
+use pixelator_engine::upgrade::upgrade_document;
+use pixelator_engine::validate::validate_document;
 use rusqlite::params;
 use serde::Deserialize;
 use serde_json::value::RawValue;

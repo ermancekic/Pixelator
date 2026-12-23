@@ -1,4 +1,4 @@
-//! Port of tests/gif.test.ts.
+//! Animated GIFs, read back by a small decoder of their own.
 mod common;
 
 use common::*;
@@ -170,7 +170,7 @@ fn timeline<'a>(
     .unwrap();
     match files[0].content().unwrap() {
         ExportContent::Gif(content) => content,
-        other => panic!("{} is no GIF", other.kind()),
+        other => panic!("{other:?} is no GIF"),
     }
 }
 
@@ -204,7 +204,6 @@ fn to_u32(values: &[u8]) -> Vec<u32> {
 fn round_trips_indices_through_lzw_including_long_runs_that_grow_and_reset_the_code_table() {
     let mut palette = vec!["#00000000".to_string()];
     palette.extend((0..32).map(|i| format!("#{:02x}2040", i * 7 + 16)));
-    // The same pseudo-random sequence as the TypeScript test, which computes it with doubles.
     let mut seed = 7.0f64;
     let noise: Vec<u8> = (0..120 * 90)
         .map(|_| {

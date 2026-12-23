@@ -1,9 +1,9 @@
-//! Port of tests/export-plan.test.ts. "download links serve exactly what the export window previews for png, sheet, unity
-//! and tileset" needs createApp (the HTTP server) and belongs to the server crate.
+//! Which files an export plans, their names, links and contents.
 mod common;
 
 use common::*;
-use pixelator_engine::engine::{composite, style_preset};
+use pixelator_engine::document::composite;
+use pixelator_engine::presets::style_preset;
 use pixelator_engine::types::{CreateDocumentInput, Pivot, PixelDocument, PixelStyle};
 use pixelator_render::export_encode::encode_export;
 use pixelator_render::export_plan::{
@@ -530,11 +530,10 @@ fn checks_the_tile_grid_while_planning_and_frames_or_tags_when_rendering() {
         assert_code(file.content(), "UNKNOWN_TAG");
     }
     // A single frame needs no tag: its Unity export is the frame itself.
-    let kinds: Vec<&str> = plan(&still, json!({ "format": "unity", "tag": "run" }))
-        .iter()
-        .map(|file| file.content().unwrap().kind())
-        .collect();
-    assert_eq!(kinds, ["image", "data"]);
+    let files = plan(&still, json!({ "format": "unity", "tag": "run" }));
+    assert_eq!(files.len(), 2);
+    assert!(matches!(files[0].content(), Ok(ExportContent::Image(_))));
+    assert!(matches!(files[1].content(), Ok(ExportContent::Data(_))));
 }
 
 #[test]

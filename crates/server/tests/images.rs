@@ -3,7 +3,7 @@ mod common;
 
 use common::*;
 use pixelator::store::Store;
-use pixelator_render::images::{PngSource, import_png, render_png};
+use pixelator_render::images::{import_png, render_png};
 use serde_json::json;
 
 mod lossless_png_input {
@@ -17,7 +17,7 @@ mod lossless_png_input {
             .unwrap();
         let project = store.update_project(&initial.id, json!({ "style": merged(json_of(&initial.style), json!({ "paletteLocked": true })) })).unwrap();
         let doc = import_png(
-            PngSource::Base64(&png_base64(1, 1, &[[255, 0, 0, 255]])),
+            &write_png(1, 1, &[255, 0, 0, 255]),
             project.style.max_colors,
             project.style.palette_locked,
         )
@@ -44,7 +44,7 @@ mod lossless_png_input {
             .unwrap();
         let project = store.update_project(&initial.id, json!({ "style": merged(json_of(&initial.style), json!({ "paletteLocked": true })) })).unwrap();
         let doc = import_png(
-            PngSource::Base64(&png_base64(2, 1, &[[0, 0, 0, 0], [255, 0, 0, 0]])),
+            &write_png(2, 1, &[0, 0, 0, 0, 255, 0, 0, 0]),
             project.style.max_colors,
             true,
         )
@@ -58,7 +58,7 @@ mod lossless_png_input {
         assert_eq!(imported.revision.document.palette, project.style.palette);
         assert!(imported.revision.document.palette_locked);
         assert_eq!(
-            read_png(&render_png(&imported.revision.document, 1.0, None, None).unwrap()).data,
+            read_png(&render_png(&imported.revision.document, 1.0, None).unwrap()).data,
             vec![0; 8]
         );
         assert_eq!(doc.palette, ["#00000000", "#000000"]);

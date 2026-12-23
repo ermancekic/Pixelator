@@ -1,10 +1,8 @@
-//! Port of tests/images.test.ts. The two cases that need the Store ("rejects unknown imported colors in a locked project
-//! without leaving an asset" and "imports a fully transparent PNG into a locked palette without introducing a foreign black
-//! swatch") belong to the server crate.
+//! PNG import and rendering, thumbnails, sheets and their onion tints.
 mod common;
 
 use common::*;
-use pixelator_engine::engine::composite;
+use pixelator_engine::document::composite;
 use pixelator_engine::json::MAX_SAFE_INTEGER;
 use pixelator_engine::types::{CreateDocumentInput, Pivot, PixelDocument};
 use pixelator_render::export_encode::encode_export;
@@ -15,20 +13,12 @@ use pixelator_render::export_plan::{
     ExportFormat, ExportNaming, ExportOptions, ExportRequest, ExportSubject, plan_export,
 };
 use pixelator_render::images::{
-    PngSource, SliceOptions, import_png, render_png, render_thumbnail, slice_sheet,
+    SliceOptions, import_png, render_png, render_thumbnail, render_wrap_preview, slice_sheet,
 };
 use serde_json::json;
 
 fn palette() -> Vec<String> {
     strings(&["#00000000", "#FF0000", "#0000FF", "#FFFFFF"])
-}
-
-fn import(
-    source: &str,
-    max_colors: i64,
-    locked: bool,
-) -> pixelator_engine::errors::AppResult<PixelDocument> {
-    import_png(PngSource::Base64(source), max_colors, locked)
 }
 
 #[test]
@@ -39,28 +29,18 @@ fn imports_binary_alpha_and_exact_colors_without_quantization_then_exports_the_s
         [0, 0, 0, 0],
         [255, 0, 0, 255],
     ];
-    let doc = import(
-        &format!("data:image/png;base64,{}", png_base64(2, 2, &rgba)),
-        2,
-        true,
-    )
-    .unwrap();
+    let doc = import_png(&png_bytes(2, 2, &rgba), 2, true).unwrap();
     assert_eq!(
         (doc.width, doc.height, doc.max_colors, doc.palette_locked),
         (2, 2, 2, true)
     );
     assert_eq!(doc.palette, ["#00000000", "#FF0000", "#0000FF"]);
     assert_eq!(cel(&doc, 0, 0), [1, 2, 0, 1]);
-    let exported = read_png(&render_png(&doc, 1.0, None, None).unwrap());
+    let exported = read_png(&render_png(&doc, 1.0, None).unwrap());
     assert_eq!(exported.data, rgba.concat());
     assert_eq!(
         cel(
-            &import(
-                &base64(&render_png(&doc, 1.0, None, None).unwrap()),
-                2,
-                false
-            )
-            .unwrap(),
+            &import_png(&render_png(&doc, 1.0, None).unwrap(), 2, false).unwrap(),
             0,
             0
         ),
@@ -71,8 +51,8 @@ fn imports_binary_alpha_and_exact_colors_without_quantization_then_exports_the_s
 #[test]
 fn rejects_partial_alpha_instead_of_silently_thresholding_it() {
     assert_code(
-        import(
-            &png_base64(2, 1, &[[255, 0, 0, 255], [255, 0, 0, 128]]),
+        import_png(
+            &png_bytes(2, 1, &[[255, 0, 0, 255], [255, 0, 0, 128]]),
             2,
             false,
         ),
@@ -83,8 +63,8 @@ fn rejects_partial_alpha_instead_of_silently_thresholding_it() {
 #[test]
 fn rejects_excessive_colors_instead_of_merging_them_into_a_smaller_palette() {
     assert_code(
-        import(
-            &png_base64(
+        import_png(
+            &png_bytes(
                 3,
                 1,
                 &[[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255]],
@@ -99,23 +79,28 @@ fn rejects_excessive_colors_instead_of_merging_them_into_a_smaller_palette() {
 #[test]
 fn imports_images_wider_and_taller_than_64_pixels_losslessly() {
     let rgba = vec![[255, 0, 0, 255]; 128 * 96];
-    let doc = import(&png_base64(128, 96, &rgba), 2, false).unwrap();
+    let doc = import_png(&png_bytes(128, 96, &rgba), 2, false).unwrap();
     assert_eq!([doc.width, doc.height], [128, 96]);
     assert_eq!(
-        read_png(&render_png(&doc, 1.0, None, None).unwrap()).data,
+        read_png(&render_png(&doc, 1.0, None).unwrap()).data,
         rgba.concat()
     );
 }
 
 #[test]
 fn rejects_non_png_corrupted_crc_and_zero_size_image_input() {
-    assert_code(import(&base64(b"not a png"), 2, false), "PNG_REQUIRED");
+    assert_code(import_png(b"not a png", 2, false), "PNG_REQUIRED");
     let mut corrupted = png_bytes(1, 1, &[[255, 0, 0, 255]]);
     corrupted[29] ^= 1;
-    assert_code(import(&base64(&corrupted), 2, false), "PNG_INVALID");
+    assert_code(import_png(&corrupted, 2, false), "PNG_INVALID");
     let mut zero_size = png_bytes(1, 1, &[[255, 0, 0, 255]]);
     zero_size[16..20].copy_from_slice(&0u32.to_be_bytes());
-    assert_code(import(&base64(&zero_size), 2, false), "PNG_SIZE");
+    assert_code(import_png(&zero_size, 2, false), "PNG_SIZE");
+    // Refused by its header alone; the image data was never made for this size.
+    let mut huge = png_bytes(1, 1, &[[255, 0, 0, 255]]);
+    huge[16..20].copy_from_slice(&5000u32.to_be_bytes());
+    huge[20..24].copy_from_slice(&5000u32.to_be_bytes());
+    assert_code(import_png(&huge, 2, false), "INVALID_SIZE");
 }
 
 #[test]
@@ -187,10 +172,10 @@ fn renders_exact_nearest_neighbor_blocks_with_compositing_and_transparent_edges_
         [0, 0, 0, 0],
     ];
     assert_eq!(
-        read_png(&render_png(&doc, 1.0, None, None).unwrap()).data,
+        read_png(&render_png(&doc, 1.0, None).unwrap()).data,
         source_colors.concat()
     );
-    let enlarged = read_png(&render_png(&doc, 3.0, None, None).unwrap());
+    let enlarged = read_png(&render_png(&doc, 3.0, None).unwrap());
     assert_eq!([enlarged.width, enlarged.height], [9, 6]);
     for (i, color) in source_colors.iter().enumerate() {
         for dy in 0..3 {
@@ -200,12 +185,7 @@ fn renders_exact_nearest_neighbor_blocks_with_compositing_and_transparent_edges_
             }
         }
     }
-    let round_trip = import(
-        &base64(&render_png(&doc, 1.0, None, None).unwrap()),
-        3,
-        false,
-    )
-    .unwrap();
+    let round_trip = import_png(&render_png(&doc, 1.0, None).unwrap(), 3, false).unwrap();
     assert_eq!(
         composite(&round_trip, None).unwrap(),
         composite(&doc, None).unwrap()
@@ -223,7 +203,6 @@ fn rejects_invalid_render_scale() {
                 }),
                 scale,
                 None,
-                None,
             ),
             "RENDER_SIZE",
         );
@@ -240,7 +219,7 @@ fn renders_native_and_enlarged_pngs_beyond_1024_pixels() {
     pixels[1024] = 1;
     set_cel(&mut doc, 0, pixels, 0);
     for scale in [1u32, 2] {
-        let png = read_png(&render_png(&doc, scale as f64, None, None).unwrap());
+        let png = read_png(&render_png(&doc, scale as f64, None).unwrap());
         assert_eq!([png.width, png.height], [1025 * scale, 3 * scale]);
         let at = (1024 * scale * 4) as usize;
         assert_eq!(png.data[at..at + 4], [255, 0, 0, 255]);
@@ -398,10 +377,11 @@ fn paints_an_inspection_background_under_transparent_pixels_only_and_keeps_the_g
  {
     let doc = walk();
     assert_eq!(
-        read_png(&render_png(&doc, 1.0, Some("idle"), None).unwrap()).pixel(1, 0),
+        read_png(&render_png(&doc, 1.0, Some("idle")).unwrap()).pixel(1, 0),
         [0, 0, 0, 0]
     );
-    let single = read_png(&render_png(&doc, 2.0, Some("idle"), Some("#102030")).unwrap());
+    let wrapped = render_wrap_preview(&doc, 2, Some("idle"), Some("#102030")).unwrap();
+    let single = read_png(&wrapped.png);
     assert_eq!(single.pixel(1, 1), [255, 0, 0, 255]);
     assert_eq!(single.pixel(2, 0), [16, 32, 48, 255]);
     let backed = sheet(
@@ -438,7 +418,7 @@ fn cuts_a_sheet_into_frames_row_by_row_drops_trailing_empty_cells_and_round_trip
     // 3 columns x 2 rows of 2x1 cells; the last two cells are empty.
     let indices = [1, 0, 2, 2, 0, 1, 1, 1, 0, 0, 0, 0];
     let pixels: Vec<[u8; 4]> = indices.iter().map(|index| rgba(*index)).collect();
-    let image = import(&png_base64(6, 2, &pixels), 4, false).unwrap();
+    let image = import_png(&png_bytes(6, 2, &pixels), 4, false).unwrap();
     let doc = slice_sheet(
         &image,
         2,
@@ -512,7 +492,7 @@ fn cuts_a_sheet_into_frames_row_by_row_drops_trailing_empty_cells_and_round_trip
     .unwrap();
     let encoded = encode_export(&files[0].content().unwrap()).unwrap();
     let round_trip = slice_sheet(
-        &import(&base64(&encoded), 4, false).unwrap(),
+        &import_png(&encoded, 4, false).unwrap(),
         2,
         1,
         &SliceOptions::default(),

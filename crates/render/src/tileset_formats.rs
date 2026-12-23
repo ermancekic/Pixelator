@@ -1,16 +1,17 @@
 //! Tileset layout and file formats behind the export plan (export_plan.rs).
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use pixelator_engine::engine::{assert_document, composite_indices, render_frame};
+use pixelator_engine::color::rgb;
+use pixelator_engine::document::{composite_indices, render_frame};
 use pixelator_engine::errors::{AppError, AppResult};
+use pixelator_engine::json::number_value;
 use pixelator_engine::tiles::{CENTER, WANG_POSITIONS, effective_terrain, tile_grid, tile_rect};
 use pixelator_engine::types::{PixelDocument, Rect, TerrainMode, TileInfo, Tileset};
+use pixelator_engine::validate::assert_document;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
-use crate::js;
-
-pub const TILED_VERSION: &str = "1.10";
+const TILED_VERSION: &str = "1.10";
 
 /// Extruded edges and spacing in pixels; None means 0.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -128,7 +129,7 @@ pub fn tileset_layout(
 }
 
 /// The top-left image pixel of a tile.
-pub fn tile_origin(layout: &TilesetLayout, id: i64) -> (i64, i64) {
+fn tile_origin(layout: &TilesetLayout, id: i64) -> (i64, i64) {
     (
         layout.margin + id % layout.columns * (layout.tile_width + layout.spacing),
         layout.margin + id / layout.columns * (layout.tile_height + layout.spacing),
@@ -162,22 +163,16 @@ pub fn tileset_rgba(
         for local in 0..layout.tiles_per_frame {
             let source = tile_rect(tileset.tile_width, tileset.tile_height, doc.width, local);
             let (ox, oy) = tile_origin(&layout, local + f * layout.tiles_per_frame);
-            for y in -e..th + e {
-                for x in -e..tw + e {
-                    let sx = source.x + x.clamp(0, tw - 1);
-                    let sy = source.y + y.clamp(0, th - 1);
-                    let from = ((sy * doc.width + sx) * 4) as usize;
-                    let to = (((oy + y) * layout.image_width + ox + x) * 4) as usize;
-                    rgba[to..to + 4].copy_from_slice(&frame[from..from + 4]);
-                }
+            for (x, y) in Rect::new(-e, -e, tw + 2 * e, th + 2 * e).points() {
+                let sx = source.x + x.clamp(0, tw - 1);
+                let sy = source.y + y.clamp(0, th - 1);
+                let from = ((sy * doc.width + sx) * 4) as usize;
+                let to = (((oy + y) * layout.image_width + ox + x) * 4) as usize;
+                rgba[to..to + 4].copy_from_slice(&frame[from..from + 4]);
             }
         }
     }
     Ok(TilesetImage { rgba, layout })
-}
-
-fn truthy(text: &Option<String>) -> Option<&str> {
-    text.as_deref().filter(|text| !text.is_empty())
 }
 
 /// One tile entry of a Tiled tileset; only tiles with something to say are listed.
@@ -197,13 +192,9 @@ struct TiledWangSet<'a> {
     tiles: Vec<(i64, &'a [i64])>,
 }
 
-/// Tile metadata by ID; the first entry wins like `tiles.find(tile => tile.id === id)`.
+/// Tile metadata by ID.
 fn tile_infos(tileset: &Tileset) -> HashMap<i64, &TileInfo> {
-    let mut infos = HashMap::with_capacity(tileset.tiles.len());
-    for tile in &tileset.tiles {
-        infos.entry(tile.id).or_insert(tile);
-    }
-    infos
+    tileset.tiles.iter().map(|tile| (tile.id, tile)).collect()
 }
 
 fn tiled_parts<'a>(
@@ -225,9 +216,9 @@ fn tiled_parts<'a>(
             let info = infos.get(&id).copied();
             TiledTile {
                 id,
-                kind: info.and_then(|info| truthy(&info.kind)),
+                kind: info.and_then(|info| info.kind.as_deref()),
                 probability: info.and_then(|info| info.probability),
-                name: info.and_then(|info| truthy(&info.name)),
+                name: info.and_then(|info| info.name.as_deref()),
                 collision: info.and_then(|info| info.collision.as_deref()),
                 animation: animated.contains(&id).then(|| {
                     doc.frames
@@ -315,7 +306,7 @@ pub fn tiled_tileset(
                     entry.insert("type".into(), kind.into());
                 }
                 if let Some(probability) = tile.probability {
-                    entry.insert("probability".into(), js::number_value(probability));
+                    entry.insert("probability".into(), number_value(probability));
                 }
                 if let Some(name) = tile.name {
                     entry.insert("properties".into(), json!([{ "name": "name", "type": "string", "value": name }]));
@@ -363,7 +354,7 @@ pub fn tiled_tileset(
     Ok(Value::Object(out))
 }
 
-/// `String(value).replace(/&/g, '&amp;')...`: text safe inside an XML attribute.
+/// A text that is safe inside an XML attribute.
 fn xml(value: &str) -> String {
     value
         .replace('&', "&amp;")
@@ -407,7 +398,7 @@ pub fn tiled_tileset_xml(
             .unwrap_or_default();
         let probability = tile
             .probability
-            .map(|probability| format!(r#" probability="{}""#, js::number_string(probability)))
+            .map(|probability| format!(r#" probability="{probability}""#))
             .unwrap_or_default();
         lines.push(format!(r#" <tile id="{}"{kind}{probability}>"#, tile.id));
         if let Some(name) = tile.name {
@@ -495,14 +486,9 @@ fn godot_string(value: &str) -> String {
 }
 
 fn godot_color(hex: &str) -> String {
-    let channels = [1, 3, 5].map(|at| match js::channel(hex, at) {
-        // +(value / 255).toFixed(4): four decimals, then printed as the shortest number.
-        Some(value) => js::number_string(
-            format!("{:.4}", value as f64 / 255.0)
-                .parse::<f64>()
-                .unwrap_or(f64::NAN),
-        ),
-        None => "NaN".to_string(),
+    let channels = rgb(hex).map(|channel| {
+        let decimals = (f64::from(channel) / 255.0 * 10_000.0).round() / 10_000.0;
+        decimals.to_string()
     });
     format!("Color({}, 1)", channels.join(", "))
 }
@@ -537,14 +523,8 @@ pub fn godot_tileset(
             })
         })
     };
-    let named = tileset
-        .tiles
-        .iter()
-        .any(|tile| truthy(&tile.name).is_some());
-    let typed = tileset
-        .tiles
-        .iter()
-        .any(|tile| truthy(&tile.kind).is_some());
+    let named = tileset.tiles.iter().any(|tile| tile.name.is_some());
+    let typed = tileset.tiles.iter().any(|tile| tile.kind.is_some());
     let colliding = tileset.tiles.iter().any(|tile| {
         tile.collision
             .as_ref()
@@ -577,16 +557,13 @@ pub fn godot_tileset(
             for (k, frame) in doc.frames.iter().enumerate() {
                 atlas.push(format!(
                     "{key}/animation_frame_{k}/duration = {}",
-                    js::number_string(frame.duration_ms as f64 / 1000.0)
+                    frame.duration_ms as f64 / 1000.0
                 ));
             }
         }
         atlas.push(format!("{key}/0 = 0"));
         if let Some(probability) = info.and_then(|info| info.probability) {
-            atlas.push(format!(
-                "{key}/0/probability = {}",
-                js::number_string(probability)
-            ));
+            atlas.push(format!("{key}/0/probability = {probability}"));
         }
         let terrain = effective_terrain(
             info.and_then(|info| info.terrain.as_deref()),
@@ -613,7 +590,7 @@ pub fn godot_tileset(
                 let bottom = top + area.height as f64;
                 let points: Vec<String> = [left, top, right, top, right, bottom, left, bottom]
                     .into_iter()
-                    .map(js::number_string)
+                    .map(|number| number.to_string())
                     .collect();
                 atlas.push(format!(
                     "{key}/0/physics_layer_0/polygon_{i}/points = PackedVector2Array({})",
@@ -621,10 +598,10 @@ pub fn godot_tileset(
                 ));
             }
         }
-        if let Some(name) = info.and_then(|info| truthy(&info.name)).filter(|_| named) {
+        if let Some(name) = info.and_then(|info| info.name.as_deref()).filter(|_| named) {
             atlas.push(format!("{key}/0/custom_data_0 = {}", godot_string(name)));
         }
-        if let Some(kind) = info.and_then(|info| truthy(&info.kind)).filter(|_| typed) {
+        if let Some(kind) = info.and_then(|info| info.kind.as_deref()).filter(|_| typed) {
             atlas.push(format!(
                 "{key}/0/custom_data_{} = {}",
                 if named { 1 } else { 0 },
@@ -702,10 +679,10 @@ pub fn unity_tileset_manifest(
         .filter_map(|tile| {
             let mut entry = Map::new();
             entry.insert("sprite".into(), sprite(tile.id).into());
-            if let Some(tile_name) = truthy(&tile.name) {
+            if let Some(tile_name) = tile.name.as_deref() {
                 entry.insert("name".into(), tile_name.into());
             }
-            if let Some(kind) = truthy(&tile.kind) {
+            if let Some(kind) = tile.kind.as_deref() {
                 entry.insert("type".into(), kind.into());
             }
             if let Some(collision) = &tile.collision {

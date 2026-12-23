@@ -1,4 +1,4 @@
-//! Port of tests/tiles.test.ts.
+//! Tile addresses, terrain labels, template layouts and terrain maps.
 use std::collections::HashSet;
 
 use pixelator_engine::tiles::*;
@@ -6,7 +6,7 @@ use pixelator_engine::types::{
     AutotileTemplate, Rect, TerrainMode, TerrainType, TileInfo, Tileset,
 };
 
-fn keys() -> KeyTiles<Vec<u8>> {
+fn keys() -> KeyTiles {
     KeyTiles {
         single: vec![1, 1, 1, 1],
         horizontal: vec![2, 2, 2, 2],
@@ -38,7 +38,6 @@ mod tile_grid_and_terrain_sets {
             }
         );
         assert_eq!(tile_rect(16, 8, 64, 5), Rect::new(16, 8, 16, 8));
-        assert_eq!(tile_at(16, 8, 64, 63, 23), 11);
     }
 
     #[test]
@@ -173,7 +172,7 @@ mod terrain_maps {
             tiles: labeled(blob_masks()),
         }
     }
-    /// blobMasks().indexOf(mask), as a tile ID.
+    /// The position of a mask among the blob masks, as a tile ID.
     fn id(mask: u8) -> Option<i64> {
         Some(
             blob_masks()
@@ -257,10 +256,10 @@ mod terrain_maps {
         let mut tileset = blob_tileset();
         tileset.tiles.retain(|tile| tile.id == 0);
         let map = terrain_map(&tileset, 1, &["#.", "##"]);
+        let palette = ["#00000000", "#102030"].map(String::from);
         let mut indices = vec![0u8; 47];
         indices[0] = 1;
-        let (width, height, rgba) =
-            render_terrain_map(&map, &tileset, &indices, &["#00000000", "#102030"], 47);
+        let (width, height, rgba) = render_terrain_map(&map, &tileset, &indices, &palette, 47);
         assert_eq!((width, height), (2, 2));
         assert_eq!(rgba[0..4], [255, 0, 255, 255]);
         assert_eq!(rgba[4..8], [0, 0, 0, 0]);

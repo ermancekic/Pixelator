@@ -629,9 +629,7 @@ dependencies = [
 name = "pixelator-render"
 version = "0.1.0"
 dependencies = [
- "base64",
  "indexmap",
- "miniz_oxide 0.8.9",
  "pixelator-engine",
  "png",
  "serde",

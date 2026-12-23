@@ -1,7 +1,6 @@
 //! Animated GIF encoding for the export.
+use pixelator_engine::color::rgb;
 use pixelator_engine::errors::{AppError, AppResult};
-
-use crate::js;
 
 /// One image of an animated GIF: palette indices (0 is transparent) and its display time in hundredths of a second.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -87,7 +86,7 @@ fn lzw(indices: &[u8], min_code_size: u32, table: &mut CodeTable) -> Vec<u8> {
     let mut size = min_code_size + 1;
     let mut next = end + 1;
     writer.write(clear, size);
-    // An empty raster writes the code of index 0, as `undefined << n` does in JavaScript.
+    // An empty raster still writes one code, the one of index 0.
     let mut prefix = indices.first().copied().unwrap_or(0) as u32;
     for &symbol in indices.iter().skip(1) {
         let key = ((prefix << 8) | symbol as u32) as usize;
@@ -152,7 +151,7 @@ pub fn encode_gif(
         ));
     }
     dimensions(width, height, 1)?;
-    // Math.max(1, Math.ceil(Math.log2(palette.length))): the smallest table of at least two entries that holds the palette.
+    // The color table has a power of two entries: the smallest one, from two entries, that holds the palette.
     let mut bits = 1u32;
     while (1usize << bits) < palette.len() {
         bits += 1;
@@ -164,12 +163,7 @@ pub fn encode_gif(
     out.extend_from_slice(&word(height));
     out.extend_from_slice(&[(0x80 | ((bits - 1) << 4) | (bits - 1)) as u8, 0, 0]);
     for i in 0..1usize << bits {
-        let color = palette.get(i).map_or("#000000", String::as_str);
-        out.extend_from_slice(&[
-            js::to_byte(js::channel(color, 1)),
-            js::to_byte(js::channel(color, 3)),
-            js::to_byte(js::channel(color, 5)),
-        ]);
+        out.extend(palette.get(i).map_or([0; 3], |hex| rgb(hex)));
     }
     if looping {
         out.extend_from_slice(&[0x21, 0xff, 0x0b]);

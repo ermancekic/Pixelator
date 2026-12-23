@@ -1,11 +1,10 @@
 //! The data model shared by the engine, the renderers and the server. Field names and optional fields serialize like
 //! the JSON that Pixelator has always stored, so existing databases and project files stay readable.
 use indexmap::IndexMap;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::json::{Patch, js_number, js_number_option};
-use crate::paint::{Direction, Pattern};
+use crate::json::{number, optional_number};
 
 /// One raster per layer ID, in layer creation order: palette indices, row by row.
 pub type Cels = IndexMap<String, Vec<u8>>;
@@ -98,6 +97,20 @@ impl Rect {
     pub fn contains(&self, x: i64, y: i64) -> bool {
         x >= self.x && y >= self.y && x < self.x + self.width && y < self.y + self.height
     }
+    /// Whether the rectangle holds at least one pixel and lies inside bounds.
+    pub fn within(&self, bounds: Rect) -> bool {
+        self.width >= 1
+            && self.height >= 1
+            && self.x >= bounds.x
+            && self.y >= bounds.y
+            && self.x <= bounds.x + bounds.width - self.width
+            && self.y <= bounds.y + bounds.height - self.height
+    }
+    /// Every pixel of the rectangle, row by row.
+    pub fn points(self) -> impl Iterator<Item = (i64, i64)> {
+        (self.y..self.y + self.height)
+            .flat_map(move |y| (self.x..self.x + self.width).map(move |x| (x, y)))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -108,6 +121,8 @@ pub struct PixelLayer {
     pub locked: bool,
 }
 
+const ONE_RASTER_PER_LAYER: &str = "every frame keeps one raster per layer";
+
 /// One frame of the animation; cels hold one raster per layer ID.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -115,6 +130,16 @@ pub struct PixelFrame {
     pub id: String,
     pub duration_ms: i64,
     pub cels: Cels,
+}
+
+impl PixelFrame {
+    /// The raster of a layer. Every frame of a valid document holds one per layer.
+    pub fn raster(&self, layer_id: &str) -> &[u8] {
+        self.cels.get(layer_id).expect(ONE_RASTER_PER_LAYER)
+    }
+    pub fn raster_mut(&mut self, layer_id: &str) -> &mut [u8] {
+        self.cels.get_mut(layer_id).expect(ONE_RASTER_PER_LAYER)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -182,7 +207,7 @@ pub struct TileInfo {
     #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
     #[serde(
-        with = "js_number_option",
+        with = "optional_number",
         default,
         skip_serializing_if = "Option::is_none"
     )]
@@ -225,22 +250,6 @@ pub struct Tileset {
     pub tiles: Vec<TileInfo>,
 }
 
-/// Per-tile metadata changes; null clears a field.
-#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
-pub struct TileInfoInput {
-    pub id: i64,
-    #[serde(default)]
-    pub name: Patch<String>,
-    #[serde(rename = "type", default)]
-    pub kind: Patch<String>,
-    #[serde(default)]
-    pub probability: Patch<f64>,
-    #[serde(default)]
-    pub collision: Patch<Vec<Rect>>,
-    #[serde(default)]
-    pub terrain: Patch<Vec<i64>>,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AutotileTemplate {
@@ -261,9 +270,9 @@ impl AutotileTemplate {
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Pivot {
-    #[serde(with = "js_number")]
+    #[serde(with = "number")]
     pub x: f64,
-    #[serde(with = "js_number")]
+    #[serde(with = "number")]
     pub y: f64,
 }
 
@@ -292,6 +301,10 @@ pub struct PixelDocument {
 impl PixelDocument {
     pub fn cells(&self) -> usize {
         (self.width * self.height) as usize
+    }
+    /// The whole canvas as a rectangle.
+    pub fn canvas(&self) -> Rect {
+        Rect::new(0, 0, self.width, self.height)
     }
     pub fn frame(&self, id: &str) -> Option<&PixelFrame> {
         self.frames.iter().find(|frame| frame.id == id)
@@ -502,52 +515,6 @@ pub struct EditScope {
     pub allow_frame_changes: Option<bool>,
 }
 
-/// Frames a drawing operation repeats on: a list, or every frame the edit scope allows.
-#[derive(Clone, Debug, PartialEq)]
-pub enum FrameIds {
-    All,
-    List(Vec<String>),
-}
-
-impl<'de> Deserialize<'de> for FrameIds {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        match Value::deserialize(deserializer)? {
-            Value::String(text) if text == "all" => Ok(FrameIds::All),
-            Value::Array(items) => items
-                .into_iter()
-                .map(|item| match item {
-                    Value::String(id) => Ok(id),
-                    _ => Err(serde::de::Error::custom("frameIds must list frame IDs")),
-                })
-                .collect::<Result<Vec<_>, _>>()
-                .map(FrameIds::List),
-            _ => Err(serde::de::Error::custom(
-                r#"frameIds must be a list or "all""#,
-            )),
-        }
-    }
-}
-
-/// The layer and frames a drawing operation writes. clip drops opaque pixels beyond the canvas instead of failing.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Draw {
-    pub layer_id: String,
-    #[serde(default)]
-    pub frame_id: Option<String>,
-    #[serde(default)]
-    pub frame_ids: Option<FrameIds>,
-    #[serde(default)]
-    pub clip: Option<bool>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum RowsMode {
-    Replace,
-    Over,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RowEncoding {
@@ -555,477 +522,10 @@ pub enum RowEncoding {
     Hex,
 }
 
-impl RowEncoding {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            RowEncoding::Char => "char",
-            RowEncoding::Hex => "hex",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Reference {
-    Layer,
-    Composite,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Axis {
-    X,
-    Y,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum StampMode {
-    Over,
-    Replace,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ColorMatch {
-    Exact,
-    Nearest,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Remap {
-    Index,
-    Nearest,
-}
-
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-pub struct PaletteNameEntry {
-    pub index: i64,
-    pub name: Option<String>,
-}
-
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct LayerInput {
     pub id: String,
     pub name: String,
-}
-
-/// One edit of a batch. Drawing operations carry `draw`; the others change layers, frames, tags, palette or tiles.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(tag = "op", rename_all = "snake_case")]
-pub enum Operation {
-    Pixels {
-        #[serde(flatten)]
-        draw: Draw,
-        points: Vec<[i64; 3]>,
-    },
-    Patch {
-        #[serde(flatten)]
-        draw: Draw,
-        x: i64,
-        y: i64,
-        width: i64,
-        height: i64,
-        pixels: Vec<i64>,
-    },
-    Rows {
-        #[serde(flatten)]
-        draw: Draw,
-        x: i64,
-        y: i64,
-        rows: Vec<String>,
-        #[serde(default)]
-        mode: Option<RowsMode>,
-        #[serde(default)]
-        encoding: Option<RowEncoding>,
-    },
-    Line {
-        #[serde(flatten)]
-        draw: Draw,
-        x1: i64,
-        y1: i64,
-        x2: i64,
-        y2: i64,
-        color: i64,
-    },
-    Rect {
-        #[serde(flatten)]
-        draw: Draw,
-        x: i64,
-        y: i64,
-        width: i64,
-        height: i64,
-        color: i64,
-        #[serde(default)]
-        filled: Option<bool>,
-        #[serde(default)]
-        pattern: Option<Pattern>,
-        #[serde(default)]
-        secondary: Option<i64>,
-    },
-    Ellipse {
-        #[serde(flatten)]
-        draw: Draw,
-        x: i64,
-        y: i64,
-        width: i64,
-        height: i64,
-        color: i64,
-        #[serde(default)]
-        filled: Option<bool>,
-        #[serde(default)]
-        pattern: Option<Pattern>,
-        #[serde(default)]
-        secondary: Option<i64>,
-    },
-    Polygon {
-        #[serde(flatten)]
-        draw: Draw,
-        points: Vec<[i64; 2]>,
-        color: i64,
-        #[serde(default)]
-        filled: Option<bool>,
-        #[serde(default)]
-        pattern: Option<Pattern>,
-        #[serde(default)]
-        secondary: Option<i64>,
-    },
-    Curve {
-        #[serde(flatten)]
-        draw: Draw,
-        points: Vec<[i64; 2]>,
-        color: i64,
-    },
-    Fill {
-        #[serde(flatten)]
-        draw: Draw,
-        x: i64,
-        y: i64,
-        color: i64,
-        #[serde(default)]
-        reference: Option<Reference>,
-        #[serde(default)]
-        contiguous: Option<bool>,
-        #[serde(default)]
-        pattern: Option<Pattern>,
-        #[serde(default)]
-        secondary: Option<i64>,
-    },
-    #[serde(rename_all = "camelCase")]
-    Gradient {
-        #[serde(flatten)]
-        draw: Draw,
-        x: i64,
-        y: i64,
-        width: i64,
-        height: i64,
-        colors: Vec<i64>,
-        #[serde(default)]
-        direction: Option<Direction>,
-        #[serde(default)]
-        dither: Option<bool>,
-        #[serde(default)]
-        preserve_transparency: Option<bool>,
-    },
-    Move {
-        #[serde(flatten)]
-        draw: Draw,
-        dx: i64,
-        dy: i64,
-        #[serde(default)]
-        rect: Option<Rect>,
-    },
-    Copy {
-        #[serde(flatten)]
-        draw: Draw,
-        dx: i64,
-        dy: i64,
-        #[serde(default)]
-        rect: Option<Rect>,
-    },
-    Flip {
-        #[serde(flatten)]
-        draw: Draw,
-        axis: Axis,
-        #[serde(default)]
-        rect: Option<Rect>,
-    },
-    Rotate {
-        #[serde(flatten)]
-        draw: Draw,
-        turns: i64,
-        #[serde(default)]
-        rect: Option<Rect>,
-    },
-    Replace {
-        #[serde(flatten)]
-        draw: Draw,
-        from: i64,
-        to: i64,
-        #[serde(default)]
-        rect: Option<Rect>,
-    },
-    Outline {
-        #[serde(flatten)]
-        draw: Draw,
-        #[serde(default)]
-        color: Option<i64>,
-        #[serde(default)]
-        rect: Option<Rect>,
-        #[serde(default)]
-        reference: Option<Reference>,
-        #[serde(default)]
-        corners: Option<bool>,
-        #[serde(default)]
-        darken: Option<i64>,
-    },
-    Shift {
-        #[serde(flatten)]
-        draw: Draw,
-        dx: i64,
-        dy: i64,
-        #[serde(default)]
-        rect: Option<Rect>,
-    },
-    Autotile {
-        #[serde(flatten)]
-        draw: Draw,
-        template: AutotileTemplate,
-        #[serde(default)]
-        x: Option<i64>,
-        #[serde(default)]
-        y: Option<i64>,
-        #[serde(default)]
-        terrain: Option<i64>,
-    },
-    #[serde(rename_all = "camelCase")]
-    Stamp {
-        #[serde(flatten)]
-        draw: Draw,
-        #[serde(default)]
-        source_asset_id: Option<String>,
-        #[serde(default)]
-        source_layer_id: Option<String>,
-        #[serde(default)]
-        source_frame_id: Option<String>,
-        #[serde(default)]
-        rect: Option<Rect>,
-        #[serde(default)]
-        dx: Option<i64>,
-        #[serde(default)]
-        dy: Option<i64>,
-        #[serde(default)]
-        mode: Option<StampMode>,
-        #[serde(default)]
-        color_match: Option<ColorMatch>,
-    },
-    #[serde(rename_all = "camelCase")]
-    AddFrame {
-        id: String,
-        #[serde(default)]
-        index: Option<i64>,
-        #[serde(default)]
-        duration_ms: Option<i64>,
-    },
-    #[serde(rename_all = "camelCase")]
-    DuplicateFrame {
-        frame_id: String,
-        id: String,
-        #[serde(default)]
-        index: Option<i64>,
-    },
-    #[serde(rename_all = "camelCase")]
-    RemoveFrame {
-        frame_id: String,
-    },
-    #[serde(rename_all = "camelCase")]
-    ReorderFrames {
-        frame_ids: Vec<String>,
-    },
-    #[serde(rename_all = "camelCase")]
-    FrameDuration {
-        frame_ids: Vec<String>,
-        duration_ms: i64,
-    },
-    SetTags {
-        tags: Vec<AnimationTagInput>,
-    },
-    AddLayer {
-        id: String,
-        name: String,
-    },
-    #[serde(rename_all = "camelCase")]
-    DuplicateLayer {
-        layer_id: String,
-        id: String,
-        name: String,
-    },
-    #[serde(rename_all = "camelCase")]
-    RemoveLayer {
-        layer_id: String,
-    },
-    #[serde(rename_all = "camelCase")]
-    UpdateLayer {
-        layer_id: String,
-        #[serde(default)]
-        name: Option<String>,
-        #[serde(default)]
-        visible: Option<bool>,
-        #[serde(default)]
-        locked: Option<bool>,
-    },
-    #[serde(rename_all = "camelCase")]
-    ReorderLayers {
-        layer_ids: Vec<String>,
-    },
-    #[serde(rename_all = "camelCase")]
-    MergeLayers {
-        layer_ids: Vec<String>,
-    },
-    #[serde(rename_all = "camelCase")]
-    ResizeCanvas {
-        width: i64,
-        height: i64,
-        #[serde(default)]
-        offset_x: Option<i64>,
-        #[serde(default)]
-        offset_y: Option<i64>,
-    },
-    #[serde(rename_all = "camelCase")]
-    Palette {
-        colors: Vec<String>,
-        #[serde(default)]
-        remap: Option<Remap>,
-        #[serde(default)]
-        max_colors: Option<i64>,
-        #[serde(default)]
-        names: Option<Vec<Option<String>>>,
-        #[serde(default)]
-        ramps: Option<Vec<ColorRamp>>,
-    },
-    PaletteNames {
-        #[serde(default)]
-        names: Option<Vec<PaletteNameEntry>>,
-        #[serde(default)]
-        ramps: Option<Vec<ColorRamp>>,
-    },
-    Pivot {
-        x: f64,
-        y: f64,
-    },
-    #[serde(rename_all = "camelCase")]
-    Tileset {
-        #[serde(default)]
-        tile_width: Option<i64>,
-        #[serde(default)]
-        tile_height: Option<i64>,
-        #[serde(default)]
-        terrain_mode: Option<TerrainMode>,
-        #[serde(default)]
-        terrains: Option<Vec<TerrainType>>,
-    },
-    RemoveTileset {},
-    TileProperties {
-        tiles: Vec<TileInfoInput>,
-    },
-}
-
-impl Operation {
-    /// The name in the request's "op" field.
-    pub fn name(&self) -> &'static str {
-        match self {
-            Operation::Pixels { .. } => "pixels",
-            Operation::Patch { .. } => "patch",
-            Operation::Rows { .. } => "rows",
-            Operation::Line { .. } => "line",
-            Operation::Rect { .. } => "rect",
-            Operation::Ellipse { .. } => "ellipse",
-            Operation::Polygon { .. } => "polygon",
-            Operation::Curve { .. } => "curve",
-            Operation::Fill { .. } => "fill",
-            Operation::Gradient { .. } => "gradient",
-            Operation::Move { .. } => "move",
-            Operation::Copy { .. } => "copy",
-            Operation::Flip { .. } => "flip",
-            Operation::Rotate { .. } => "rotate",
-            Operation::Replace { .. } => "replace",
-            Operation::Outline { .. } => "outline",
-            Operation::Shift { .. } => "shift",
-            Operation::Autotile { .. } => "autotile",
-            Operation::Stamp { .. } => "stamp",
-            Operation::AddFrame { .. } => "add_frame",
-            Operation::DuplicateFrame { .. } => "duplicate_frame",
-            Operation::RemoveFrame { .. } => "remove_frame",
-            Operation::ReorderFrames { .. } => "reorder_frames",
-            Operation::FrameDuration { .. } => "frame_duration",
-            Operation::SetTags { .. } => "set_tags",
-            Operation::AddLayer { .. } => "add_layer",
-            Operation::DuplicateLayer { .. } => "duplicate_layer",
-            Operation::RemoveLayer { .. } => "remove_layer",
-            Operation::UpdateLayer { .. } => "update_layer",
-            Operation::ReorderLayers { .. } => "reorder_layers",
-            Operation::MergeLayers { .. } => "merge_layers",
-            Operation::ResizeCanvas { .. } => "resize_canvas",
-            Operation::Palette { .. } => "palette",
-            Operation::PaletteNames { .. } => "palette_names",
-            Operation::Pivot { .. } => "pivot",
-            Operation::Tileset { .. } => "tileset",
-            Operation::RemoveTileset { .. } => "remove_tileset",
-            Operation::TileProperties { .. } => "tile_properties",
-        }
-    }
-
-    /// The target of a drawing operation; None for structure, palette and tile operations.
-    pub fn draw(&self) -> Option<&Draw> {
-        match self {
-            Operation::Pixels { draw, .. }
-            | Operation::Patch { draw, .. }
-            | Operation::Rows { draw, .. }
-            | Operation::Line { draw, .. }
-            | Operation::Rect { draw, .. }
-            | Operation::Ellipse { draw, .. }
-            | Operation::Polygon { draw, .. }
-            | Operation::Curve { draw, .. }
-            | Operation::Fill { draw, .. }
-            | Operation::Gradient { draw, .. }
-            | Operation::Move { draw, .. }
-            | Operation::Copy { draw, .. }
-            | Operation::Flip { draw, .. }
-            | Operation::Rotate { draw, .. }
-            | Operation::Replace { draw, .. }
-            | Operation::Outline { draw, .. }
-            | Operation::Shift { draw, .. }
-            | Operation::Autotile { draw, .. }
-            | Operation::Stamp { draw, .. } => Some(draw),
-            _ => None,
-        }
-    }
-
-    pub fn draw_mut(&mut self) -> Option<&mut Draw> {
-        match self {
-            Operation::Pixels { draw, .. }
-            | Operation::Patch { draw, .. }
-            | Operation::Rows { draw, .. }
-            | Operation::Line { draw, .. }
-            | Operation::Rect { draw, .. }
-            | Operation::Ellipse { draw, .. }
-            | Operation::Polygon { draw, .. }
-            | Operation::Curve { draw, .. }
-            | Operation::Fill { draw, .. }
-            | Operation::Gradient { draw, .. }
-            | Operation::Move { draw, .. }
-            | Operation::Copy { draw, .. }
-            | Operation::Flip { draw, .. }
-            | Operation::Rotate { draw, .. }
-            | Operation::Replace { draw, .. }
-            | Operation::Outline { draw, .. }
-            | Operation::Shift { draw, .. }
-            | Operation::Autotile { draw, .. }
-            | Operation::Stamp { draw, .. } => Some(draw),
-            _ => None,
-        }
-    }
 }
 
 /// Options for a new document; what is left out gets the engine's defaults.

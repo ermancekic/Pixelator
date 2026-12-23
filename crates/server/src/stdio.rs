@@ -5,7 +5,6 @@ use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use pixelator_render::js::to_json_string;
 use serde_json::{Value, json};
 
 use crate::mcp::{self, ToolContext};
@@ -258,7 +257,7 @@ fn describe(error: ureq::Error) -> Failure {
 }
 
 fn write_line(out: &mut impl Write, value: &Value) {
-    let _ = writeln!(out, "{}", to_json_string(value));
+    let _ = writeln!(out, "{value}");
     let _ = out.flush();
 }
 

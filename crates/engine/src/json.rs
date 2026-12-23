@@ -1,20 +1,36 @@
-//! JSON as JavaScript writes it, so stored data and responses keep the shape the editor and older versions expect.
+//! JSON the way the editor and the stored files have it: whole numbers without a fraction, and fields that can be
+//! absent, null or set.
 use serde::{Deserialize, Deserializer, Serializer};
+use serde_json::Value;
 
-/// Largest integer a JavaScript number holds exactly.
+/// Largest integer that a 64-bit float and the editor's numbers hold exactly.
 pub const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
 
-/// Writes a number the way `JSON.stringify` does: whole numbers without a fraction (16, not 16.0).
-pub fn write_number<S: Serializer>(value: f64, serializer: S) -> Result<S::Ok, S::Error> {
-    if value.fract() == 0.0 && value.abs() <= MAX_SAFE_INTEGER {
+/// Whether a number is an integer within MAX_SAFE_INTEGER.
+pub fn is_whole(value: f64) -> bool {
+    value.fract() == 0.0 && value.abs() <= MAX_SAFE_INTEGER
+}
+
+/// Writes a number without a needless fraction: 16, not 16.0.
+fn write_number<S: Serializer>(value: f64, serializer: S) -> Result<S::Ok, S::Error> {
+    if is_whole(value) {
         serializer.serialize_i64(value as i64)
     } else {
         serializer.serialize_f64(value)
     }
 }
 
-/// `#[serde(with = "js_number")]` for an `f64` field.
-pub mod js_number {
+/// A number as a JSON value without a needless fraction.
+pub fn number_value(value: f64) -> Value {
+    if is_whole(value) {
+        Value::from(value as i64)
+    } else {
+        Value::from(value)
+    }
+}
+
+/// `#[serde(with = "number")]` for an `f64` field.
+pub mod number {
     use super::*;
     pub fn serialize<S: Serializer>(value: &f64, serializer: S) -> Result<S::Ok, S::Error> {
         write_number(*value, serializer)
@@ -24,8 +40,8 @@ pub mod js_number {
     }
 }
 
-/// `#[serde(with = "js_number_option", default, skip_serializing_if = "Option::is_none")]` for an `Option<f64>` field.
-pub mod js_number_option {
+/// `#[serde(with = "optional_number", default, skip_serializing_if = "Option::is_none")]` for an `Option<f64>` field.
+pub mod optional_number {
     use super::*;
     pub fn serialize<S: Serializer>(value: &Option<f64>, serializer: S) -> Result<S::Ok, S::Error> {
         match value {
@@ -49,9 +65,14 @@ pub enum Patch<T> {
     Value(T),
 }
 
-impl<T> Patch<T> {
-    pub fn is_absent(&self) -> bool {
-        matches!(self, Patch::Absent)
+impl<T: Clone> Patch<T> {
+    /// Changes a stored field: absent keeps it, null clears it.
+    pub fn apply(&self, field: &mut Option<T>) {
+        match self {
+            Patch::Absent => {}
+            Patch::Null => *field = None,
+            Patch::Value(value) => *field = Some(value.clone()),
+        }
     }
 }
 
@@ -62,9 +83,4 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for Patch<T> {
             None => Patch::Null,
         })
     }
-}
-
-/// Whether a number is an integer JavaScript holds exactly (`Number.isSafeInteger`).
-pub fn is_whole(value: f64) -> bool {
-    value.is_finite() && value.fract() == 0.0 && value.abs() <= MAX_SAFE_INTEGER
 }

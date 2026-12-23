@@ -1,10 +1,11 @@
-//! Port of tests/inspect.test.ts.
+//! Detail views, inspection images, comparisons and contact sheets.
 mod common;
 
 use common::*;
 use pixelator_engine::types::{
     CreateDocumentInput, Pivot, PixelDocument, Rect, TerrainMode, Tileset,
 };
+use pixelator_render::export_layout::rgba_of;
 use pixelator_render::images::render_png;
 use pixelator_render::inspect::{
     ContactSheetOptions, InspectMode, InspectionImage, InspectionOptions, Origin,
@@ -35,7 +36,7 @@ fn sprite() -> PixelDocument {
     )
 }
 
-/// renderInspection(doc, { frameIds: ['a'], columns: 1, gutter: 0, scale: 1, ...options })
+/// Frame "a" at its native size, with some options changed.
 fn frame(
     doc: &PixelDocument,
     change: impl FnOnce(&mut InspectionOptions),
@@ -80,7 +81,7 @@ fn crops_every_frame_to_a_region_keeps_the_pivot_inside_it_and_drops_the_tile_gr
     );
     assert_eq!(view.frames[0].cels["gear"], [0, 2, 0, 0, 0, 3]);
     assert_eq!(
-        read_png(&render_png(&view, 1.0, Some("a"), None).unwrap()).data[..8],
+        read_png(&render_png(&view, 1.0, Some("a")).unwrap()).data[..8],
         [255, 0, 0, 255, 0, 0, 255, 255]
     );
 }
@@ -128,7 +129,7 @@ fn renders_the_plain_view_like_the_export_and_enlarges_without_smoothing() {
     );
     assert_eq!(
         read_png(&plain.png).data,
-        read_png(&render_png(&sprite(), 3.0, Some("a"), None).unwrap()).data
+        read_png(&render_png(&sprite(), 3.0, Some("a")).unwrap()).data
     );
 }
 
@@ -160,7 +161,7 @@ fn comparison_keeps_erasures_distinct_when_all_preferred_colors_are_taken() {
     assert_ne!(marker, &image.grid.unwrap().color);
     let png = read_png(&image.png);
     let (x, y) = (image.margin.left as u32, image.margin.top as u32);
-    assert_eq!(png.pixel(x, y), pixelator_render::js::rgba_of(marker));
+    assert_eq!(png.pixel(x, y), rgba_of(marker));
     assert_eq!(png.pixel(x + 1, y), [255, 0, 255, 255]);
 }
 

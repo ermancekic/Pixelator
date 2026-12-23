@@ -1,18 +1,19 @@
 //! Which files an export writes, what each one is called and what it contains. export_asset writes the files, the
 //! download route serves one of them and the export window lists and previews them, so all three read this plan.
 //! export_encode.rs turns image and GIF contents into bytes.
-use pixelator_engine::engine::{assert_document, composite, composite_indices, get_frame};
+use pixelator_engine::document::{composite, composite_indices, get_frame};
 use pixelator_engine::errors::AppResult;
+use pixelator_engine::json::number_value;
 use pixelator_engine::types::{
     AnimationTag, Asset, AssetDetail, PixelDocument, Revision, TagDirection,
 };
+use pixelator_engine::validate::assert_document;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::export_layout::{
     SheetLayout, SheetOptions, frames_for, gif_frame_ids, sheet_layout, sheet_raster, tag_frames,
 };
-use crate::js;
 use crate::palette_formats::{PaletteFormat, write_palette};
 use crate::tileset_formats::{
     TilesetExportOptions, TilesetLayout, godot_tileset, tiled_tileset, tiled_tileset_xml,
@@ -288,19 +289,6 @@ pub enum ExportContent<'a> {
     Project,
 }
 
-impl ExportContent<'_> {
-    /// The TypeScript `kind`: image, gif, data, text or project.
-    pub fn kind(&self) -> &'static str {
-        match self {
-            ExportContent::Image(_) => "image",
-            ExportContent::Gif(_) => "gif",
-            ExportContent::Data(_) => "data",
-            ExportContent::Text(_) => "text",
-            ExportContent::Project => "project",
-        }
-    }
-}
-
 /// How a file's content is rendered; everything the plan decided is kept here, the pixels are made in `content`.
 #[derive(Clone, Debug, PartialEq)]
 enum Render {
@@ -467,7 +455,7 @@ impl<'a> ExportFile<'a> {
     }
 }
 
-/// `text.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, length)`.
+/// A text as part of a file name: every run of characters other than ASCII letters, digits, "_" and "-" becomes one "_".
 fn safe(text: &str, length: usize) -> String {
     let mut out = String::with_capacity(text.len());
     let mut in_run = false;
@@ -484,7 +472,7 @@ fn safe(text: &str, length: usize) -> String {
     out
 }
 
-/// The last eight characters, `text.slice(-8)`.
+/// The last eight characters.
 fn tail8(text: &str) -> &str {
     let start = text.char_indices().rev().nth(7).map_or(0, |(at, _)| at);
     &text[start..]
@@ -686,7 +674,7 @@ pub fn export_file<'a>(
         .expect("the source export of a key writes that key"))
 }
 
-/// `application/x-www-form-urlencoded` as URLSearchParams writes it: space as +, only *-._ and alphanumerics kept.
+/// A query value, encoded as browsers encode forms: space as +, only *-._ and alphanumerics kept.
 fn form_encode(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for byte in text.bytes() {
@@ -831,7 +819,7 @@ fn sheet_manifest(
             "frameTags": exported_tags(document, &frame_ids).iter().map(|tag| json!({ "name": tag.name, "from": tag.from, "to": tag.to, "direction": tag.direction })).collect::<Vec<_>>(),
             "layers": document.layers.iter().map(|layer| json!({ "name": layer.name, "opacity": 255, "blendMode": "normal" })).collect::<Vec<_>>(),
             "slices": [],
-            "pivot": { "x": js::number_value(document.pivot.x * scale as f64), "y": js::number_value(document.pivot.y * scale as f64) },
+            "pivot": { "x": number_value(document.pivot.x * scale as f64), "y": number_value(document.pivot.y * scale as f64) },
         },
     })
 }
@@ -874,7 +862,7 @@ fn unity_base(
 }
 
 fn unity_pivot(doc: &PixelDocument) -> Value {
-    json!({ "x": js::number_value(doc.pivot.x / doc.width as f64), "y": js::number_value(1.0 - doc.pivot.y / doc.height as f64) })
+    json!({ "x": number_value(doc.pivot.x / doc.width as f64), "y": number_value(1.0 - doc.pivot.y / doc.height as f64) })
 }
 
 /// Manual Unity import settings for a single sprite.
