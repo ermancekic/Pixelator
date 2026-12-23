@@ -161,11 +161,13 @@ body { background: var(--surface-base); overflow-x: clip; }
 .steps { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 0; padding: 0; list-style: none; }
 .steps li { display: flex; flex-direction: column; min-width: 0; padding: 20px; border-radius: var(--radius-xl); background: var(--surface-panel); box-shadow: var(--ring); }
 .steps li:first-child { grid-row: span 2; }
-.steps li:first-child .code { flex: 0 1 auto; }
 .steps h3 { margin: 0 0 12px; font: 600 var(--text-xl)/1.2 var(--font-display); letter-spacing: -0.015em; color: var(--text-strong); }
 .code { position: relative; flex: 1; border-radius: var(--radius-md); background: var(--surface-field); box-shadow: inset 0 0 0 1px var(--line); }
 .code pre { margin: 0; padding: 14px 92px 14px 16px; font-size: var(--text-base); line-height: 1.75; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
 .code .button { position: absolute; top: 10px; right: 10px; }
+.downloads { display: flex; flex-wrap: wrap; gap: 8px; }
+.needs a { color: var(--accent); }
+.needs a:hover { color: var(--accent-hover); }
 .needs { margin: 14px 0 0; font-size: var(--text-md); color: var(--text-muted); }
 
 .foot { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px 26px; width: min(1240px, 100% - 40px); margin: clamp(64px, 9vw, 112px) auto 0; padding: 26px 0 34px; border-top: 1px solid var(--line); font-size: var(--text-md); color: var(--text-muted); }
