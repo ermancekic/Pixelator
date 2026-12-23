@@ -22,7 +22,7 @@ On 9 November 2026, on top of the 6 November changes below, **268 tests in 17 fi
 
 **Not verified:** a real Codex or Claude task that uses the new tools; whether they raise the quality of the [23-task sample](testing.md) (the [comparison procedure](benchmark.md) is new and has not been run); the new perspective options by clicking in a browser; how a given client scales the returned images.
 
-The “Pending acceptance” section at the end predates the [examples](examples.md) that Claude agents drew over MCP. A recorded run-through of the acceptance steps and of the 23-task sample with Claude is still open.
+The “Pending acceptance” section at the end predates the art that Claude agents have since drawn over MCP, such as the [demo](demo.md). A recorded run-through of the acceptance steps and of the 23-task sample with Claude is still open.
 
 ## Addendum: Agent workflow gaps
 

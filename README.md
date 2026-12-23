@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/readme-header.gif" alt="Pixelator – your pixel art studio" width="100%">
+  <a href="https://ermancekic.github.io/Pixelator/"><img src="docs/assets/readme-header.gif" alt="Pixelator – your pixel art studio" width="100%"></a>
 </p>
 
 <h1 align="center">Pixelator</h1>
@@ -7,6 +7,10 @@
 <p align="center">
   A local pixel art editor with a built-in MCP server.<br>
   Draw sprites, tilesets and animations yourself, or let your AI agents draw them.
+</p>
+
+<p align="center">
+  <a href="https://ermancekic.github.io/Pixelator/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/play-demo-dark.svg"><img alt="Play the demo" src="docs/assets/play-demo.svg"></picture></a>
 </p>
 
 <p align="center">
@@ -67,12 +71,6 @@
 - Inspection aids for agents: region zoom, coordinate grid, silhouette, brightness view, before/after comparison and contact sheets
 - Drawing aids for agents: Bézier curves, dithered gradients and fills, ramp-shaded outlines and clipping at the canvas edge
 - Run quality levels, named palette colors with shading ramps and reuse of art across assets
-
-## Generated examples
-
-[![Characters generated with Pixelator](docs/assets/examples/characters.gif)](docs/examples.md)
-
-[More examples](docs/examples.md): enemies, bosses, effects and backgrounds. The banners at the top and bottom of this README were also made with Pixelator.
 
 ## Horse Benchmark
 

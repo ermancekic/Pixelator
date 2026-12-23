@@ -14,6 +14,7 @@
     "typecheck": "tsc --noEmit",
     "demo": "vite --config demo/vite.config.ts",
     "demo:build": "tsc --noEmit && vite build --config demo/vite.config.ts",
+    "demo:publish": "gh workflow run pages.yml --ref main",
     "mcp:stdio": "cargo run --release -q -p pixelator -- stdio",
     "compact": "cargo run --release -q -p pixelator -- compact"
   },
