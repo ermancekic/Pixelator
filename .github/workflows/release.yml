@@ -1,0 +1,88 @@
+# Builds, tests and packs Pixelator for every platform. A tag such as v0.1.0 also collects the packages in a draft
+# release; publishing the draft puts the demo of that tag online (pages.yml). Run by hand, it only tries the builds.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The C runtime is linked in, so Windows needs no Visual C++ package and Linux no particular glibc.
+          - { name: windows-x64, os: windows-latest, target: x86_64-pc-windows-msvc, rustflags: -C target-feature=+crt-static }
+          - { name: macos-arm64, os: macos-latest, target: aarch64-apple-darwin }
+          - { name: macos-x64, os: macos-15-intel, target: x86_64-apple-darwin }
+          - { name: linux-x64, os: ubuntu-latest, target: x86_64-unknown-linux-musl }
+          - { name: linux-arm64, os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
+    env:
+      RUSTFLAGS: ${{ matrix.rustflags }}
+      CC_x86_64_unknown_linux_musl: musl-gcc
+      CC_aarch64_unknown_linux_musl: musl-gcc
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compare the tag with the version
+        if: github.ref_type == 'tag'
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npx tsc --noEmit && npx vite build
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: rustup target add ${{ matrix.target }}
+      - run: cargo test --release --locked --workspace --target ${{ matrix.target }}
+      - run: cargo build --release --locked -p pixelator --target ${{ matrix.target }}
+      - name: Pack
+        run: |
+          folder=pixelator-${{ matrix.name }}
+          mkdir -p "out/$folder"
+          cp target/${{ matrix.target }}/release/pixelator${{ runner.os == 'Windows' && '.exe' || '' }} LICENSE packaging/README.txt "out/$folder"
+          cp -r dist/web "out/$folder/web"
+          node scripts/licenses.mjs ${{ matrix.target }} > "out/$folder/THIRD-PARTY-LICENSES.txt"
+          cd out
+          if [ "$RUNNER_OS" = Windows ]; then 7z a -tzip "$folder.zip" "$folder"; else tar -czf "$folder.tar.gz" "$folder"; fi
+      - name: Unpack elsewhere and try it
+        run: |
+          mkdir "$RUNNER_TEMP/try"
+          if [ "$RUNNER_OS" = Windows ]; then 7z x "out/pixelator-${{ matrix.name }}.zip" "-o$RUNNER_TEMP/try"; else tar -xzf "out/pixelator-${{ matrix.name }}.tar.gz" -C "$RUNNER_TEMP/try"; fi
+          node scripts/check-release.mjs "$RUNNER_TEMP/try/pixelator-${{ matrix.name }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pixelator-${{ matrix.name }}
+          path: out/pixelator-${{ matrix.name }}.*
+          if-no-files-found: error
+
+  draft:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+          merge-multiple: true
+      - name: Collect the packages in a draft release
+        working-directory: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum pixelator-* > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "Pixelator ${GITHUB_REF_NAME#v}" --generate-notes pixelator-* SHA256SUMS.txt
