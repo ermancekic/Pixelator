@@ -60,6 +60,7 @@ function showResults(results: Results): void {
 }
 function writeResults(): void {
   if (!lastResults) return; const { painted, slimes, slimeTotal, pigments, pigmentTotal, seconds } = lastResults;
+  byId('star-boss').classList.add('won'); byId('star-slimes').classList.toggle('won', slimes === slimeTotal); byId('star-painted').classList.toggle('won', painted >= 0.6);
   byId('score-painted').textContent = Math.round(painted * 100) + ' %'; byId('score-slimes').textContent = `${slimes} / ${slimeTotal}`; byId('score-pigments').textContent = `${pigments} / ${pigmentTotal}`; byId('score-time').textContent = clock(seconds);
   byId('best').textContent = record ? t('record') : t('best', { time: clock(Number(localStorage.getItem('paint-it-back.best'))) });
 }
@@ -121,7 +122,10 @@ loadArt(calm ? [] : PAINT_ORDER.map(([key]) => key), 34, art => {
 
 let last = performance.now();
 function frame(now: number): void {
-  requestAnimationFrame(frame); const dt = Math.min(0.1, (now - last) / 1000); last = now; studio.update(dt); drawMirror(now / 1000); if (!game || !seen) return;
+  requestAnimationFrame(frame); const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  // The rest of the page rests while the game runs, on phones it even lies unseen behind it.
+  if (game?.mode !== 'play') { studio.update(dt); drawMirror(now / 1000); }
+  if (!game || !seen) return;
   if (game.renderer.resize()) { game.snapCamera(); }
   stage.style.setProperty('--ground', `${(game.renderer.height - game.below) * game.renderer.scale / Math.min(devicePixelRatio || 1, 3)}px`);
   intro!.update(dt); game.input.poll(); if (game.mode === 'title' && !wiped && game.atlas.has('eraser')) { wiped = true; game.startWipe(); }

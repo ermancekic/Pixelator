@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
 
 /** One row of docs/horse-benchmark-results.md. */
@@ -63,14 +64,16 @@ export function prerender(): Plugin {
     name: 'prerender',
     transformIndexHtml: {
       order: 'pre',
-      handler(html) {
+      handler(html, { server }) {
         const runs = horseRuns(doc('horse-benchmark-results.md'));
         const parts: Record<string, string> = {
           'structured-data': structuredData(runs), 'horse-count': String(runs.length), 'horse-cards': runs.map(card).join('\n            '), 'horse-rows': runs.map(row).join('\n                '), 'horse-prompt': escape(horsePrompt(doc('horse-benchmark.md'))),
           'horse-vendors': [...new Set(runs.map(run => run.vendor))].map(vendor => `<button type="button" data-vendor="${escape(vendor)}" aria-pressed="false">${escape(vendor)}</button>`).join(''),
           faq: FAQ.map(([question, answer], index) => `<details><summary data-t="faq${index + 1}q">${escape(question)}</summary><p data-t="faq${index + 1}a">${escape(answer)}</p></details>`).join('\n          '),
         };
-        return html.replace(/<!--([\w-]+)-->|%([\w-]+)%/g, (match, comment: string, inline: string) => parts[comment ?? inline] ?? match);
+        const page = html.replace(/<!--([\w-]+)-->|%([\w-]+)%/g, (match, comment: string, inline: string) => parts[comment ?? inline] ?? match);
+        // The build bundles the pictures; the development server hands them out from their folder outside the demo.
+        return server ? page.replaceAll('src="../docs/', `src="/@fs/${fileURLToPath(new URL('../docs/', import.meta.url)).replaceAll('\\', '/')}`) : page;
       },
     },
   };

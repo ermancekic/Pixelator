@@ -15,7 +15,7 @@ const GROUND: [number, number | null][] = [
   [24, 2], [4, 5], [4, 8], [14, 10], [20, null], [9, 2], [3, 4], [14, 2], [16, null], [9, 2], [30, 2], [12, 2],
 ];
 /** Floating ground: column, height of its surface, width, thickness. */
-const ISLANDS: [number, number, number, number][] = [[80, 10, 7, 2], [186, 7, 5, 2], [203, 12, 6, 2]];
+const ISLANDS: [number, number, number, number][] = [[80, 10, 7, 2], [186, 7, 5, 2], [206, 10, 4, 2]];
 
 export type EnemyKind = 'crumb' | 'smudge' | 'sharpener';
 export interface Platform { x: number; y: number; width: number; kind: 'pencil' | 'sketch'; painted: boolean; since: number; home: number; travel: number; speed: number; dx: number }
@@ -30,7 +30,7 @@ export interface Level {
   platforms: Platform[]; props: Prop[];
   spikes: { x: number; y: number }[]; springs: { x: number; y: number; open: number; used: number }[];
   jars: { x: number; y: number; lit: number }[]; pigments: { x: number; y: number; paint: number; taken: boolean }[];
-  hearts: { x: number; y: number; taken: boolean }[]; slimes: { x: number; y: number; look: number; free: number }[];
+  hearts: { x: number; y: number; taken: boolean }[]; slimes: { x: number; y: number; look: number; free: number; shot: number; still: number }[];
   enemies: { kind: EnemyKind; x: number; y: number }[]; hints: { x: number; y: number; id: HintId }[];
   arena: { left: number; right: number; floor: number }; start: { x: number; y: number };
 }
@@ -57,7 +57,7 @@ export function buildLevel(): Level {
     pencil(33, 5, 5), sketch(46, 1, 3), sketch(51, 2, 3),
     pencil(90, 4, 4), pencil(95, 6, 4), pencil(100, 4, 4), sketch(114, 5, 6),
     pencil(155, 9, 4, 3, 0.55), pencil(161, 7, 4, 2, 0.7), sketch(166, 5, 4),
-    sketch(198, 3, 3), sketch(202, 5, 3), sketch(206, 7, 3), sketch(210, 5, 2),
+    sketch(198, 3, 3), sketch(202, 5, 3), sketch(206, 4, 3), sketch(210, 3, 3),
     pencil(229, 6, 5), pencil(242, 6, 5),
   ];
 
@@ -65,20 +65,20 @@ export function buildLevel(): Level {
   const arc = (column: number, height: number, count: number, rise: number, spread = 1.4) => { for (let i = 0; i < count; i++) { const t = count > 1 ? i / (count - 1) * 2 - 1 : 0; pigments.push({ x: middle(column) + (i - (count - 1) / 2) * spread * TILE, y: at(height) - (1 - t * t) * rise * TILE - 8, paint: tint++ % 5, taken: false }); } };
   arc(11, 2, 3, 0); arc(28, 3, 5, 2.4); arc(35, 6, 3, 0); arc(47, 3, 3, 0.4); arc(52, 4, 3, 0.4); arc(64, 5, 3, 0); arc(70, 7, 3, 0); arc(77, 7, 4, 0, 0); arc(82, 12, 3, 0);
   arc(92, 6, 3, 0.3); arc(97, 8, 3, 0.3); arc(102, 6, 3, 0.3); arc(117, 7, 4, 0.3); arc(131, 7, 2, 0); arc(135, 10, 2, 0); arc(144, 12, 5, 0.8); arc(154, 11, 3, 0); arc(161, 9, 3, 0); arc(168, 7, 3, 0);
-  arc(177, 4, 3, 0.4); arc(181, 6, 2, 0); arc(188, 9, 3, 0); arc(199, 5, 2, 0); arc(203, 7, 2, 0); arc(207, 9, 2, 0); arc(206, 14, 3, 0);
+  arc(177, 4, 3, 0.4); arc(181, 6, 2, 0); arc(188, 9, 3, 0); arc(199, 5, 2, 0); arc(203, 7, 2, 0); arc(207, 6, 2, 0); arc(211, 5, 2, 0); arc(207, 12, 3, 0);
   pigments.forEach((item, index) => { if (item.x === middle(77)) item.y = at(6 + index % 4 * 1.5); });
 
   const props: Prop[] = [];
   const prop = (key: string, column: number, options: Partial<Prop> = {}) => props.push({ key, frame: 0, x: middle(column), y: top(column), flip: false, sway: 0, behind: true, ...options });
-  for (const column of [9, 32, 58, 85, 106, 139, 147, 173, 194, 220, 254]) prop('tree', column, { sway: 2.2, flip: hash(column) > 0.5 });
-  for (const column of [15, 41, 65, 88, 122, 131, 145, 176, 191, 215, 258]) prop('crayons', column, { flip: hash(column + 5) > 0.5 });
-  for (const column of [20, 39, 71, 108, 142, 182, 218]) prop('tubes', column, { flip: hash(column + 9) > 0.5 });
+  for (const column of [9, 33, 64, 85, 106, 139, 173, 220, 256]) prop('tree', column, { sway: 2.2, flip: hash(column) > 0.5 });
+  for (const column of [15, 69, 131, 146, 195]) prop('crayons', column, { flip: hash(column + 5) > 0.5 });
+  for (const column of [23, 142]) prop('tubes', column, { flip: hash(column + 9) > 0.5 });
   for (const column of [12, 42, 104]) if (surface[column] > 0) prop('sign', column);
   prop('easel', 3, { behind: true });
   for (let x = 1; x < columns - 1; x++) {
     if (surface[x] < 0 || surface[x - 1] !== surface[x] || surface[x + 1] !== surface[x]) continue;
     const roll = hash(x * 3.7);
-    if (roll < 0.62) prop('flora', x, { frame: roll < 0.3 ? Math.floor(roll / 0.15) : 2 + Math.floor((roll - 0.3) / 0.32 * 6), x: x * TILE + 4 + hash(x) * 8, sway: roll < 0.3 ? 1.3 : 0.8, flip: hash(x * 1.3) > 0.5, behind: hash(x * 2.1) > 0.35 });
+    if (roll < 0.42) prop('flora', x, { frame: roll < 0.24 ? Math.floor(roll / 0.12) : 2 + Math.floor((roll - 0.24) / 0.18 * 6), x: x * TILE + 4 + hash(x) * 8, sway: roll < 0.24 ? 1.3 : 0.8, flip: hash(x * 1.3) > 0.5 });
   }
 
   const foe = (kind: EnemyKind, column: number, lift = 0) => ({ kind, x: middle(column), y: (surface[column] < 0 ? at(2) : top(column)) - lift * TILE });
@@ -88,7 +88,7 @@ export function buildLevel(): Level {
     springs: [77, 126, 193].map(column => ({ x: middle(column), y: top(column), open: 0, used: -9 })),
     jars: [57, 124, 216].map(column => ({ x: middle(column), y: top(column), lit: 0 })),
     pigments, hearts: [{ x: middle(143), y: at(11) - 10, taken: false }, { x: middle(219), y: at(3) - 10, taken: false }],
-    slimes: [[36, 5], [84, 10], [149, 10], [188, 7], [206, 12]].map(([column, height], look) => ({ x: middle(column), y: at(height), look, free: 0 })),
+    slimes: [[36, 5], [84, 10], [149, 10], [188, 7], [208, 10]].map(([column, height], look) => ({ x: middle(column), y: at(height), look, free: 0, shot: 1.2 + look * 0.5, still: 9 })),
     enemies: [foe('crumb', 38), foe('crumb', 63), foe('crumb', 71), foe('smudge', 81, 4), foe('smudge', 97, 7), foe('sharpener', 107), foe('sharpener', 121), foe('crumb', 141), foe('smudge', 144, 4), foe('smudge', 162, 8), foe('crumb', 174), foe('crumb', 176), foe('sharpener', 184), foe('smudge', 187, 3), foe('crumb', 191)],
     hints: [{ x: middle(6), y: top(6), id: 'move' }, { x: middle(19), y: top(19), id: 'jump' }, { x: middle(33), y: top(33), id: 'paint' }, { x: middle(43), y: top(43), id: 'sketch' }, { x: middle(76), y: top(76), id: 'bounce' }, { x: middle(217), y: top(217), id: 'boss' }],
     arena: { left: 222 * TILE, right: 252 * TILE, floor: at(2) }, start: { x: middle(6), y: top(6) },

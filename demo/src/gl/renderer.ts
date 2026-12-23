@@ -1,11 +1,13 @@
 import { BLUR_FS, BRIGHT_FS, DISC_FS, DISC_VS, FULL_VS, LIGHT_FS, LIGHT_VS, SCREEN_FS, SPRITE_FS, SPRITE_VS, WORLD_FS } from './shaders';
 
 export const ATLAS_SIZE = 2048;
-/** How a pixel reacts to the paint mask: scenery waits for paint, actors always show color, water mirrors. */
-export const enum Paint { Scenery = 0, Water = 0.5, Always = 1 }
+/** How a pixel reacts to the paint mask: scenery waits for paint, decor and backdrop do too but step back, actors always show color, water mirrors. */
+export const enum Paint { Scenery = 0, Decor = 0.1, Backdrop = 0.25, Water = 0.5, Always = 1 }
+/** As sway: draws the bright rim of everything dangerous. */
+export const DANGER = 100;
 
 export interface Look { row?: number; paint?: number; flash?: number; sway?: number; rot?: number; mixRow?: number; mix?: number; alpha?: number }
-export interface Frame { camX: number; camY: number; time: number; tint: [number, number, number]; split: number; hurt: number; fade: number }
+export interface Frame { camX: number; camY: number; time: number; tint: [number, number, number]; split: number; hurt: number; fade: number; haze: number }
 
 interface Target { fbo: WebGLFramebuffer; tex: WebGLTexture; width: number; height: number }
 type Uniforms = Record<string, WebGLUniformLocation>;
@@ -99,7 +101,7 @@ export class Renderer {
     const width = Math.max(2, Math.round(canvas.clientWidth * ratio)); const height = Math.max(2, Math.round(canvas.clientHeight * ratio));
     if (canvas.width === width && canvas.height === height && this.scene) return false;
     canvas.width = width; canvas.height = height;
-    this.scale = Math.max(1, Math.min(Math.round(height / 270), Math.floor(width / 233)));
+    this.scale = Math.max(1, Math.min(Math.round(height / 270), Math.floor(width / 238)));
     this.width = Math.ceil(width / this.scale); this.height = Math.ceil(height / this.scale);
     for (const old of [this.scene, this.light, this.picture, this.glowA, this.glowB]) if (old) { gl.deleteTexture(old.tex); gl.deleteFramebuffer(old.fbo); }
     this.scene = this.createTarget(this.width, this.height, gl.RGBA8, gl.NEAREST); this.light = this.createTarget(this.width, this.height, gl.RGBA8, gl.NEAREST);
@@ -188,7 +190,7 @@ export class Renderer {
     }
     let u = this.bind(programs.world, this.picture, { u_scene: this.scene.tex, u_mask: this.mask.tex, u_light: this.light.tex });
     gl.uniform2f(u.u_view, this.width, this.height); gl.uniform2f(u.u_cam, frame.camX, frame.camY); gl.uniform2f(u.u_world, this.world.width, this.world.height);
-    gl.uniform1f(u.u_time, frame.time); gl.uniform1f(u.u_water, this.world.water); gl.uniform3fv(u.u_tint, frame.tint); this.full();
+    gl.uniform1f(u.u_time, frame.time); gl.uniform1f(u.u_water, this.world.water); gl.uniform1f(u.u_haze, frame.haze); gl.uniform3fv(u.u_tint, frame.tint); this.full();
     this.bind(programs.bright, this.glowA, { u_image: this.picture.tex }); this.full();
     for (const spread of [1, 2]) {
       u = this.bind(programs.blur, this.glowB, { u_image: this.glowA.tex }); gl.uniform2f(u.u_step, spread / this.glowA.width, 0); this.full();

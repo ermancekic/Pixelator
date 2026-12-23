@@ -103,7 +103,7 @@ export class Audio {
     else this.noise('highpass', 8200, 7600, 0.5, 0.035, 0.2 * level, time, this.sides[1]);
   }
 
-  sfx(name: 'jump' | 'double' | 'shoot' | 'splat' | 'pop' | 'pigment' | 'heart' | 'hurt' | 'spring' | 'jar' | 'slime' | 'platform' | 'splash' | 'roar' | 'slam' | 'rub' | 'throw' | 'clang' | 'win' | 'click' | 'brush' | 'wipe', pitch = 1): void {
+  sfx(name: 'jump' | 'double' | 'shoot' | 'splat' | 'pop' | 'pigment' | 'heart' | 'hurt' | 'spring' | 'jar' | 'slime' | 'platform' | 'splash' | 'roar' | 'slam' | 'rub' | 'throw' | 'clang' | 'win' | 'click' | 'brush' | 'wipe' | 'alert' | 'rainbow', pitch = 1): void {
     const { context } = this; if (!context || context.state !== 'running') return; const t = context.currentTime; const out = this.effects; const r = 0.94 + Math.random() * 0.12;
     switch (name) {
       case 'jump': this.tone('pulse', 240 * r, 520 * r, 0.14, 0.16, t, out); break;
@@ -125,6 +125,8 @@ export class Audio {
       case 'throw': this.noise('bandpass', 500, 1900, 1.4, 0.18, 0.35, t, out, 0.05); break;
       case 'clang': this.tone('square', 1250 * r, 1100, 0.07, 0.11, t, out); this.tone('triangle', 2030 * r, 1900, 0.16, 0.12, t, out); break;
       case 'win': [60, 64, 67, 72, 76, 79, 84].forEach((note, i) => { this.tone('pulse', hertz(note), 0, i === 6 ? 1.1 : 0.22, 0.15, t + i * 0.105, out, false, 0.004, i === 6); this.tone('triangle', hertz(note - 12), 0, i === 6 ? 1.1 : 0.22, 0.24, t + i * 0.105, out); }); break;
+      case 'alert': this.tone('square', 740, 0, 0.05, 0.07, t, out); this.tone('square', 990, 0, 0.09, 0.08, t + 0.06, out); break;
+      case 'rainbow': [72, 76, 79, 84, 88, 91, 96].forEach((note, i) => this.tone('pulse', hertz(note), hertz(note + 12), 0.2, 0.1, t + i * 0.045, out)); this.noise('bandpass', 800, 5200, 1.2, 0.5, 0.3, t, out, 0.1); break;
       case 'click': this.tone('pulse', 700, 1050, 0.05, 0.1, t, out); break;
       case 'brush': this.noise('bandpass', 1500 * r * pitch, 3200 * pitch, 1.6, 0.12, 0.12, t, out, 0.03); break;
       case 'wipe': this.noise('bandpass', 420, 1600, 1.1, 1.1, 0.5, t, out, 0.25); break;
