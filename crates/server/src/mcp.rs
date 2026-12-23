@@ -42,7 +42,8 @@ pub fn artist_guide() -> Value {
 pub struct ToolContext<'a> {
     pub store: &'a Store,
     pub export_dir: &'a Path,
-    pub base_url: &'a str,
+    /// Where the service serves downloads; None without one.
+    pub base_url: Option<&'a str>,
 }
 
 /// A failed request as clients see it: {code, message, status, operationIndex?}.

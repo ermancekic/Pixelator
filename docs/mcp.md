@@ -1,6 +1,8 @@
 # Connect MCP
 
-Pixelator must be running via `npm start`; the MCP server must be switched on.
+There are two ways: over HTTP to the running app, or [headless over stdio](#headless-over-stdio), where the client starts Pixelator itself.
+
+Over HTTP, Pixelator must be running via `npm start` and the MCP server must be switched on.
 
 ## Codex and Claude Code
 
@@ -28,19 +30,28 @@ This repository includes the [workspace configuration](../.agents/mcp_config.jso
 
 Keep existing servers and run **Refresh**. See the [Antigravity MCP documentation](https://antigravity.google/docs/mcp).
 
-## Stdio bridge
+## Headless over stdio
 
-For clients that only start local commands, or that lose the HTTP session after a Pixelator restart or five idle minutes, connect through the bridge instead. It forwards stdio to the running service and opens a new session on its own. Pixelator must still be running.
+For agents only: no editor, no running service, no open port and no Node.js. Build once with Rust; the client then starts and stops Pixelator itself.
 
 ```powershell
+cargo build --release -p pixelator
+
 # Claude Code
-claude mcp add --scope user pixelator -- cmd /c npm --prefix C:\path\to\Pixelator run -s mcp:stdio
+claude mcp add --scope user pixelator -- C:\path\to\Pixelator\target\release\pixelator.exe stdio
 
 # Codex
-codex mcp add pixelator -- cmd /c npm --prefix C:\path\to\Pixelator run -s mcp:stdio
+codex mcp add pixelator -- C:\path\to\Pixelator\target\release\pixelator.exe stdio
 ```
 
-On macOS and Linux leave out `cmd /c`. `-s` keeps npm's own output off the protocol stream. After `npm run build`, the built service starts faster as the bridge itself: `C:\path\to\Pixelator\target\release\pixelator.exe stdio`. `PIXELATOR_URL` changes the service address (local addresses only).
+Other clients take the same as `"command"` and `"args": ["stdio"]`. With Node.js installed, `npm --prefix C:\path\to\Pixelator run -s mcp:stdio` builds and starts it in one step (behind `cmd /c` on Windows).
+
+- All tools work as over HTTP. `export_asset` returns file paths without download links.
+- Projects live in the same [data folder](storage.md) the app uses; `PIXELATOR_DATA_DIR` selects another.
+- Several agents can work at the same time. Each takes the database for one message; the others wait their turn, up to 30 seconds.
+- The app can start and stop at any time. While it runs, messages go through it, so the editor shows the agent and its changes live, and its MCP switch applies. As with every start of the app, active runs become interrupted; `resume_run` continues them.
+- A run whose client was closed stays active and continues with its `runId`.
+- `PIXELATOR_URL` connects to one particular service instead (local addresses only) and never opens the database itself.
 
 ## Tools for agents
 

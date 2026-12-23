@@ -1,8 +1,10 @@
-//! Port of tests/stdio.test.ts: the stdio bridge, the real binary, against a scripted MCP endpoint and against the app.
+//! MCP over stdio, the real binary: on the database itself without a service, and as the bridge against a scripted MCP
+//! endpoint and against the app (the bridge tests are a port of tests/stdio.test.ts).
 mod common;
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::process::{Child, Command, Stdio};
+use std::path::Path;
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -11,6 +13,8 @@ use axum::extract::State;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use common::*;
+use pixelator::server::{Options, create_app};
+use pixelator::store::announce_service;
 use serde_json::{Map, Value, json};
 
 /// The bridge process; killed when dropped, as the TypeScript test killed it in finally.
@@ -345,4 +349,199 @@ async fn shows_antigravity_over_stdio_as_connected_and_removes_its_session_when_
         "antigravity",
     )
     .await;
+}
+
+/// An agent over stdio that only knows the data folder.
+struct Agent {
+    bridge: Bridge,
+    stdin: ChildStdin,
+    stdout: BufReader<ChildStdout>,
+    requests: i64,
+}
+
+impl Agent {
+    fn start(data_dir: &Path) -> Agent {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_pixelator"))
+            .arg("stdio")
+            .env("PIXELATOR_DATA_DIR", data_dir)
+            .env_remove("PIXELATOR_URL")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("the pixelator binary");
+        let mut agent = Agent {
+            stdin: child.stdin.take().unwrap(),
+            stdout: BufReader::new(child.stdout.take().unwrap()),
+            bridge: Bridge(child),
+            requests: 0,
+        };
+        let initialized = agent.request("initialize", json!({ "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "claude-code", "version": "1" } }));
+        assert_eq!(initialized["protocolVersion"], "2025-06-18");
+        assert_eq!(initialized["serverInfo"]["name"], "pixelator");
+        writeln!(
+            agent.stdin,
+            "{}",
+            json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })
+        )
+        .unwrap();
+        agent
+    }
+
+    #[track_caller]
+    fn request(&mut self, method: &str, params: Value) -> Value {
+        self.requests += 1;
+        let request =
+            json!({ "jsonrpc": "2.0", "id": self.requests, "method": method, "params": params });
+        writeln!(self.stdin, "{request}").unwrap();
+        let mut line = String::new();
+        self.stdout.read_line(&mut line).unwrap();
+        let answer: Value = serde_json::from_str(&line).expect("a JSON line");
+        assert_eq!(answer["id"], self.requests, "{answer}");
+        assert!(answer.get("error").is_none(), "{answer}");
+        answer["result"].clone()
+    }
+
+    /// tools/call that must succeed, the raw tool result.
+    #[track_caller]
+    fn call(&mut self, name: &str, arguments: Value) -> Value {
+        let result = self.request(
+            "tools/call",
+            json!({ "name": name, "arguments": arguments }),
+        );
+        assert_ne!(result["isError"], json!(true), "{}", result["content"]);
+        result
+    }
+
+    /// The structured content of tools/call.
+    #[track_caller]
+    fn data(&mut self, name: &str, arguments: Value) -> Value {
+        self.call(name, arguments)["structuredContent"].clone()
+    }
+
+    #[track_caller]
+    fn new_project(&mut self, name: &str) -> Value {
+        self.data("create_project", json!({ "name": name }))["id"].clone()
+    }
+
+    #[track_caller]
+    fn project_names(&mut self) -> Vec<String> {
+        let listed = self.data("list_projects", json!({}));
+        let mut names = listed["projects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|project| project["name"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>();
+        names.sort();
+        names
+    }
+}
+
+#[test]
+fn draws_a_whole_run_without_a_service_and_exits_when_stdin_closes() {
+    let data = TempDir::new("pixelator-headless-");
+    let mut agent = Agent::start(data.path());
+    let project = agent.new_project("Headless");
+    let run = agent.data(
+        "start_run",
+        json!({ "projectId": project, "prompt": "Red block" }),
+    );
+    let created = agent.data("create_asset", json!({ "projectId": project, "runId": run["id"], "name": "Block", "type": "prop", "width": 8, "height": 8 }));
+    let asset = &created["asset"]["id"];
+    let layer = &created["revision"]["document"]["layers"][0]["id"];
+    let drawn = agent.data(
+        "apply_operations",
+        json!({
+            "assetId": asset, "runId": run["id"], "expectedRevision": created["revision"]["id"], "requestId": "block",
+            "editScope": { "layerIds": [layer] },
+            "operations": [{ "op": "rect", "layerId": layer, "x": 1, "y": 1, "width": 6, "height": 6, "color": 1, "filled": true }],
+        }),
+    );
+    let seen = agent.call(
+        "inspect_asset",
+        json!({ "assetId": asset, "runId": run["id"], "scale": 1, "background": "none" }),
+    );
+    let image = image_of(&seen);
+    assert_eq!((image.width, image.height), (8, 8));
+    agent.data("record_review", json!({ "runId": run["id"], "revisionId": drawn["revisionId"], "observations": "A plain block with a one pixel margin.", "issues": [] }));
+    let finished = agent.data(
+        "finish_run",
+        json!({ "runId": run["id"], "status": "completed" }),
+    );
+    assert_eq!(finished["status"], "completed");
+
+    // No service, so no download links; the file itself is there.
+    let exported = agent.data("export_asset", json!({ "assetId": asset }));
+    assert!(exported.get("downloadUrl").is_none(), "{exported}");
+    assert!(
+        exported["files"][0].get("downloadUrl").is_none(),
+        "{exported}"
+    );
+    let path = Path::new(exported["path"].as_str().unwrap());
+    assert!(path.starts_with(data.join("exports")), "{exported}");
+    assert_eq!(read_png(&std::fs::read(path).unwrap()).width, 8);
+
+    let Agent {
+        mut bridge, stdin, ..
+    } = agent;
+    drop(stdin);
+    assert_eq!(bridge.0.wait().unwrap().code(), Some(0));
+}
+
+#[test]
+fn agents_without_a_service_share_the_database_and_keep_their_runs() {
+    let data = TempDir::new("pixelator-headless-");
+    let mut first = Agent::start(data.path());
+    let project = first.new_project("Shared");
+    let run = first.data(
+        "start_run",
+        json!({ "projectId": project, "prompt": "Shared run" }),
+    );
+    std::thread::scope(|scope| {
+        for index in 0..3 {
+            let folder = data.path();
+            scope.spawn(move || {
+                let mut agent = Agent::start(folder);
+                for step in 0..5 {
+                    agent.new_project(&format!("Agent {index} step {step}"));
+                }
+            });
+        }
+        for _ in 0..10 {
+            first.project_names();
+        }
+    });
+    assert_eq!(first.project_names().len(), 16);
+    let run = first.data("get_run", json!({ "runId": run["id"] }));
+    assert_eq!(run["status"], "active");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn moves_to_a_service_that_starts_and_back_to_the_database_when_it_stops() {
+    let data = TempDir::new("pixelator-headless-");
+    let mut agent = Agent::start(data.path());
+    agent.new_project("Before");
+
+    let (router, state) = create_app(Options {
+        data_dir: data.path().to_path_buf(),
+        database_path: None,
+        port: PORT,
+        web_dir: None,
+    })
+    .expect("app");
+    let server = listen(router, state.clone()).await;
+    let port = server.port;
+    announce_service(data.join("pixelator.sqlite").to_str().unwrap(), port).unwrap();
+    agent.new_project("During");
+    assert_eq!(agent.project_names(), ["Before", "During"]);
+    let status = http_request(port, "GET", "/api/mcp/status", &[], &[]).await;
+    assert_match(
+        &status.json(),
+        &json!({ "toolCalls": 2, "agents": { "claude": { "connected": true, "sessions": 1 } } }),
+    );
+
+    server.close().await;
+    drop(state);
+    agent.new_project("After");
+    assert_eq!(agent.project_names(), ["After", "Before", "During"]);
 }

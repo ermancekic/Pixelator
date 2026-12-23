@@ -1,8 +1,9 @@
-//! pixelator: the local service (default), "stdio" for the MCP bridge, "compact" to pack old revisions.
+//! pixelator: the local service (default), "stdio" for agents over stdin and stdout, with or without that service,
+//! "compact" to pack old revisions.
 use std::path::PathBuf;
 
 use pixelator::server::{self, DEFAULT_PORT, Options};
-use pixelator::store::Store;
+use pixelator::store::{Store, announce_service};
 
 fn data_dir() -> PathBuf {
     match std::env::var("PIXELATOR_DATA_DIR") {
@@ -27,8 +28,10 @@ fn port() -> Result<u16, String> {
 async fn serve() -> Result<(), String> {
     let port = port()?;
     let root = server::root_dir();
+    let data_dir = data_dir();
+    let database = data_dir.join("pixelator.sqlite");
     let options = Options {
-        data_dir: data_dir(),
+        data_dir,
         database_path: None,
         port,
         web_dir: Some(root.join("dist").join("web")),
@@ -37,6 +40,7 @@ async fn serve() -> Result<(), String> {
         .await
         .map_err(|error| format!("Cannot listen on 127.0.0.1:{port}: {error}"))?;
     let (app, state) = server::create_app(options).map_err(|error| error.to_string())?;
+    announce_service(&database.to_string_lossy(), port).map_err(|error| error.to_string())?;
     println!("Pixelator listening at http://127.0.0.1:{port}");
     server::spawn_session_cleanup(state.clone());
     let stopping = state.clone();
@@ -75,7 +79,8 @@ fn compact() -> Result<(), String> {
         return Err(format!("No database at {}.", path.display()));
     }
     let megabytes = |bytes: i64| format!("{:.1} MB", bytes as f64 / 1_048_576.0);
-    let store = Store::open(&path.to_string_lossy()).map_err(|error| error.to_string())?;
+    let store =
+        Store::open_when_free(&path.to_string_lossy()).map_err(|error| error.to_string())?;
     let (revisions, before, after) = store.compact().map_err(|error| error.to_string())?;
     println!(
         "{}: packed {revisions} revisions, {} -> {}.",
@@ -94,7 +99,7 @@ fn main() {
             .build()
             .map_err(|error| error.to_string())
             .and_then(|runtime| runtime.block_on(serve())),
-        "stdio" => pixelator::stdio::run(),
+        "stdio" => pixelator::stdio::run(&data_dir()),
         "compact" => compact(),
         other => Err(format!(
             "Unknown command {other}. Use serve (default), stdio or compact."

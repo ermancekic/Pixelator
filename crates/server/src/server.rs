@@ -535,7 +535,7 @@ pub fn create_app(options: Options) -> Result<(Router, Shared), AppError> {
         .database_path
         .clone()
         .unwrap_or_else(|| options.data_dir.join("pixelator.sqlite"));
-    let mut store = Store::open(&database.to_string_lossy())?;
+    let mut store = Store::open_when_free(&database.to_string_lossy())?;
     let (events, _) = broadcast::channel(256);
     let sender = events.clone();
     store.on_change(Box::new(move |event| {
@@ -1432,7 +1432,7 @@ async fn mcp_post(
         let context = ToolContext {
             store,
             export_dir: &export_dir,
-            base_url: &base_url,
+            base_url: Some(&base_url),
         };
         Ok(messages
             .iter()

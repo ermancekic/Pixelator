@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use flate2::Compression;
 use flate2::read::GzDecoder;
@@ -86,6 +87,9 @@ pub fn parse_as<T: serde::de::DeserializeOwned>(
         .map_err(|error| AppError::new("INVALID_INPUT", format!(": {error}")))?;
     Ok((typed, value))
 }
+
+/// The error code while another process holds the database.
+pub const IN_USE: &str = "DATABASE_IN_USE";
 
 pub const INTERNAL_MESSAGE: &str = "An internal error occurred. Details are in the server log.";
 
@@ -394,8 +398,59 @@ pub struct Store {
     listener: Option<ChangeListener>,
 }
 
+/// The file beside the database that names the port of the service working on it.
+fn service_file(path: &str) -> String {
+    format!("{path}.port")
+}
+
+/// Tells agents over stdio where the service that has this database open listens. Call it as the database's owner.
+pub fn announce_service(path: &str, port: u16) -> std::io::Result<()> {
+    std::fs::write(service_file(path), port.to_string())
+}
+
+/// The port of the service that has this database open, as far as one announced itself.
+pub fn service_port(path: &str) -> Option<u16> {
+    std::fs::read_to_string(service_file(path))
+        .ok()?
+        .parse()
+        .ok()
+}
+
 impl Store {
+    /// Opens the database for a service: runs its predecessor left active become interrupted.
     pub fn open(path: &str) -> StoreResult<Store> {
+        let store = Store::open_between(path)?;
+        for run in store.list_runs()? {
+            if run.status == RunStatus::Active {
+                store.put_run(&ArtistRun {
+                    status: RunStatus::Interrupted,
+                    updated_at: now(),
+                    ..run
+                })?;
+            }
+        }
+        Ok(store)
+    }
+
+    /// Like `open`, but waits up to ten seconds for agents without a service, who take the database for one message at
+    /// a time.
+    pub fn open_when_free(path: &str) -> StoreResult<Store> {
+        let started = Instant::now();
+        loop {
+            match Store::open(path) {
+                Err(error)
+                    if error.code == IN_USE && started.elapsed() < Duration::from_secs(10) =>
+                {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                other => return other,
+            }
+        }
+    }
+
+    /// Opens the database for one message of an agent without a service. Active runs stay active, because their agents
+    /// go on with the next message.
+    pub fn open_between(path: &str) -> StoreResult<Store> {
         let (db, owner) = if path == ":memory:" {
             (sql(Connection::open_in_memory())?, None)
         } else {
@@ -411,12 +466,13 @@ impl Store {
                 .open(format!("{path}.lock"))
                 .map_err(internal)?;
             owner.try_lock().map_err(|error| match error {
-                std::fs::TryLockError::WouldBlock => AppError::new(
-                    "DATABASE_IN_USE",
-                    "Another Pixelator process is using this database.",
-                ),
+                std::fs::TryLockError::WouldBlock => {
+                    AppError::new(IN_USE, "Another Pixelator process is using this database.")
+                }
                 std::fs::TryLockError::Error(err) => internal(err),
             })?;
+            // Whoever announced itself here has stopped, or the lock would be taken.
+            let _ = std::fs::remove_file(service_file(path));
             (sql(Connection::open(path))?, Some(owner))
         };
         sql(db.execute_batch(
@@ -460,15 +516,6 @@ impl Store {
             sql(store.db.execute_batch("PRAGMA user_version=2"))?;
             Ok(())
         })?;
-        for run in store.list_runs()? {
-            if run.status == RunStatus::Active {
-                store.put_run(&ArtistRun {
-                    status: RunStatus::Interrupted,
-                    updated_at: now(),
-                    ..run
-                })?;
-            }
-        }
         Ok(store)
     }
 

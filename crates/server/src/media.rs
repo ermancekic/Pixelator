@@ -824,19 +824,19 @@ pub fn export_asset(ctx: &ToolContext, input: Value) -> Result<Value, AppError> 
         .iter()
         .zip(&pending)
         .map(|(file, path)| {
-            json!({
-                "path": path_text(&path.target),
-                "downloadUrl": format!("{}{}", ctx.base_url, file.url(&link))
-            })
+            let mut entry = json!({ "path": path_text(&path.target) });
+            if let Some(base_url) = ctx.base_url {
+                entry["downloadUrl"] = json!(format!("{base_url}{}", file.url(&link)));
+            }
+            entry
         })
         .collect::<Vec<_>>();
-    Ok(json!({
-        "assetId": detail.asset.id,
-        "revisionId": detail.revision.id,
-        "path": written[0]["path"],
-        "downloadUrl": written[0]["downloadUrl"],
-        "files": written,
-    }))
+    let mut out = json!({ "assetId": detail.asset.id, "revisionId": detail.revision.id });
+    if let (Value::Object(out), Value::Object(first)) = (&mut out, &written[0]) {
+        out.extend(first.clone());
+    }
+    out["files"] = json!(written);
+    Ok(out)
 }
 
 fn path_text(path: &Path) -> String {
