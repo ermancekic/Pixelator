@@ -6,7 +6,7 @@ import type { TraceStep } from './art/trace';
 import { ICONS } from './icons';
 import { onLanguage, t } from './i18n';
 
-const SHOWN = ['dab', 'eraser', 'tree', 'logo', 'slime', 'crayons', 'smudge', 'sharpener', 'mountains', 'jar', 'crumb', 'easel', 'hills', 'ground', 'forest', 'clouds', 'bounce', 'sun', 'splat', 'tubes', 'sketch', 'pencil', 'flora', 'sign', 'pigment', 'decal', 'wave', 'shot', 'heart', 'chunk', 'spark', 'dust', 'bird', 'spikes', 'sky', 'cursor', 'font'];
+const SHOWN = ['dab', 'eraser', 'tree', 'sleeper', 'logo', 'slime', 'crayons', 'smudge', 'sharpener', 'mountains', 'jar', 'crumb', 'easel', 'hills', 'ground', 'forest', 'clouds', 'bounce', 'sun', 'splat', 'tubes', 'sketch', 'pencil', 'flora', 'sign', 'pigment', 'decal', 'wave', 'shot', 'heart', 'chunk', 'spark', 'dust', 'bird', 'spikes', 'sky', 'cursor', 'font'];
 const RGB = PALETTE.map(hex => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16)));
 
 /** Palette indices as an image, optionally with other colors. */

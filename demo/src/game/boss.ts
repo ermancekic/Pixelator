@@ -1,19 +1,24 @@
-import { Paint } from '../gl/renderer';
+import { DANGER, Paint } from '../gl/renderer';
 import { spawnEnemy } from './enemies';
 import type { Game } from './game';
 import { TILE } from './level';
 import { ROW } from './looks';
 
-type State = 'enter' | 'idle' | 'wind' | 'leap' | 'slam' | 'rub' | 'throw' | 'dizzy' | 'defeat' | 'gone';
+type State = 'enter' | 'idle' | 'wind' | 'leap' | 'slam' | 'rub' | 'throw' | 'dizzy' | 'rage' | 'defeat' | 'gone';
 interface Hazard { kind: 'chunk' | 'wave'; x: number; y: number; vx: number; vy: number; life: number }
+
+/** Seconds he crouches before he scrubs across the arena. */
+const WINDUP = 0.45;
 
 /** The Eraser: leaps, scrubs the arena grey and throws chunks. Its body shows the damage as splashes of color. */
 export class Boss {
-  readonly max = 60; hp = this.max; x: number; y: number; vx = 0; vy = 0; dir = -1; state: State = 'enter'; time = 0; hurt = 9; hazards: Hazard[] = []; private turn = 0; private flood = 0; private stained = 0;
+  readonly max = 85; hp = this.max; x: number; y: number; vx = 0; vy = 0; dir = -1; state: State = 'enter'; time = 0; hurt = 9; hazards: Hazard[] = []; private turn = 0; private flood = 0; private stained = 0; private raged = false;
   constructor(private readonly arena: { left: number; right: number; floor: number }) { this.x = arena.right - 96; this.y = arena.floor - 330; }
 
   get beaten(): boolean { return this.state === 'defeat' || this.state === 'gone'; }
   get gone(): boolean { return this.state === 'gone'; }
+  /** Dizzy he is harmless, and his bright rim goes out. */
+  private get dangerous(): boolean { return !this.beaten && this.state !== 'dizzy'; }
   private get angry(): boolean { return this.hp < this.max * 0.5; }
   private go(state: State): void { this.state = state; this.time = 0; }
   hitBy(x: number, y: number): boolean { return !this.beaten && this.state !== 'enter' && Math.abs(x - this.x) < 41 && y < this.y && y > this.y - 80; }
@@ -22,7 +27,8 @@ export class Boss {
     if (this.beaten) return;
     this.hp -= this.state === 'dizzy' ? amount * 2 : amount; this.hurt = 0; game.jolt(1.2, 0.012);
     for (let i = 0; i < 5; i++) game.drop(this.x + (Math.random() - 0.5) * 50, this.y - 30 - Math.random() * 40, (Math.random() - 0.5) * 200, -60 - Math.random() * 140, [10, 11, 30][i % 3], 0.7, 3);
-    if (this.hp <= 0) { this.hp = 0; this.hazards = []; this.go('defeat'); this.vx = 0; game.jolt(9, 0.25); game.audio.play(null); game.audio.sfx('roar'); game.enemies = []; }
+    if (this.hp <= 0) { this.hp = 0; this.hazards = []; this.go('defeat'); this.vx = 0; game.jolt(9, 0.25); game.audio.play(null); game.audio.sfx('roar'); game.enemies = []; return; }
+    if (this.angry && !this.raged && this.y >= this.arena.floor) { this.raged = true; this.vx = 0; this.go('rage'); game.audio.sfx('roar'); }
   }
 
   step(game: Game, dt: number): void {
@@ -35,7 +41,7 @@ export class Boss {
         break;
       case 'idle':
         this.dir = Math.sign(player.x - this.x) || this.dir; this.vx = 0;
-        if (this.time > 0.75 * quick) this.go((['wind', 'throw', 'rub', 'wind', 'rub', 'throw'] as State[])[this.turn++ % 6]);
+        if (this.time > 0.75 * quick) { this.go((['wind', 'throw', 'rub', 'wind', 'rub', 'throw'] as State[])[this.turn++ % 6]); audio.sfx('alert'); }
         break;
       case 'wind':
         this.dir = Math.sign(player.x - this.x) || this.dir;
@@ -47,7 +53,7 @@ export class Boss {
         break;
       case 'slam': if (this.time > 0.36) this.go(this.turn % 3 === 0 ? 'dizzy' : 'idle'); break;
       case 'rub': {
-        if (this.time < 0.3) { this.vx = 0; break; }
+        if (this.time < WINDUP) { this.vx = 0; break; }
         const before = this.x; this.vx = this.dir * (this.angry ? 250 : 195); this.x += this.vx * dt;
         if (Math.floor(before / 16) !== Math.floor(this.x / 16)) { game.rubOut(this.x + this.dir * 26, floor - 8, 40); game.rubOut(this.x, floor - 58, 42); audio.sfx('rub'); game.jolt(1.4); game.drop(this.x + this.dir * 40, floor - 4, this.dir * 120, -130 - Math.random() * 90, [10, 11, 30][Math.floor(Math.random() * 3)], 0.7, 3); }
         if (this.x < left + 46 || this.x > right - 46) { this.x = Math.max(left + 46, Math.min(right - 46, this.x)); this.dir *= -1; game.jolt(5); audio.sfx('slam'); this.go(this.angry && this.turn % 2 ? 'idle' : 'dizzy'); }
@@ -59,7 +65,12 @@ export class Boss {
         if (this.time > 0.75 * quick) this.go('idle');
         break;
       }
-      case 'dizzy': if (this.time > (this.angry ? 1.1 : 1.5)) { this.go('idle'); if (this.angry && game.enemies.length < 2) for (const side of [-1, 1]) game.enemies.push(spawnCrumb(this.x + side * 60, floor)); } break;
+      case 'dizzy': if (this.time > (this.angry ? 1.1 : 1.5)) this.go('idle'); break;
+      case 'rage':
+        // Half beaten he roars, rubs a wide hole into the colors and calls two crumbs.
+        game.jolt(3); if (this.time > 0.4 && this.time - dt <= 0.4) { game.rubOut(this.x, floor - 40, 170, 0.5); for (const side of [-1, 1]) game.enemies.push(spawnCrumb(this.x + side * 60, floor)); }
+        if (this.time > 1) this.go('idle');
+        break;
       case 'defeat': this.collapse(game, dt); break;
       case 'gone': return;
     }
@@ -70,7 +81,7 @@ export class Boss {
       if (Math.abs(hazard.x - player.x) < 14 && player.y > hazard.y - (hazard.kind === 'wave' ? 17 : 10) && player.y - 26 < hazard.y + 6) game.hurtPlayer(hazard.x);
     }
     this.hazards = this.hazards.filter(hazard => hazard.life > 0);
-    if (!this.beaten && this.state !== 'dizzy' && Math.abs(player.x - this.x) < 40 && player.y > this.y - 70 && player.y - 24 < this.y) game.hurtPlayer(this.x);
+    if (this.dangerous && Math.abs(player.x - this.x) < 40 && player.y > this.y - 70 && player.y - 24 < this.y) game.hurtPlayer(this.x);
   }
 
   private land(game: Game, radius: number): void { game.jolt(8, 0.05); game.audio.sfx('slam'); game.rubOut(this.x, this.arena.floor - 20, radius, 0.2); for (let i = 0; i < 22; i++) game.drop(this.x + (Math.random() - 0.5) * 90, this.arena.floor - 3, (Math.random() - 0.5) * 420, -60 - Math.random() * 230, [10, 11, 30, 31][i % 4], 0.9, 3); game.effect('dust', 'puff', this.x - 44, this.arena.floor - 8); game.effect('dust', 'puff', this.x + 44, this.arena.floor - 8); }
@@ -83,14 +94,20 @@ export class Boss {
   }
 
   draw(game: Game, cx: number, cy: number): void {
-    const { atlas } = game;
+    const { atlas, renderer } = game; const { floor, left, right } = this.arena; const blink = Math.floor(game.time * 14) % 2 ? 0.9 : 0.45;
+    // Red marks on the ground show where he and his chunks come down.
+    const mark = (x: number, wide: number) => renderer.rect(Math.round(x - wide / 2 - cx), floor - cy, wide, 3, 9, { paint: Paint.Always, alpha: blink });
+    const landing = (y: number, vy: number, pull: number) => (-vy + Math.sqrt(Math.max(0, vy * vy + 2 * pull * (floor - y)))) / pull;
+    if (this.state === 'leap' || this.state === 'enter') mark(Math.max(left + 44, Math.min(right - 44, this.x + this.vx * landing(this.y, this.vy, 940))), 88);
+    for (const hazard of this.hazards) if (hazard.kind === 'chunk') mark(hazard.x + hazard.vx * landing(hazard.y, hazard.vy, 700), 18);
     if (this.state !== 'gone') {
-      const tag = this.state === 'enter' ? 'fall' : this.state === 'leap' ? this.vy < 40 ? 'leap' : 'fall' : this.state === 'rub' && this.time < 0.3 ? 'wind' : this.hurt < 0.07 && (this.state === 'idle' || this.state === 'dizzy') ? 'hurt' : this.state;
+      const tag = this.state === 'enter' || this.state === 'rage' ? 'fall' : this.state === 'leap' ? this.vy < 40 ? 'leap' : 'fall' : this.state === 'rub' && this.time < WINDUP ? 'wind' : this.hurt < 0.07 && (this.state === 'idle' || this.state === 'dizzy') ? 'hurt' : this.state;
       const once = tag === 'slam' || tag === 'throw' || tag === 'wind'; const frame = tag === 'defeat' ? atlas.frameAt('eraser', 'defeat', Math.min(this.time * 0.28, 0.55), false) : atlas.frameAt('eraser', tag, this.time, !once);
       const tremble = this.state === 'defeat' ? Math.round((Math.random() - 0.5) * 4) : 0;
-      atlas.stand('eraser', frame, this.x - cx + tremble, this.y - cy, this.dir < 0, { paint: Paint.Always, flash: Math.max(0, 0.75 - this.hurt * 11), mixRow: ROW.bossPainted, mix: this.stained * 0.86 });
+      atlas.stand('eraser', frame, this.x - cx + tremble, this.y - cy, this.dir < 0, { paint: Paint.Always, flash: Math.max(0, 0.75 - this.hurt * 11), mixRow: ROW.bossPainted, mix: this.stained * 0.86, sway: this.dangerous ? DANGER : 0 });
+      const warns = this.state === 'wind' || this.state === 'rub' && this.time < WINDUP || this.state === 'throw' && this.time < 0.17; if (warns && game.type) game.type.draw('!', this.x - cx - 3, this.y - cy - 108, ROW.gold, true, 3);
     }
-    for (const hazard of this.hazards) if (hazard.kind === 'chunk') atlas.draw('chunk', atlas.frameAt('chunk', 'tumble', game.time), hazard.x - 8 - cx, hazard.y - 8 - cy, hazard.vx < 0, { paint: Paint.Always }); else atlas.stand('wave', atlas.frameAt('wave', 'wave', game.time), hazard.x - cx, hazard.y - cy, hazard.vx < 0, { paint: Paint.Always });
+    for (const hazard of this.hazards) if (hazard.kind === 'chunk') atlas.draw('chunk', atlas.frameAt('chunk', 'tumble', game.time), hazard.x - 8 - cx, hazard.y - 8 - cy, hazard.vx < 0, { paint: Paint.Always, sway: DANGER }); else atlas.stand('wave', atlas.frameAt('wave', 'wave', game.time), hazard.x - cx, hazard.y - cy, hazard.vx < 0, { paint: Paint.Always, sway: DANGER });
   }
 }
 

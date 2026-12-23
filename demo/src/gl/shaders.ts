@@ -25,6 +25,11 @@ in vec2 v_src; flat in vec4 v_atlas; flat in vec4 v_look; flat in vec4 v_more;
 uniform usampler2D u_atlas; uniform sampler2D u_palette; uniform float u_time;
 out vec4 o_color;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+uint pick(ivec2 p, ivec2 size){
+  if (p.x < 0 || p.y < 0 || p.x >= size.x || p.y >= size.y) return 0u;
+  if (v_atlas.z < 0.) p.x = size.x - 1 - p.x;
+  return texelFetch(u_atlas, ivec2(v_atlas.xy) + p, 0).r;
+}
 float blob(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 void main(){
@@ -32,10 +37,14 @@ void main(){
   if (v_atlas.z == 0.) index = uint(v_atlas.x);
   else {
     ivec2 size = ivec2(abs(v_atlas.z), v_atlas.w); ivec2 p = ivec2(floor(v_src));
-    if (v_look.w != 0.) { float lift = 1. - (float(p.y) + .5) / float(size.y); p.x += int(round(v_look.w * lift * lift)); }
-    if (p.x < 0 || p.y < 0 || p.x >= size.x || p.y >= size.y) discard;
-    if (v_atlas.z < 0.) p.x = size.x - 1 - p.x;
-    index = texelFetch(u_atlas, ivec2(v_atlas.xy) + p, 0).r;
+    bool danger = v_look.w > 50.;
+    if (v_look.w != 0. && !danger) { float lift = 1. - (float(p.y) + .5) / float(size.y); p.x += int(round(v_look.w * lift * lift)); }
+    index = pick(p, size);
+    // Everything that hurts carries a bright rim around its dark outline.
+    if (index == 0u && danger) {
+      if ((pick(p + ivec2(1, 0), size) | pick(p - ivec2(1, 0), size) | pick(p + ivec2(0, 1), size) | pick(p - ivec2(0, 1), size)) == 0u) discard;
+      o_color = vec4(1., .95, .8, v_look.y); return;
+    }
   }
   if (index == 0u) discard;
   if (v_more.w < 1. && bayer(ivec2(gl_FragCoord.xy)) >= v_more.w) discard;
@@ -86,14 +95,20 @@ out vec2 v_uv; void main(){ vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2
 /** Joins color, unpainted slate, water reflections and light. */
 export const WORLD_FS = HEAD + BAYER + `
 in vec2 v_uv; out vec4 o_color;
-uniform sampler2D u_scene, u_mask, u_light; uniform vec2 u_view, u_cam, u_world; uniform float u_time, u_water; uniform vec3 u_tint;
+uniform sampler2D u_scene, u_mask, u_light; uniform vec2 u_view, u_cam, u_world; uniform float u_time, u_water, u_haze; uniform vec3 u_tint;
 vec3 slate(vec3 c){
   float l = dot(c, vec3(.3, .55, .15));
   l = floor(clamp(l * 1.05, 0., 1.) * 9. + .5) / 9.;
   return mix(vec3(.105, .115, .165), vec3(.80, .82, .87), pow(l, 1.15));
 }
 float paintAt(vec2 world){ return texture(u_mask, world / u_world).r; }
-vec3 look(vec4 s, float m){ return s.a > .9 ? s.rgb * mix(vec3(1.), u_tint, .4) : m > .5 ? s.rgb * u_tint : slate(s.rgb) * mix(vec3(1.), u_tint, .5); }
+/** Backdrop and decoration step back behind haze, so what the player acts on keeps the strongest colors. */
+vec3 look(vec4 s, float m){
+  if (s.a > .9) return s.rgb;
+  float back = (s.a > .2 && s.a < .3 ? .36 : s.a > .05 && s.a < .2 ? .15 : 0.) * u_haze;
+  if (m <= .5) return mix(slate(s.rgb), vec3(.235, .245, .32), back * 1.5);
+  vec3 c = s.rgb * u_tint; return mix(mix(c, vec3(dot(c, vec3(.3, .55, .15))), back * .3), vec3(.37, .23, .5), back);
+}
 void main(){
   vec2 px = vec2(gl_FragCoord.x, u_view.y - gl_FragCoord.y); vec2 world = floor(px) + u_cam;
   ivec2 at = ivec2(gl_FragCoord.xy);
@@ -105,7 +120,7 @@ void main(){
     vec2 mirrored = vec2(px.x + round(wave), u_water - u_cam.y - depth * 1.15 - 1.);
     ivec2 from = ivec2(clamp(mirrored.x, 0., u_view.x - 1.), clamp(u_view.y - mirrored.y, 0., u_view.y - 1.));
     vec4 r = texelFetch(u_scene, from, 0); float rm = paintAt(vec2(from.x, mirrored.y) + u_cam);
-    color = look(vec4(r.rgb, r.a > .9 ? 1. : 0.), rm);
+    color = look(r, rm);
     vec3 deep = m > .5 ? vec3(.11, .16, .37) * u_tint : vec3(.12, .13, .19);
     color = mix(color, deep, clamp(.28 + depth * .014, 0., .82));
     float glint = step(.965, sin(world.x * .13 + floor(depth / 3.) * 2.4 + u_time * .9) * sin(world.x * .037 - u_time * .5 + floor(depth / 3.)));

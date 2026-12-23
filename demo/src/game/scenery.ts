@@ -1,6 +1,6 @@
 import type { Atlas } from '../art/atlas';
 import { Paint } from '../gl/renderer';
-import type { Game } from './game';
+import { CHARGE, type Game, RAINBOW } from './game';
 import { BASE, type HintId, type Level, TILE } from './level';
 import { ROW } from './looks';
 
@@ -35,18 +35,18 @@ export function layerBottom(game: Game, cy: number, drop: number, follow: number
 }
 
 export function drawBackdrop(game: Game, cx: number, cy: number): void {
-  const { renderer, atlas } = game; const { width, height } = renderer; const sky = atlas.sheets.get('sky');
+  const { renderer, atlas } = game; const { width, height } = renderer; const sky = atlas.sheets.get('sky'); const far = { paint: Paint.Backdrop };
   if (sky) {
-    const bottom = layerBottom(game, cy, 26, 0.06); const top = bottom - sky.height; if (top > 0) renderer.rect(0, 0, width, top, sky.art.frames[0].groups.all[0]);
-    for (let x = 0; x < width; x += sky.width) atlas.draw('sky', 0, x, top); if (bottom < height) renderer.rect(0, bottom, width, height - bottom, sky.art.frames[0].groups.all.at(-1)!);
+    const bottom = layerBottom(game, cy, 26, 0.06); const top = bottom - sky.height; if (top > 0) renderer.rect(0, 0, width, top, sky.art.frames[0].groups.all[0], far);
+    for (let x = 0; x < width; x += sky.width) atlas.draw('sky', 0, x, top, false, far); if (bottom < height) renderer.rect(0, bottom, width, height - bottom, sky.art.frames[0].groups.all.at(-1)!, far);
   }
-  const sunX = width * 0.7 - cx * 0.012; const sunY = layerBottom(game, cy, -62, 0.08); atlas.draw('sun', 0, sunX - 64, sunY - 64);
+  const sunX = width * 0.7 - cx * 0.012; const sunY = layerBottom(game, cy, -62, 0.08); atlas.draw('sun', 0, sunX - 64, sunY - 64, false, far);
   renderer.glow(sunX, sunY, 150, [1, 0.55, 0.3], 0.13);
   for (const layer of LAYERS) {
     const sheet = atlas.sheets.get(layer.key); if (!sheet) continue; const bottom = layerBottom(game, cy, layer.drop, layer.y); const offset = Math.floor(cx * layer.x + game.time * layer.drift) % sheet.width;
-    for (let x = -offset; x < width; x += sheet.width) atlas.draw(layer.key, 0, x, bottom - sheet.height);
-    if (layer.key !== 'clouds' && bottom < height) { const pixels = sheet.art.frames[0].groups.all; const index = pixels[pixels.length - 1]; if (index) renderer.rect(0, bottom, width, height - bottom, index); }
-    if (layer.key === 'mountains' && game.dressed) for (let i = 0; i < 4; i++) atlas.draw('bird', atlas.frameAt('bird', 'flap', game.time + i * 0.17), (game.time * 11 + i * 23 + Math.sin(i * 9) * 9 - cx * 0.16 + 4000) % (width + 160) - 60, bottom - 128 + i % 2 * 13 + Math.sin(game.time * 1.3 + i) * 3);
+    for (let x = -offset; x < width; x += sheet.width) atlas.draw(layer.key, 0, x, bottom - sheet.height, false, far);
+    if (layer.key !== 'clouds' && bottom < height) { const pixels = sheet.art.frames[0].groups.all; const index = pixels[pixels.length - 1]; if (index) renderer.rect(0, bottom, width, height - bottom, index, far); }
+    if (layer.key === 'mountains' && game.dressed) for (let i = 0; i < 4; i++) atlas.draw('bird', atlas.frameAt('bird', 'flap', game.time + i * 0.17), (game.time * 11 + i * 23 + Math.sin(i * 9) * 9 - cx * 0.16 + 4000) % (width + 160) - 60, bottom - 128 + i % 2 * 13 + Math.sin(game.time * 1.3 + i) * 3, false, far);
   }
 }
 
@@ -74,15 +74,19 @@ export function drawHud(game: Game): void {
   // The pause button of the page sits in the top right corner.
   const right = Math.ceil(56 * Math.min(devicePixelRatio || 1, 3) / renderer.scale);
   for (let i = 0; i < 4; i++) atlas.draw('heart', i < player.hp ? 0 : 1, inset + i * 15, inset - 1 + (player.hp === 1 && i === 0 ? Math.round(Math.sin(game.time * 9)) : 0), false, look);
-  atlas.draw('pigment', 0, inset, inset + 16, false, look); type.draw(String(game.pigments), inset + 18, inset + 20);
+  atlas.draw('pigment', 0, inset, inset + 16, false, look); // Pigments charge the rainbow brush; while it lasts, the bar runs down.
+  const cells = 12; const lit = Math.ceil((game.player.rainbow > 0 ? game.player.rainbow / RAINBOW : game.charge / CHARGE) * cells);
+  renderer.rect(inset + 17, inset + 20, cells * 4 + 3, 8, 1, look); renderer.rect(inset + 18, inset + 21, cells * 4 + 1, 6, 27, look);
+  for (let i = 0; i < lit; i++) { const paint = game.player.rainbow > 0 ? (i + Math.floor(game.time * 12)) % 5 : Math.floor(i / 2.4); renderer.rect(inset + 19 + i * 4, inset + 22, 3, 4, [9, 14, 20, 25, 5][paint], look); }
   const share = game.painted; const bar = Math.min(96, Math.floor(width * 0.26)); const x = width - bar - right; const y = inset + 2;
   renderer.rect(x - 1, y - 1, bar + 2, 9, 1, look); renderer.rect(x, y, bar, 7, 27, look);
   const fill = Math.round(bar * share); for (let i = 0; i < 5; i++) { const from = Math.round(bar / 5 * i); const to = Math.min(fill, Math.round(bar / 5 * (i + 1))); if (to > from) { const color = [9, 14, 20, 25, 5][i]; renderer.rect(x + from, y, to - from, 7, color, look); renderer.rect(x + from, y + 1, to - from, 1, [10, 16, 21, 26, 6][i], look); } }
   const label = Math.round(share * 100) + '%'; type.draw(label, x - type.width(label) - 5, y - 1);
   level.slimes.forEach((slime, index) => atlas.part('slime', atlas.frameAt('slime', 'bounce', 0), 3, 8, 18, 16, width - right + 1 - 19 * (level.slimes.length - index), inset + 13, { row: slime.free ? ROW.slime + slime.look : ROW.locked, paint: Paint.Always }));
   if (game.boss && !game.boss.beaten) {
-    const wide = Math.min(220, width - 60); const left = Math.round((width - wide) / 2); const top = height - 20; const share = game.boss.hp / game.boss.max; const name = game.lang === 'de' ? 'DER RADIERER' : 'THE ERASER';
+    // Between the two corners, or below them on an upright phone: the thumbs need the lower edge.
+    const roomy = width >= 420; const wide = roomy ? Math.min(170, width - 280) : width - 2 * inset; const left = Math.round((width - wide) / 2); const top = inset + (roomy ? 12 : 48); const share = game.boss.hp / game.boss.max; const name = game.lang === 'de' ? 'DER RADIERER' : 'THE ERASER';
     type.draw(name, left, top - 11); renderer.rect(left - 1, top - 1, wide + 2, 9, 1, look); renderer.rect(left, top, wide, 7, 27, look); renderer.rect(left, top, Math.round(wide * share), 7, 9, look); renderer.rect(left, top + 1, Math.round(wide * share), 1, 10, look); renderer.rect(left, top + 5, Math.round(wide * share), 2, 8, look);
   }
-  if (game.banner.time < 2.4) { const t = game.banner.time; const slide = t < 0.25 ? (1 - t / 0.25) ** 2 * 80 : t > 2.1 ? -80 * ((t - 2.1) / 0.3) ** 2 : 0; const text = game.banner.text; const scale = width > 330 ? 3 : 2; const w = type.width(text, scale); const y0 = Math.round(height * 0.3); renderer.rect(0, y0 - 9, width, 7 * scale + 20, 1, { ...look, alpha: 0.72 }); type.draw(text, (width - w) / 2 + slide, y0, ROW.gold, true, scale); }
+  if (game.banner.time < 2.4) { const t = game.banner.time; const slide = t < 0.25 ? (1 - t / 0.25) ** 2 * 80 : t > 2.1 ? -80 * ((t - 2.1) / 0.3) ** 2 : 0; const text = game.banner.text; const scale = width > 330 ? 3 : 2; const w = type.width(text, scale); const y0 = Math.round(Math.max(width < 420 ? 78 : 60, height * 0.2)); renderer.rect(0, y0 - 9, width, 7 * scale + 20, 1, { ...look, alpha: 0.72 }); type.draw(text, (width - w) / 2 + slide, y0, ROW.gold, true, scale); }
 }
