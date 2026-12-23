@@ -1,4 +1,4 @@
-//! Port of tests/tileset-formats.test.ts.
+//! The tileset image and its Tiled, Godot and Unity descriptions.
 mod common;
 
 use common::*;

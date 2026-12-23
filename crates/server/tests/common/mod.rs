@@ -13,7 +13,7 @@ use base64::Engine as _;
 use http_body_util::BodyExt;
 use pixelator::server::{AppState, Options, begin_shutdown, create_app};
 use pixelator_engine::types::PixelDocument;
-use pixelator_render::pngjs::{self, RgbaImage};
+use pixelator_render::png_codec::{self, RgbaImage};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -175,15 +175,13 @@ pub fn from_base64(text: &str) -> Vec<u8> {
         .expect("base64")
 }
 
-/// PNG.sync.read
 #[track_caller]
 pub fn read_png(bytes: &[u8]) -> RgbaImage {
-    pngjs::read(bytes).unwrap_or_else(|error| panic!("not a readable PNG: {error}"))
+    png_codec::read(bytes).unwrap_or_else(|error| panic!("not a readable PNG: {error}"))
 }
 
-/// PNG.sync.write
 pub fn write_png(width: i64, height: i64, rgba: &[u8]) -> Vec<u8> {
-    pngjs::write(width, height, rgba).expect("PNG")
+    png_codec::write(width, height, rgba).expect("PNG")
 }
 
 pub fn png_base64(width: i64, height: i64, pixels: &[[u8; 4]]) -> String {

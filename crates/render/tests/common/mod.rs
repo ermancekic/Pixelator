@@ -1,12 +1,12 @@
-//! Helpers shared by the ported TypeScript tests: documents, operations, PNG reading and JSON matching.
+//! Helpers the render tests share: documents, operations, PNG reading and JSON matching.
 #![allow(dead_code)]
 
-use base64::Engine;
-use pixelator_engine::engine::{apply_operations, create_document};
+use pixelator_engine::document::create_document;
+use pixelator_engine::edit::apply_operations;
 use pixelator_engine::errors::{AppError, AppResult};
+use pixelator_engine::operations::Operation;
 use pixelator_engine::types::{
-    AnimationTagInput, CreateDocumentInput, EditScope, FrameInput, LayerInput, Operation,
-    PixelDocument,
+    AnimationTagInput, CreateDocumentInput, EditScope, FrameInput, LayerInput, PixelDocument,
 };
 use serde_json::Value;
 
@@ -14,7 +14,7 @@ pub fn strings(items: &[&str]) -> Vec<String> {
     items.iter().map(|item| item.to_string()).collect()
 }
 
-/// createDocument({ width, height }) with every other option left out.
+/// Document options with only the size set.
 pub fn input(width: i64, height: i64) -> CreateDocumentInput {
     CreateDocumentInput {
         width,
@@ -55,7 +55,7 @@ pub fn operations(value: Value) -> Vec<Operation> {
     serde_json::from_value(value).expect("operations")
 }
 
-/// An edit scope over some layers, like { layerIds } in the TypeScript tests.
+/// An edit scope over some layers.
 pub fn scope(layer_ids: &[&str]) -> EditScope {
     EditScope {
         layer_ids: strings(layer_ids),
@@ -73,7 +73,7 @@ pub fn full_scope(doc: &PixelDocument) -> EditScope {
     }
 }
 
-/// applyOperations(doc, operations, scope).document
+/// The document after a batch that must succeed.
 pub fn apply(doc: &PixelDocument, ops: Value, scope: &EditScope) -> PixelDocument {
     apply_operations(doc, &operations(ops), scope, None)
         .expect("operations apply")
@@ -110,7 +110,7 @@ impl Png {
     }
 }
 
-/// PNG.sync.read for the 8-bit RGBA files the renderers write, decoded by the png crate.
+/// Reads the 8-bit RGBA files the renderers write.
 pub fn read_png(bytes: &[u8]) -> Png {
     let decoder = png::Decoder::new(std::io::Cursor::new(bytes));
     let mut reader = decoder.read_info().expect("PNG header");
@@ -128,7 +128,7 @@ pub fn read_png(bytes: &[u8]) -> Png {
     }
 }
 
-/// An RGBA PNG of the given pixels, written by the png crate (pngjs PNG.sync.write in the TypeScript tests).
+/// An RGBA PNG of the given pixels.
 pub fn png_bytes(width: u32, height: u32, pixels: &[[u8; 4]]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut encoder = png::Encoder::new(&mut out, width, height);
@@ -142,31 +142,17 @@ pub fn png_bytes(width: u32, height: u32, pixels: &[[u8; 4]]) -> Vec<u8> {
     out
 }
 
-pub fn base64(bytes: &[u8]) -> String {
-    base64::engine::general_purpose::STANDARD.encode(bytes)
-}
-
-pub fn png_base64(width: u32, height: u32, pixels: &[[u8; 4]]) -> String {
-    base64(&png_bytes(width, height, pixels))
-}
-
-pub fn decode_base64(text: &str) -> Vec<u8> {
-    base64::engine::general_purpose::STANDARD
-        .decode(text)
-        .expect("base64")
-}
-
 /// The error of a result that must fail.
 pub fn error<T: std::fmt::Debug>(result: AppResult<T>) -> AppError {
     result.expect_err("the call must fail")
 }
 
-/// expect(...).toThrow(expect.objectContaining({ code }))
+/// The call must fail with this code.
 pub fn assert_code<T: std::fmt::Debug>(result: AppResult<T>, code: &str) {
     assert_eq!(error(result).code, code);
 }
 
-/// expect(...).toThrow(text): the message contains the text.
+/// The call must fail with a message that contains the text.
 pub fn assert_message<T: std::fmt::Debug>(result: AppResult<T>, text: &str) {
     let error = error(result);
     assert!(
@@ -206,7 +192,7 @@ fn json_matches(actual: &Value, expected: &Value, subset: bool, path: &str) -> R
                     json_matches(actual, expected, subset, &format!("{path}[{i}]"))
                 })
         }
-        // JavaScript has one number type: 2 and 2.0 are equal.
+        // 2 and 2.0 are the same JSON number.
         (Value::Number(actual), Value::Number(expected))
             if actual.as_f64() == expected.as_f64() =>
         {
@@ -217,14 +203,14 @@ fn json_matches(actual: &Value, expected: &Value, subset: bool, path: &str) -> R
     }
 }
 
-/// expect(actual).toMatchObject(expected)
+/// Every expected property matches; objects may hold more.
 pub fn assert_match(actual: &Value, expected: &Value) {
     if let Err(problem) = json_matches(actual, expected, true, "$") {
         panic!("{problem}\nactual: {actual}");
     }
 }
 
-/// expect(actual).toEqual(expected)
+/// Both values are equal.
 pub fn assert_json(actual: &Value, expected: &Value) {
     if let Err(problem) = json_matches(actual, expected, false, "$") {
         panic!("{problem}\nactual: {actual}");

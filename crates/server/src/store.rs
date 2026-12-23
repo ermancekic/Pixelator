@@ -9,10 +9,13 @@ use flate2::Compression;
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
 use pixelator_engine::AppError;
-use pixelator_engine::engine::{
-    self, apply_operations, create_document, style_preset, upgrade_document, validate_document,
-};
+use pixelator_engine::document::create_document;
+use pixelator_engine::edit::apply_operations;
+use pixelator_engine::operations::Operation;
+use pixelator_engine::presets::{style_input, style_preset};
 use pixelator_engine::types::*;
+use pixelator_engine::upgrade::upgrade_document;
+use pixelator_engine::validate::validate_document;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -230,21 +233,7 @@ fn upper(colors: &[String]) -> Vec<String> {
 
 /// A document from a project or asset style, which proves the style can hold an asset.
 fn check_style(style: &ProjectStyle) -> StoreResult<()> {
-    create_document(&CreateDocumentInput {
-        width: style.width,
-        height: style.height,
-        palette: Some(style.palette.clone()),
-        max_colors: Some(style.max_colors),
-        palette_locked: Some(style.palette_locked),
-        palette_names: style.palette_names.clone(),
-        ramps: style.ramps.clone(),
-        layers: Some(vec![LayerInput {
-            id: "check".into(),
-            name: "Check".into(),
-        }]),
-        ..Default::default()
-    })
-    .map(|_| ())
+    create_document(&style_input(style)).map(|_| ())
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -1636,6 +1625,3 @@ impl Store {
         Ok(result)
     }
 }
-
-/// Engine constants the MCP tools publish.
-pub use engine::{MAX_FRAMES, MAX_TAGS};

@@ -4,13 +4,14 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use pixelator_engine::AppError;
-use pixelator_engine::engine::{
-    MAX_FRAMES, MAX_TAGS, read_indices, style_presets, validate_document,
-};
+use pixelator_engine::document::read_indices;
+use pixelator_engine::presets::style_presets;
 use pixelator_engine::raster_text::{
     MAX_COLORS, MAX_READ_CELLS, ROW_ALPHABET, encode_rows, row_encoding_for, row_legend,
 };
+use pixelator_engine::rules::{MAX_FRAMES, MAX_TAGS};
 use pixelator_engine::types::*;
+use pixelator_engine::validate::validate_document;
 use serde_json::{Map, Value, json};
 
 use crate::contracts::{self, asset_type};
@@ -702,7 +703,7 @@ fn list_runs(ctx: &ToolContext, input: Value) -> Result<Value, AppError> {
 
 /// A tool result with the value as text and as structured content.
 pub fn json_result(value: Value) -> Value {
-    let text = pixelator_render::js::to_json_string(&value);
+    let text = value.to_string();
     let structured = if value.is_object() {
         value
     } else {
@@ -712,7 +713,7 @@ pub fn json_result(value: Value) -> Value {
 }
 
 pub fn error_result(error: &AppError) -> Value {
-    json!({ "isError": true, "content": [{ "type": "text", "text": pixelator_render::js::to_json_string(&json!({ "error": public_error(error) })) }] })
+    json!({ "isError": true, "content": [{ "type": "text", "text": json!({ "error": public_error(error) }).to_string() }] })
 }
 
 pub fn tool_list() -> Value {

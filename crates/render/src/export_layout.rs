@@ -1,11 +1,11 @@
 //! Layout and pixels of frames in a sheet, shared by the export plan and the inspection images.
 //! Onion tints follow Pixelorama's blue (previous) / red (next) mode and fade with distance.
-use pixelator_engine::engine::{assert_document, composite_indices, render_frame};
+use pixelator_engine::color::rgb;
+use pixelator_engine::document::{composite_indices, render_frame};
 use pixelator_engine::errors::{AppError, AppResult};
 use pixelator_engine::types::{PixelDocument, PixelFrame, TagDirection};
+use pixelator_engine::validate::assert_document;
 use serde::{Deserialize, Serialize};
-
-use crate::js;
 
 /// Tints of the previous and the next frames, nearest first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -151,7 +151,7 @@ pub fn sheet_layout(document: &PixelDocument, options: &SheetOptions) -> AppResu
     })
 }
 
-/// `document.frames.slice(from, to + 1)` for a tag range.
+/// The frames from one position to another, both included, as far as the document has them.
 pub(crate) fn tag_frames(document: &PixelDocument, from: i64, to: i64) -> &[PixelFrame] {
     let len = document.frames.len() as i64;
     let start = from.clamp(0, len) as usize;
@@ -196,15 +196,15 @@ pub fn gif_frame_ids(document: &PixelDocument, tag_name: Option<&str>) -> AppRes
 
 /// #RRGGBB as opaque RGBA bytes.
 pub fn rgba_of(hex: &str) -> [u8; 4] {
-    js::rgba_of(hex)
+    let [red, green, blue] = rgb(hex);
+    [red, green, blue, 255]
 }
 
 /// Paints an inspection background under transparent pixels, so clients need not guess how to flatten alpha.
 pub fn fill_transparent(rgba: &mut [u8], background: Option<&str>) {
-    let Some(background) = background.filter(|color| !color.is_empty()) else {
+    let Some(color) = background.map(rgba_of) else {
         return;
     };
-    let color = rgba_of(background);
     for pixel in rgba.as_chunks_mut::<4>().0 {
         if pixel[3] == 0 {
             pixel.copy_from_slice(&color);
@@ -221,11 +221,11 @@ pub struct SheetRaster {
     pub layout: SheetLayout,
 }
 
-/// Frames side by side at native size. transform changes a frame's pixels before onion tints; gutters and tints are
-/// inspection aids, not asset pixels.
 /// Changes a frame's RGBA pixels in place, e.g. to a silhouette; it gets the frame ID with them.
 pub type PixelTransform<'a> = &'a dyn Fn(&str, &mut [u8]);
 
+/// Frames side by side at native size. transform changes a frame's pixels before onion tints; gutters and tints are
+/// inspection aids, not asset pixels.
 pub fn sheet_raster(
     document: &PixelDocument,
     options: &SheetOptions,

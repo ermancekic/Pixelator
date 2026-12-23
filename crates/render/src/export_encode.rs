@@ -16,12 +16,17 @@ pub fn encode_export(content: &ExportContent<'_>) -> AppResult<Vec<u8>> {
 }
 
 /// A PNG of the image enlarged by nearest neighbor.
-pub fn encode_image(content: &ImageContent) -> AppResult<Vec<u8>> {
-    encode_png(content.width, content.height, &content.rgba, content.scale)
+fn encode_image(content: &ImageContent) -> AppResult<Vec<u8>> {
+    encode_png(
+        content.width,
+        content.height,
+        content.rgba.clone(),
+        content.scale,
+    )
 }
 
 /// The animated GIF: every timeline frame enlarged by nearest neighbor, index 0 transparent.
-pub fn encode_gif_content(content: &GifContent<'_>) -> AppResult<Vec<u8>> {
+fn encode_gif_content(content: &GifContent<'_>) -> AppResult<Vec<u8>> {
     let scale = content.scale;
     let (width, height) = crate::gif::dimensions(content.width, content.height, scale)?;
     let mut rasters = Vec::with_capacity(content.frames.len());

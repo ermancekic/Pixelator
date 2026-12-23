@@ -1,9 +1,9 @@
 //! The request schemas of the HTTP API and the MCP tools, ported from the zod definitions of the TypeScript service.
 use pixelator_engine::AppError;
-use pixelator_engine::engine::{
+use pixelator_engine::raster_text::{MAX_COLORS, ROW_PATTERN};
+use pixelator_engine::rules::{
     COORDINATE_ERROR, CURVE_POINTS_ERROR, DARKEN_ERROR, GRADIENT_COLORS_ERROR,
 };
-use pixelator_engine::raster_text::{MAX_COLORS, ROW_PATTERN};
 use serde_json::{Map, Value};
 
 use crate::schema::*;

@@ -10,7 +10,7 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::engine::{parse_hex_slice, to_clamped_u8};
+use crate::document::rgba_palette;
 use crate::types::{AutotileTemplate, Rect, TerrainMode, TileInfo, Tileset};
 
 pub const WANG_POSITIONS: [&str; 8] = [
@@ -26,7 +26,6 @@ pub const WANG_POSITIONS: [&str; 8] = [
 pub const TERRAIN_SLOTS: usize = 9;
 pub const CENTER: usize = 8;
 pub const MAX_TERRAINS: usize = 8;
-pub const MAX_TILE_TEXT: usize = 80;
 pub const TERRAIN_COLORS: [&str; 8] = [
     "#6DAA2C", "#D27D2C", "#597DCE", "#D04648", "#DAD45E", "#8595A1", "#D2AA99", "#6DC2CA",
 ];
@@ -51,23 +50,9 @@ pub struct TileGrid {
     pub count: i64,
 }
 
-/// Math.floor(value / divisor); 0 for a zero divisor, which a valid tile grid never has.
-fn floor_div(value: i64, divisor: i64) -> i64 {
-    if divisor == 0 {
-        return 0;
-    }
-    let quotient = value / divisor;
-    if value % divisor != 0 && (value < 0) != (divisor < 0) {
-        quotient - 1
-    } else {
-        quotient
-    }
-}
-
 /// The grid of whole tiles on a width×height canvas.
 pub fn tile_grid(tile_width: i64, tile_height: i64, width: i64, height: i64) -> TileGrid {
-    let columns = floor_div(width, tile_width);
-    let rows = floor_div(height, tile_height);
+    let (columns, rows) = (width / tile_width, height / tile_height);
     TileGrid {
         columns,
         rows,
@@ -77,19 +62,13 @@ pub fn tile_grid(tile_width: i64, tile_height: i64, width: i64, height: i64) -> 
 
 /// The pixel rectangle of tile id on a canvas that is width pixels wide; ids count row by row.
 pub fn tile_rect(tile_width: i64, tile_height: i64, width: i64, id: i64) -> Rect {
-    let columns = floor_div(width, tile_width);
-    let column = if columns == 0 { 0 } else { id % columns };
+    let columns = width / tile_width;
     Rect {
-        x: column * tile_width,
-        y: floor_div(id, columns) * tile_height,
+        x: id % columns * tile_width,
+        y: id / columns * tile_height,
         width: tile_width,
         height: tile_height,
     }
-}
-
-/// The id of the tile that contains pixel (x, y).
-pub fn tile_at(tile_width: i64, tile_height: i64, width: i64, x: i64, y: i64) -> i64 {
-    floor_div(y, tile_height) * floor_div(width, tile_width) + floor_div(x, tile_width)
 }
 
 const fn bit(slot: usize) -> u8 {
@@ -144,25 +123,6 @@ pub enum KeyTile {
     Fill,
 }
 
-impl KeyTile {
-    pub const ALL: [KeyTile; 5] = [
-        KeyTile::Single,
-        KeyTile::Horizontal,
-        KeyTile::Vertical,
-        KeyTile::Cross,
-        KeyTile::Fill,
-    ];
-    pub fn as_str(self) -> &'static str {
-        match self {
-            KeyTile::Single => "single",
-            KeyTile::Horizontal => "horizontal",
-            KeyTile::Vertical => "vertical",
-            KeyTile::Cross => "cross",
-            KeyTile::Fill => "fill",
-        }
-    }
-}
-
 /// The terrain mode an autotile template labels its tiles with.
 pub fn template_mode(template: AutotileTemplate) -> TerrainMode {
     match template {
@@ -174,14 +134,14 @@ pub fn template_mode(template: AutotileTemplate) -> TerrainMode {
 pub const TEMPLATE_COLUMNS: i64 = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct KeyTileMask {
-    pub kind: KeyTile,
-    pub mask: u8,
+struct KeyTileMask {
+    kind: KeyTile,
+    mask: u8,
 }
 
 /// The five hand-drawn key tiles; each is itself a blob tile, and every quarter of every other tile is copied from one
 /// of them.
-pub const KEY_TILES: [KeyTileMask; 5] = [
+const KEY_TILES: [KeyTileMask; 5] = [
     KeyTileMask {
         kind: KeyTile::Single,
         mask: 0,
@@ -266,17 +226,17 @@ pub fn template_rows(template: AutotileTemplate) -> i64 {
 }
 
 /// The pixels of the five key tiles, row by row.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct KeyTiles<T> {
-    pub single: T,
-    pub horizontal: T,
-    pub vertical: T,
-    pub cross: T,
-    pub fill: T,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeyTiles {
+    pub single: Vec<u8>,
+    pub horizontal: Vec<u8>,
+    pub vertical: Vec<u8>,
+    pub cross: Vec<u8>,
+    pub fill: Vec<u8>,
 }
 
-impl<T> KeyTiles<T> {
-    pub fn get(&self, key: KeyTile) -> &T {
+impl KeyTiles {
+    fn get(&self, key: KeyTile) -> &[u8] {
         match key {
             KeyTile::Single => &self.single,
             KeyTile::Horizontal => &self.horizontal,
@@ -304,47 +264,36 @@ const CORNER_QUARTERS: [[usize; 4]; 4] = [[7, 5, 1, 3], [1, 3, 7, 5], [5, 7, 3, 
 
 /// Composes one tile of a template from the key tiles (RPG Maker style quarter tiles). Blob and edge tiles copy each
 /// quarter from the same quarter of a key tile; corner tiles sample the key tiles shifted by half a tile, because their
-/// terrain borders run through the tile middle instead of along its edges. Tile sizes are even (the engine checks); a
-/// pixel a key tile lacks reads as 0.
-pub fn compose_tile<T: AsRef<[u8]>>(
-    keys: &KeyTiles<T>,
+/// terrain borders run through the tile middle instead of along its edges. Tile sizes are even; the engine checks that.
+pub fn compose_tile(
+    keys: &KeyTiles,
     template: AutotileTemplate,
     mask: u8,
     width: i64,
     height: i64,
 ) -> Vec<u8> {
-    let mut pixels = vec![0u8; (width.max(0) * height.max(0)) as usize];
     let connected = |slot: usize| mask & bit(slot) != 0;
-    let read = |key: KeyTile, position: i64| {
-        usize::try_from(position)
-            .ok()
-            .and_then(|position| AsRef::<[u8]>::as_ref(keys.get(key)).get(position).copied())
-            .unwrap_or(0)
-    };
-    for y in 0..height {
-        for x in 0..width {
-            let quarter =
-                (if y * 2 < height { 0 } else { 2 }) + (if x * 2 < width { 0 } else { 1 });
-            if template == AutotileTemplate::Corner {
+    Rect::new(0, 0, width, height)
+        .points()
+        .map(|(x, y)| {
+            let quarter = usize::from(y * 2 >= height) * 2 + usize::from(x * 2 >= width);
+            let (key, x, y) = if template == AutotileTemplate::Corner {
                 let [own, v, h, d] = CORNER_QUARTERS[quarter];
                 if !connected(own) {
-                    continue;
+                    return 0;
                 }
-                let source = source_for(connected(v), connected(h), connected(d));
-                pixels[(y * width + x) as usize] = read(
-                    source,
-                    (y + height / 2) % height * width + (x + width / 2) % width,
-                );
+                (
+                    source_for(connected(v), connected(h), connected(d)),
+                    (x + width / 2) % width,
+                    (y + height / 2) % height,
+                )
             } else {
                 let [v, h, d] = QUARTER_NEIGHBORS[quarter];
-                pixels[(y * width + x) as usize] = read(
-                    source_for(connected(v), connected(h), connected(d)),
-                    y * width + x,
-                );
-            }
-        }
-    }
-    pixels
+                (source_for(connected(v), connected(h), connected(d)), x, y)
+            };
+            keys.get(key)[(y * width + x) as usize]
+        })
+        .collect()
 }
 
 /// Terrain slots with the center derived from the labeled positions when it is unset.
@@ -430,19 +379,12 @@ pub struct TerrainMap {
 /// Chooses a tile for every map cell like a terrain brush: mixed and edge sets read the cell's neighbors, corner sets
 /// read the shape as terrain at grid vertices. Equal candidates alternate deterministically, weighted by probability.
 /// Callers without a shape of their own pass PREVIEW_SHAPE.
-pub fn terrain_map<S: AsRef<str>>(tileset: &Tileset, terrain: i64, shape: &[S]) -> TerrainMap {
-    // Shape rows are indexed like JavaScript strings, by UTF-16 unit.
-    let shape: Vec<Vec<u16>> = shape
-        .iter()
-        .map(|row| row.as_ref().encode_utf16().collect())
-        .collect();
+pub fn terrain_map(tileset: &Tileset, terrain: i64, shape: &[&str]) -> TerrainMap {
     let filled = |x: i64, y: i64| {
-        usize::try_from(y)
-            .ok()
-            .and_then(|y| shape.get(y))
-            .zip(usize::try_from(x).ok())
-            .and_then(|(row, x)| row.get(x))
-            .is_some_and(|&unit| unit == u16::from(b'#'))
+        let row = usize::try_from(y).ok().and_then(|y| shape.get(y));
+        let column = usize::try_from(x).ok();
+        row.zip(column)
+            .is_some_and(|(row, x)| row.as_bytes().get(x) == Some(&b'#'))
     };
     let corner = tileset.terrain_mode == TerrainMode::Corner;
     let columns = shape.first().map_or(0, |row| row.len() as i64) - i64::from(corner);
@@ -515,7 +457,7 @@ pub fn terrain_map<S: AsRef<str>>(tileset: &Tileset, terrain: i64, shape: &[S]) 
                 .map(|tile| tile.probability.unwrap_or(1.0))
                 .collect();
             let total: f64 = weights.iter().fold(0.0, |sum, value| sum + value);
-            // JavaScript's ^ works on 32-bit integers and % keeps the sign of the dividend.
+            // 32-bit arithmetic, so the editor picks the same tiles.
             let hash = ((x.wrapping_mul(73856093)) as i32) ^ ((y.wrapping_mul(19349663)) as i32);
             let mut pick = f64::from(hash % 1000) / 1000.0 * total;
             let mut chosen = options[0];
@@ -550,70 +492,33 @@ fn reduce_blob(mask: u8) -> u8 {
 
 /// Renders a terrain map from the tile pixels of a composite raster (width pixels wide); missing combinations show as
 /// magenta. Returns the image width, height and RGBA bytes.
-pub fn render_terrain_map<S: AsRef<str>>(
+pub fn render_terrain_map(
     map: &TerrainMap,
     tileset: &Tileset,
     indices: &[u8],
-    palette: &[S],
+    palette: &[String],
     width: i64,
 ) -> (i64, i64, Vec<u8>) {
     let (tw, th) = (tileset.tile_width, tileset.tile_height);
-    let (out_width, out_height) = (map.columns.saturating_mul(tw), map.rows.saturating_mul(th));
-    // JavaScript failed with a RangeError for a negative or huge image; such maps never come from terrain_map.
-    let bytes = out_width
-        .checked_mul(out_height)
-        .and_then(|cells| cells.checked_mul(4));
-    let mut rgba = vec![
-        0u8;
-        bytes
-            .and_then(|bytes| usize::try_from(bytes).ok())
-            .filter(|&bytes| bytes <= 1 << 32)
-            .unwrap_or(0)
-    ];
-    let colors: Vec<[u8; 4]> = palette
-        .iter()
-        .map(|hex| {
-            let hex = hex.as_ref();
-            [
-                to_clamped_u8(parse_hex_slice(hex, 1, 3)),
-                to_clamped_u8(parse_hex_slice(hex, 3, 5)),
-                to_clamped_u8(parse_hex_slice(hex, 5, 7)),
-                255,
-            ]
-        })
-        .collect();
-    let columns = map.columns.max(1);
+    let (out_width, out_height) = (map.columns * tw, map.rows * th);
+    let mut rgba = vec![0u8; (out_width * out_height * 4) as usize];
+    let colors = rgba_palette(palette);
     for (cell, tile) in map.tiles.iter().enumerate() {
         let Some(tile) = *tile else { continue };
         let cell = cell as i64;
-        let (cx, cy) = (cell % columns * tw, cell / columns * th);
+        let (cx, cy) = (cell % map.columns * tw, cell / map.columns * th);
         let source = (tile >= 0).then(|| tile_rect(tw, th, width, tile));
-        for y in 0..th {
-            for x in 0..tw {
-                let Ok(at) = usize::try_from(((cy + y) * out_width + cx + x) * 4) else {
-                    continue;
-                };
-                let Some(target) = rgba.get_mut(at..at + 4) else {
-                    continue;
-                };
-                let Some(source) = source else {
-                    if (x + y) % 4 < 2 {
-                        target.copy_from_slice(&[255, 0, 255, 255]);
-                    }
-                    continue;
-                };
-                let position = (source.y + y) * width + source.x + x;
-                let index = usize::try_from(position)
-                    .ok()
-                    .and_then(|position| indices.get(position))
-                    .copied()
-                    .unwrap_or(0);
-                if index != 0
-                    && let Some(color) = colors.get(index as usize)
-                {
-                    target.copy_from_slice(color);
+        for (x, y) in Rect::new(0, 0, tw, th).points() {
+            let color = match source {
+                Some(source) => {
+                    let index = indices[((source.y + y) * width + source.x + x) as usize];
+                    colors[usize::from(index)]
                 }
-            }
+                None if (x + y) % 4 < 2 => [255, 0, 255, 255],
+                None => [0; 4],
+            };
+            let at = (((cy + y) * out_width + cx + x) * 4) as usize;
+            rgba[at..at + 4].copy_from_slice(&color);
         }
     }
     (out_width, out_height, rgba)

@@ -16,7 +16,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use futures_util::stream::{self, Stream, StreamExt};
 use pixelator_engine::AppError;
-use pixelator_engine::engine::style_presets;
+use pixelator_engine::presets::style_presets;
 use serde_json::{Map, Value, json};
 use tokio::sync::{broadcast, watch};
 
@@ -197,10 +197,7 @@ impl AppState {
             }
         }
         let event = json!({ "type": "mcp", "status": self.status_json(mcp) });
-        let _ = self.events.send(format!(
-            "data: {}\n\n",
-            pixelator_render::js::to_json_string(&event)
-        ));
+        let _ = self.events.send(format!("data: {event}\n\n"));
     }
 
     fn close_session(&self, mcp: &mut McpState, id: &str) {
@@ -287,7 +284,7 @@ impl IntoResponse for ApiError {
 type ApiResult = Result<Response, ApiError>;
 
 fn json_response(status: StatusCode, value: &Value) -> Response {
-    let mut response = (status, pixelator_render::js::to_json_string(value)).into_response();
+    let mut response = (status, value.to_string()).into_response();
     response.headers_mut().insert(
         header::CONTENT_TYPE,
         HeaderValue::from_static("application/json; charset=utf-8"),
@@ -299,10 +296,10 @@ fn ok_json<T: serde::Serialize>(value: T) -> ApiResult {
     json_ok(&value)
 }
 
-/// A 200 response with the value as JSON, numbers written like JavaScript writes them.
+/// A 200 response with the value as JSON.
 pub(crate) fn json_ok<T: serde::Serialize + ?Sized>(value: &T) -> ApiResult {
-    let mut response =
-        (StatusCode::OK, pixelator_render::js::to_json_string(value)).into_response();
+    let text = serde_json::to_string(value).map_err(internal)?;
+    let mut response = (StatusCode::OK, text).into_response();
     response.headers_mut().insert(
         header::CONTENT_TYPE,
         HeaderValue::from_static("application/json; charset=utf-8"),
@@ -537,10 +534,7 @@ pub fn create_app(options: Options) -> Result<(Router, Shared), AppError> {
     let (events, _) = broadcast::channel(256);
     let sender = events.clone();
     store.on_change(Box::new(move |event| {
-        let _ = sender.send(format!(
-            "data: {}\n\n",
-            pixelator_render::js::to_json_string(&event)
-        ));
+        let _ = sender.send(format!("data: {event}\n\n"));
     }));
     let mut agents = HashMap::new();
     for agent in Agent::ALL {
@@ -885,7 +879,7 @@ async fn export_project(State(state): State<Shared>, UrlPath(id): UrlPath<String
     let project = with_store(&state, move |store, _| store.export_project(&id)).await?;
     let mut response = bytes_response(
         "application/json; charset=utf-8",
-        pixelator_render::js::to_json_string(&project).into_bytes(),
+        serde_json::to_vec(&project).map_err(internal)?,
     );
     response.headers_mut().insert(
         header::CONTENT_DISPOSITION,
@@ -967,10 +961,7 @@ async fn events_route(State(state): State<Shared>) -> Response {
     let status = json!({ "type": "mcp", "status": state.status() });
     let first = vec![
         ": pixelator connected\n\n".to_string(),
-        format!(
-            "data: {}\n\n",
-            pixelator_render::js::to_json_string(&status)
-        ),
+        format!("data: {status}\n\n"),
     ];
     let body = Body::from_stream(event_stream(
         first,
@@ -993,9 +984,8 @@ async fn events_route(State(state): State<Shared>) -> Response {
 fn rpc_error(status: StatusCode, code: i64, message: &str, id: Value) -> Response {
     let mut response = (
         status,
-        pixelator_render::js::to_json_string(
-            &json!({ "jsonrpc": "2.0", "error": { "code": code, "message": message }, "id": id }),
-        ),
+        json!({ "jsonrpc": "2.0", "error": { "code": code, "message": message }, "id": id })
+            .to_string(),
     )
         .into_response();
     response.headers_mut().insert(
@@ -1512,11 +1502,7 @@ async fn mcp_post(
     } else {
         Value::Array(responses)
     };
-    let mut response = (
-        StatusCode::OK,
-        pixelator_render::js::to_json_string(&payload),
-    )
-        .into_response();
+    let mut response = (StatusCode::OK, payload.to_string()).into_response();
     response.headers_mut().insert(
         header::CONTENT_TYPE,
         HeaderValue::from_static("application/json"),

@@ -7,6 +7,8 @@ use axum::body::Bytes;
 use axum::extract::{Path as UrlPath, RawQuery, State};
 use axum::http::{HeaderMap, HeaderValue, header};
 use base64::Engine as _;
+use base64::alphabet;
+use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
 use pixelator_engine::AppError;
 use pixelator_engine::types::*;
 use pixelator_render::export_encode::encode_export;
@@ -16,15 +18,14 @@ use pixelator_render::export_plan::{
     ExportRequest, ExportSubject, TilesetTarget, export_file, plan_export,
 };
 use pixelator_render::images::{
-    PngImportOptions, PngSource, PreviewImage, document_from_png, render_png,
-    render_terrain_preview, render_thumbnail, render_tile_sheet, render_wrap_preview,
+    PngImportOptions, PreviewImage, document_from_png, render_png, render_terrain_preview,
+    render_thumbnail, render_tile_sheet, render_wrap_preview,
 };
 use pixelator_render::inspect::{
     ContactSheetOptions, InspectMode, InspectionOptions, MAX_INSPECT_PIXELS, Origin, VISION_EDGE,
     default_zoom, render_comparison, render_contact_sheet, render_inspection, shrunk_by_vision,
     view_document,
 };
-use pixelator_render::js;
 use serde_json::{Map, Value, json};
 
 use crate::contracts::{self, asset_type};
@@ -68,6 +69,18 @@ fn base64_png(bytes: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
+/// The file behind base64 text, which may carry a data URL prefix, line breaks and no padding. Unreadable text gives an
+/// empty file, which the import refuses with PNG_REQUIRED.
+fn png_from_base64(text: &str) -> Vec<u8> {
+    const BASE64: GeneralPurpose = GeneralPurpose::new(
+        &alphabet::STANDARD,
+        GeneralPurposeConfig::new().with_decode_padding_mode(DecodePaddingMode::Indifferent),
+    );
+    let text = text.strip_prefix("data:image/png;base64,").unwrap_or(text);
+    let text: String = text.split_whitespace().collect();
+    BASE64.decode(text).unwrap_or_default()
+}
+
 fn image_content(png: &[u8]) -> Value {
     json!({ "type": "image", "data": base64_png(png), "mimeType": "image/png" })
 }
@@ -77,7 +90,7 @@ fn rich_result(images: &[&[u8]], summary: Value) -> Value {
         .iter()
         .map(|png| image_content(png))
         .collect::<Vec<_>>();
-    content.push(json!({ "type": "text", "text": js::to_json_string(&summary) }));
+    content.push(json!({ "type": "text", "text": summary.to_string() }));
     json!({ "content": content, "structuredContent": summary })
 }
 
@@ -96,8 +109,7 @@ pub fn import_png(ctx: &ToolContext, input: Value) -> Result<Value, AppError> {
             "Give either path or pngBase64.",
         ));
     }
-    let bytes;
-    let source = match path {
+    let png = match path {
         Some(path) => {
             if !is_absolute(path) || !path.to_ascii_lowercase().ends_with(".png") {
                 return Err(AppError::new(
@@ -121,11 +133,10 @@ pub fn import_png(ctx: &ToolContext, input: Value) -> Result<Value, AppError> {
                     "The PNG file is larger than 16 MB.",
                 ));
             }
-            bytes = std::fs::read(path)
-                .map_err(|_| AppError::new("PNG_UNREADABLE", "The PNG file could not be read."))?;
-            PngSource::Bytes(&bytes)
+            std::fs::read(path)
+                .map_err(|_| AppError::new("PNG_UNREADABLE", "The PNG file could not be read."))?
         }
-        None => PngSource::Base64(encoded.unwrap_or("")),
+        None => png_from_base64(encoded.unwrap_or("")),
     };
     let project = ctx.store.get_project(str_of(&input, "projectId"))?;
     let kind: AssetType = serde_json::from_value(input["type"].clone()).map_err(internal)?;
@@ -137,7 +148,7 @@ pub fn import_png(ctx: &ToolContext, input: Value) -> Result<Value, AppError> {
         ..PngImportOptions::new(kind)
     };
     let document = document_from_png(
-        source,
+        &png,
         project.style.max_colors,
         project.style.palette_locked,
         &options,
@@ -668,8 +679,10 @@ fn file_bytes(store: &Store, asset_id: &str, content: &ExportContent) -> Result<
     Ok(match content {
         ExportContent::Image(_) | ExportContent::Gif(_) => encode_export(content)?,
         ExportContent::Text(text) => text.clone().into_bytes(),
-        ExportContent::Data(value) => js::to_json_pretty(value).into_bytes(),
-        ExportContent::Project => js::to_json_string(&store.export_asset(asset_id)?).into_bytes(),
+        ExportContent::Data(value) => format!("{value:#}").into_bytes(),
+        ExportContent::Project => {
+            serde_json::to_vec(&store.export_asset(asset_id)?).map_err(internal)?
+        }
     })
 }
 
@@ -863,7 +876,6 @@ pub async fn png_route(
             &revision.document,
             query_number(&query, "scale").unwrap_or(1.0),
             opt_str(&query, "frameId"),
-            None,
         ))
     })
     .await?;
@@ -1040,7 +1052,7 @@ pub async fn import_route(
             duration_ms: int_of(&input, "durationMs"),
             ..PngImportOptions::new(kind)
         };
-        let document = document_from_png(PngSource::Base64(str_of(&input, "pngBase64")), project.style.max_colors, project.style.palette_locked, &options)?;
+        let document = document_from_png(&png_from_base64(str_of(&input, "pngBase64")), project.style.max_colors, project.style.palette_locked, &options)?;
         store.import_document(json!({ "projectId": input["projectId"], "name": input["name"], "type": input["type"] }), document)
     })
     .await?;

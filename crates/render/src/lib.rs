@@ -6,9 +6,8 @@ pub mod export_plan;
 pub mod gif;
 pub mod images;
 pub mod inspect;
-pub mod js;
 pub mod palette_formats;
-pub mod pngjs;
+pub mod png_codec;
 pub mod tileset_formats;
 
 use pixelator_engine::errors::AppError;

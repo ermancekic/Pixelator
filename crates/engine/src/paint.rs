@@ -25,7 +25,7 @@ pub enum Pattern {
 }
 
 /// Ordered 4×4 Bayer thresholds 0..15.
-pub const BAYER: [[i64; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+const BAYER: [[i64; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
 
 fn bayer(x: i64, y: i64) -> i64 {
     BAYER[(y & 3) as usize][(x & 3) as usize]
