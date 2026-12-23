@@ -1,38 +1,52 @@
+# Checks the demo on every change, and puts it online at a release or when asked to (npm run demo:publish).
 name: Demo
 
 on:
   push:
     branches: [main]
-    paths: ['demo/**', 'web/core/**', 'web/studio.css', 'tests/demo-art.test.ts', 'package*.json', 'tsconfig.json', '.github/workflows/pages.yml']
+    paths: &paths ['demo/**', 'web/core/**', 'web/studio.css', 'tests/demo-art.test.ts', 'package*.json', 'tsconfig.json', '.github/workflows/pages.yml']
+  pull_request:
+    paths: *paths
+  release:
+    types: [published]
   workflow_dispatch:
+
+concurrency:
+  group: demo-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: true
 
 jobs:
-  deploy:
+  check:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npx vitest run tests/demo-art.test.ts
+      - run: npm run demo:build
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+        with:
+          path: dist/demo
+
+  publish:
+    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency: pages
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npx vitest run tests/demo-art.test.ts
-      - run: npm run demo:build
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v4
-        with:
-          path: dist/demo
-      - id: deploy
-        uses: actions/deploy-pages@v4
+      - uses: actions/deploy-pages@v5
+        id: deploy
