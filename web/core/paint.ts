@@ -3,23 +3,45 @@
 
 /** A dither pattern aligned to the canvas: the primary color where it applies, the secondary color (or nothing) elsewhere. */
 export type Pattern = 'solid' | 'checker' | 'bayer-12' | 'bayer-25' | 'bayer-75' | 'lines-h' | 'lines-v' | 'diagonal';
-export const PATTERN_IDS: Pattern[] = ['solid', 'checker', 'bayer-12', 'bayer-25', 'bayer-75', 'lines-h', 'lines-v', 'diagonal'];
+export const PATTERN_IDS: Pattern[] = [
+  'solid',
+  'checker',
+  'bayer-12',
+  'bayer-25',
+  'bayer-75',
+  'lines-h',
+  'lines-v',
+  'diagonal',
+];
 
 /** Ordered 4×4 Bayer thresholds 0..15. */
-export const BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+export const BAYER = [
+  [0, 8, 2, 10],
+  [12, 4, 14, 6],
+  [3, 11, 1, 9],
+  [15, 7, 13, 5],
+];
 const bayer = (x: number, y: number) => BAYER[y & 3][x & 3];
 
 /** Whether the pattern paints the primary color at a canvas position. */
 export function patternAt(pattern: Pattern, x: number, y: number): boolean {
   switch (pattern) {
-    case 'checker': return (x + y) % 2 === 0;
-    case 'bayer-12': return bayer(x, y) < 2;
-    case 'bayer-25': return bayer(x, y) < 4;
-    case 'bayer-75': return bayer(x, y) < 12;
-    case 'lines-h': return y % 2 === 0;
-    case 'lines-v': return x % 2 === 0;
-    case 'diagonal': return (x + y) % 4 === 0;
-    default: return true;
+    case 'checker':
+      return (x + y) % 2 === 0;
+    case 'bayer-12':
+      return bayer(x, y) < 2;
+    case 'bayer-25':
+      return bayer(x, y) < 4;
+    case 'bayer-75':
+      return bayer(x, y) < 12;
+    case 'lines-h':
+      return y % 2 === 0;
+    case 'lines-v':
+      return x % 2 === 0;
+    case 'diagonal':
+      return (x + y) % 4 === 0;
+    default:
+      return true;
   }
 }
 
@@ -30,9 +52,16 @@ export type Direction = 'down' | 'up' | 'right' | 'left';
  * Equal-width bands when every color fits. Shorter gradients sample the ramp from end to end.
  * Dithering mixes adjacent colors using the canvas-aligned 4×4 Bayer thresholds.
  */
-export function gradientStep(position: number, length: number, count: number, dither: boolean, x: number, y: number): number {
+export function gradientStep(
+  position: number,
+  length: number,
+  count: number,
+  dither: boolean,
+  x: number,
+  y: number,
+): number {
   if (length <= 1 || count <= 1) return 0;
-  if (!dither && length >= count) return Math.floor(position * count / length);
+  if (!dither && length >= count) return Math.floor((position * count) / length);
   const span = length - 1;
   const scaled = position * (count - 1);
   const index = Math.floor(scaled / span);
@@ -43,16 +72,24 @@ export function gradientStep(position: number, length: number, count: number, di
 
 /** A Bresenham line from (x1, y1) to (x2, y2), both end points included. */
 export function linePoints(x1: number, y1: number, x2: number, y2: number): [number, number][] {
-  const dx = Math.abs(x2 - x1); const dy = -Math.abs(y2 - y1);
-  const sx = x1 < x2 ? 1 : -1; const sy = y1 < y2 ? 1 : -1;
+  const dx = Math.abs(x2 - x1);
+  const dy = -Math.abs(y2 - y1);
+  const sx = x1 < x2 ? 1 : -1;
+  const sy = y1 < y2 ? 1 : -1;
   let error = dx + dy;
   const out: [number, number][] = [];
   for (;;) {
     out.push([x1, y1]);
     if (x1 === x2 && y1 === y2) return out;
     const twice = 2 * error;
-    if (twice >= dy) { error += dy; x1 += sx; }
-    if (twice <= dx) { error += dx; y1 += sy; }
+    if (twice >= dy) {
+      error += dy;
+      x1 += sx;
+    }
+    if (twice <= dx) {
+      error += dx;
+      y1 += sy;
+    }
   }
 }
 
@@ -62,11 +99,13 @@ export function linePoints(x1: number, y1: number, x2: number, y2: number): [num
  */
 export function curvePoints(points: [number, number][]): [number, number][] {
   let length = 0;
-  for (let i = 1; i < points.length; i++) length += Math.max(Math.abs(points[i][0] - points[i - 1][0]), Math.abs(points[i][1] - points[i - 1][1]));
+  for (let i = 1; i < points.length; i++)
+    length += Math.max(Math.abs(points[i][0] - points[i - 1][0]), Math.abs(points[i][1] - points[i - 1][1]));
   const steps = Math.max(length * 4, 1);
   const at = (t: number): [number, number] => {
     const u = 1 - t;
-    let x: number; let y: number;
+    let x: number;
+    let y: number;
     if (points.length === 3) {
       const [a, b, c] = points;
       x = u * u * a[0] + 2 * u * t * b[0] + t * t * c[0];
@@ -81,12 +120,20 @@ export function curvePoints(points: [number, number][]): [number, number][] {
   // Even a cubic travels at most 3 * length / steps per axis between samples, so rounded points touch.
   const out: [number, number][] = [];
   for (let step = 0; step <= steps; step++) {
-    const point = at(step / steps); const last = out.at(-1);
+    const point = at(step / steps);
+    const last = out.at(-1);
     if (last && last[0] === point[0] && last[1] === point[1]) continue;
     if (out.length >= 2) {
-      const a = out[out.length - 2]; const b = out[out.length - 1];
+      const a = out[out.length - 2];
+      const b = out[out.length - 1];
       // b is an L-shaped corner when a and the next point touch diagonally around it.
-      if ((a[0] === b[0] || a[1] === b[1]) && (b[0] === point[0] || b[1] === point[1]) && Math.abs(a[0] - point[0]) === 1 && Math.abs(a[1] - point[1]) === 1) out.pop();
+      if (
+        (a[0] === b[0] || a[1] === b[1]) &&
+        (b[0] === point[0] || b[1] === point[1]) &&
+        Math.abs(a[0] - point[0]) === 1 &&
+        Math.abs(a[1] - point[1]) === 1
+      )
+        out.pop();
     }
     out.push(point);
   }

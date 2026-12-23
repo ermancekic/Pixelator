@@ -1,14 +1,38 @@
 import { describe, expect, it } from 'vitest';
-import { nextFrameId, nextPlayback, onionFrames, playbackRange, stripFrames, tagHue, tagLanes, totalDuration } from '../web/animation-helpers.js';
+import {
+  nextFrameId,
+  nextPlayback,
+  onionFrames,
+  playbackRange,
+  stripFrames,
+  tagHue,
+  tagLanes,
+  totalDuration,
+} from '../web/animation-helpers.js';
 import type { Playback } from '../web/animation-helpers.js';
 import type { AnimationTag, PixelFrame } from '../web/core/types.js';
 
-const tag = (name: string, from: number, to: number): AnimationTag => ({ name, from, to, direction: 'forward', loop: true });
+const tag = (name: string, from: number, to: number): AnimationTag => ({
+  name,
+  from,
+  to,
+  direction: 'forward',
+  loop: true,
+});
 const play = (index: number, direction: 1 | -1 = 1): Playback => ({ index, direction, playing: true });
 const frames = (...ids: string[]): PixelFrame[] => ids.map((id, i) => ({ id, durationMs: 100 + i * 50, cels: {} }));
-function steps(start: Playback, count: number, loop: Parameters<typeof nextPlayback>[2], range = { first: 0, last: 2 }) {
-  const seen: number[] = []; let state = start;
-  for (let i = 0; i < count && state.playing; i++) { state = nextPlayback(state, range, loop); seen.push(state.index); }
+function steps(
+  start: Playback,
+  count: number,
+  loop: Parameters<typeof nextPlayback>[2],
+  range = { first: 0, last: 2 },
+) {
+  const seen: number[] = [];
+  let state = start;
+  for (let i = 0; i < count && state.playing; i++) {
+    state = nextPlayback(state, range, loop);
+    seen.push(state.index);
+  }
   return { seen, state };
 }
 
@@ -49,7 +73,9 @@ describe('animation playback', () => {
 describe('onion skin and timeline layout', () => {
   it('selects neighbors inside the animation, farthest first and previous on top at equal distance', () => {
     expect(onionFrames(2, 5, { before: 2, after: 1 })).toEqual([
-      { index: 0, distance: 2, side: 'before' }, { index: 3, distance: 1, side: 'after' }, { index: 1, distance: 1, side: 'before' },
+      { index: 0, distance: 2, side: 'before' },
+      { index: 3, distance: 1, side: 'after' },
+      { index: 1, distance: 1, side: 'before' },
     ]);
     expect(onionFrames(0, 3, { before: 3, after: 0 })).toEqual([]);
     expect(onionFrames(2, 3, { before: 0, after: 2 })).toEqual([]);
@@ -57,7 +83,12 @@ describe('onion skin and timeline layout', () => {
 
   it('stacks overlapping tags on separate lanes and reuses free lanes', () => {
     const tags = [tag('walk', 2, 5), tag('idle', 0, 1), tag('step', 3, 3), tag('end', 6, 7)];
-    expect(tagLanes(tags).map(({ tag, lane }) => [tag.name, lane])).toEqual([['idle', 0], ['walk', 0], ['step', 1], ['end', 0]]);
+    expect(tagLanes(tags).map(({ tag, lane }) => [tag.name, lane])).toEqual([
+      ['idle', 0],
+      ['walk', 0],
+      ['step', 1],
+      ['end', 0],
+    ]);
     expect(tagHue('walk')).toBe(tagHue('walk'));
     expect(tagHue('walk')).toBeGreaterThanOrEqual(0);
   });

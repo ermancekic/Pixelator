@@ -1,17 +1,29 @@
 import type { AnimationTag, PixelFrame } from './core/types';
 
 export type LoopMode = 'once' | 'cycle' | 'pingpong';
-export interface Playback { index: number; direction: 1 | -1; playing: boolean }
-export interface FrameRange { first: number; last: number }
-export interface OnionSettings { before: number; after: number }
+export interface Playback {
+  index: number;
+  direction: 1 | -1;
+  playing: boolean;
+}
+export interface FrameRange {
+  first: number;
+  last: number;
+}
+export interface OnionSettings {
+  before: number;
+  after: number;
+}
 
 /** A confirmed strip includes all square cells, even fully transparent ones at the end. */
 export function stripFrames(base64: string) {
   const header = atob(base64.slice(0, 32));
   if (header.length < 24 || !header.startsWith('\x89PNG')) return null;
   const view = new DataView(Uint8Array.from(header, byte => byte.charCodeAt(0)).buffer);
-  const width = view.getUint32(16), height = view.getUint32(20);
-  const size = Math.min(width, height), frameCount = Math.max(width, height) / size;
+  const width = view.getUint32(16),
+    height = view.getUint32(20);
+  const size = Math.min(width, height),
+    frameCount = Math.max(width, height) / size;
   if (!Number.isInteger(frameCount) || frameCount < 2 || frameCount > 64) return null;
   return { frameWidth: size, frameHeight: size, frameCount };
 }
@@ -35,10 +47,15 @@ export function nextPlayback(state: Playback, range: FrameRange, loop: LoopMode)
 }
 
 /** Neighbor frames to draw behind the current one, farthest first so nearer frames end on top. */
-export function onionFrames(index: number, frameCount: number, { before, after }: OnionSettings): { index: number; distance: number; side: 'before' | 'after' }[] {
+export function onionFrames(
+  index: number,
+  frameCount: number,
+  { before, after }: OnionSettings,
+): { index: number; distance: number; side: 'before' | 'after' }[] {
   const result: { index: number; distance: number; side: 'before' | 'after' }[] = [];
   for (let distance = Math.max(before, after); distance >= 1; distance--) {
-    if (distance <= after && index + distance < frameCount) result.push({ index: index + distance, distance, side: 'after' });
+    if (distance <= after && index + distance < frameCount)
+      result.push({ index: index + distance, distance, side: 'after' });
     if (distance <= before && index - distance >= 0) result.push({ index: index - distance, distance, side: 'before' });
   }
   return result;
@@ -47,11 +64,16 @@ export function onionFrames(index: number, frameCount: number, { before, after }
 /** Places overlapping tags on separate rows so every range stays visible above the frame strip. */
 export function tagLanes(tags: AnimationTag[]): { tag: AnimationTag; lane: number }[] {
   const ends: number[] = [];
-  return [...tags].sort((a, b) => a.from - b.from || a.to - b.to).map(tag => {
-    let lane = ends.findIndex(end => end < tag.from);
-    if (lane < 0) { lane = ends.length; ends.push(tag.to); } else ends[lane] = tag.to;
-    return { tag, lane };
-  });
+  return [...tags]
+    .sort((a, b) => a.from - b.from || a.to - b.to)
+    .map(tag => {
+      let lane = ends.findIndex(end => end < tag.from);
+      if (lane < 0) {
+        lane = ends.length;
+        ends.push(tag.to);
+      } else ends[lane] = tag.to;
+      return { tag, lane };
+    });
 }
 
 /** A stable hue per tag name for its timeline bar. */

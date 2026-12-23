@@ -4,25 +4,65 @@ export type AssetType = 'character' | 'item' | 'prop' | 'ui' | 'tileset';
 export type PixelStyle = '1-bit' | 'game-boy' | '8-bit' | '16-bit';
 export type Perspective = 'front' | 'side' | 'top-down' | 'three-quarter' | 'isometric';
 /** A named run of palette indices from dark to light, for shading one material consistently. */
-export interface ColorRamp { name: string; indices: number[] }
-export interface Rect { x: number; y: number; width: number; height: number }
-export interface PixelLayer { id: string; name: string; visible: boolean; locked: boolean }
+export interface ColorRamp {
+  name: string;
+  indices: number[];
+}
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+export interface PixelLayer {
+  id: string;
+  name: string;
+  visible: boolean;
+  locked: boolean;
+}
 /** One frame of the animation; cels hold one raster per layer ID. */
-export interface PixelFrame { id: string; durationMs: number; cels: Record<string, number[]> }
+export interface PixelFrame {
+  id: string;
+  durationMs: number;
+  cels: Record<string, number[]>;
+}
 export type TagDirection = 'forward' | 'reverse' | 'pingpong';
 /** A named frame range; from/to are zero-based and inclusive. */
-export interface AnimationTag { name: string; from: number; to: number; direction: TagDirection; loop: boolean }
-export type AnimationTagInput = Pick<AnimationTag, 'name' | 'from' | 'to'> & Partial<Pick<AnimationTag, 'direction' | 'loop'>>;
+export interface AnimationTag {
+  name: string;
+  from: number;
+  to: number;
+  direction: TagDirection;
+  loop: boolean;
+}
+export type AnimationTagInput = Pick<AnimationTag, 'name' | 'from' | 'to'> &
+  Partial<Pick<AnimationTag, 'direction' | 'loop'>>;
 export type TerrainMode = 'corner' | 'edge' | 'mixed';
-export interface TerrainType { name: string; color: string }
+export interface TerrainType {
+  name: string;
+  color: string;
+}
 /**
  * Metadata of one grid tile; id counts row by row. terrain has nine slots: Tiled's Wang ID order (top, top-right, right,
  * bottom-right, bottom, bottom-left, left, top-left) plus the center; 0 is unset, n refers to terrains[n - 1].
  * collision rectangles use pixel coordinates inside the tile.
  */
-export interface TileInfo { id: number; name?: string; type?: string; probability?: number; collision?: Rect[]; terrain?: number[] }
+export interface TileInfo {
+  id: number;
+  name?: string;
+  type?: string;
+  probability?: number;
+  collision?: Rect[];
+  terrain?: number[];
+}
 /** A tile grid over the whole canvas, one terrain set and per-tile metadata; frames animate every tile together. */
-export interface Tileset { tileWidth: number; tileHeight: number; terrainMode: TerrainMode; terrains: TerrainType[]; tiles: TileInfo[] }
+export interface Tileset {
+  tileWidth: number;
+  tileHeight: number;
+  terrainMode: TerrainMode;
+  terrains: TerrainType[];
+  tiles: TileInfo[];
+}
 export type TileInfoInput = { id: number } & { [K in Exclude<keyof TileInfo, 'id'>]?: TileInfo[K] | null };
 export type AutotileTemplate = 'blob' | 'edge' | 'corner';
 export interface PixelDocument {
@@ -43,9 +83,17 @@ export interface PixelDocument {
 }
 /** A layer with the raster of one frame, as drawing and rendering code sees it. */
 export type RasterLayer = PixelLayer & { pixels: number[] };
-export interface FrameView { width: number; height: number; palette: string[]; layers: RasterLayer[] }
+export interface FrameView {
+  width: number;
+  height: number;
+  palette: string[];
+  layers: RasterLayer[];
+}
 /** Stored documents written before animation support. */
-export interface LegacyPixelDocument extends Omit<PixelDocument, 'schemaVersion' | 'layers' | 'frames' | 'tags'> { schemaVersion: 1; layers: RasterLayer[] }
+export interface LegacyPixelDocument extends Omit<PixelDocument, 'schemaVersion' | 'layers' | 'frames' | 'tags'> {
+  schemaVersion: 1;
+  layers: RasterLayer[];
+}
 export interface ProjectStyle {
   preset: PixelStyle;
   palette: string[];
@@ -61,9 +109,18 @@ export interface ProjectStyle {
   paletteNames?: string[];
   ramps?: ColorRamp[];
 }
-export interface Project { id: string; name: string; style: ProjectStyle; createdAt: string }
+export interface Project {
+  id: string;
+  name: string;
+  style: ProjectStyle;
+  createdAt: string;
+}
 /** A project with what its overview card shows: asset count, last change and the most recently changed assets. */
-export interface ProjectOverview extends Project { assetCount: number; updatedAt: string; previews: { id: string; name: string; headRevisionId: string }[] }
+export interface ProjectOverview extends Project {
+  assetCount: number;
+  updatedAt: string;
+  previews: { id: string; name: string; headRevisionId: string }[];
+}
 export interface Asset {
   id: string;
   projectId: string;
@@ -76,8 +133,18 @@ export interface Asset {
   createdAt: string;
   updatedAt: string;
 }
-export interface Issue { code: string; severity: 'error' | 'warning'; message: string; layerId?: string; frameId?: string }
-export interface FrameReport { frameId: string; opaquePixels: number; boundingBox: Rect | null }
+export interface Issue {
+  code: string;
+  severity: 'error' | 'warning';
+  message: string;
+  layerId?: string;
+  frameId?: string;
+}
+export interface FrameReport {
+  frameId: string;
+  opaquePixels: number;
+  boundingBox: Rect | null;
+}
 export interface ValidationReport {
   valid: boolean;
   issues: Issue[];
@@ -90,7 +157,12 @@ export interface ValidationReport {
   frames?: FrameReport[];
 }
 /** changedPixels counts changed (frame, position) pairs; boundingBox covers all frames. */
-export interface PixelDiff { changedPixels: number; changedLayers: string[]; changedFrames: string[]; boundingBox: Rect | null }
+export interface PixelDiff {
+  changedPixels: number;
+  changedLayers: string[];
+  changedFrames: string[];
+  boundingBox: Rect | null;
+}
 export interface Revision {
   id: string;
   assetId: string;
@@ -104,7 +176,10 @@ export interface Revision {
   createdAt: string;
 }
 export type RevisionSummary = Pick<Revision, 'id' | 'assetId' | 'parentId' | 'label' | 'actor' | 'createdAt'>;
-export interface AssetDetail { asset: Asset; revision: Revision }
+export interface AssetDetail {
+  asset: Asset;
+  revision: Revision;
+}
 export interface EditScope {
   layerIds: string[];
   rect?: Rect;
@@ -126,21 +201,72 @@ type Patterned = { pattern?: Pattern; secondary?: number };
 export type Operation =
   | (DrawingBase & { op: 'pixels'; points: [number, number, number][] })
   | (DrawingBase & { op: 'patch'; x: number; y: number; width: number; height: number; pixels: number[] })
-  | (DrawingBase & { op: 'rows'; x: number; y: number; rows: string[]; mode?: 'replace' | 'over'; encoding?: 'char' | 'hex' })
+  | (DrawingBase & {
+      op: 'rows';
+      x: number;
+      y: number;
+      rows: string[];
+      mode?: 'replace' | 'over';
+      encoding?: 'char' | 'hex';
+    })
   | (DrawingBase & { op: 'line'; x1: number; y1: number; x2: number; y2: number; color: number })
-  | (DrawingBase & Patterned & { op: 'rect' | 'ellipse'; x: number; y: number; width: number; height: number; color: number; filled?: boolean })
+  | (DrawingBase &
+      Patterned & {
+        op: 'rect' | 'ellipse';
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+        color: number;
+        filled?: boolean;
+      })
   | (DrawingBase & Patterned & { op: 'polygon'; points: [number, number][]; color: number; filled?: boolean })
   | (DrawingBase & { op: 'curve'; points: [number, number][]; color: number })
-  | (DrawingBase & Patterned & { op: 'fill'; x: number; y: number; color: number; reference?: 'layer' | 'composite'; contiguous?: boolean })
-  | (DrawingBase & { op: 'gradient'; x: number; y: number; width: number; height: number; colors: number[]; direction?: Direction; dither?: boolean; preserveTransparency?: boolean })
+  | (DrawingBase &
+      Patterned & {
+        op: 'fill';
+        x: number;
+        y: number;
+        color: number;
+        reference?: 'layer' | 'composite';
+        contiguous?: boolean;
+      })
+  | (DrawingBase & {
+      op: 'gradient';
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      colors: number[];
+      direction?: Direction;
+      dither?: boolean;
+      preserveTransparency?: boolean;
+    })
   | (DrawingBase & { op: 'move' | 'copy'; dx: number; dy: number; rect?: Rect })
   | (DrawingBase & { op: 'flip'; axis: 'x' | 'y'; rect?: Rect })
   | (DrawingBase & { op: 'rotate'; turns: 1 | 2 | 3; rect?: Rect })
   | (DrawingBase & { op: 'replace'; from: number; to: number; rect?: Rect })
-  | (DrawingBase & { op: 'outline'; color?: number; rect?: Rect; reference?: 'layer' | 'composite'; corners?: boolean; darken?: number })
+  | (DrawingBase & {
+      op: 'outline';
+      color?: number;
+      rect?: Rect;
+      reference?: 'layer' | 'composite';
+      corners?: boolean;
+      darken?: number;
+    })
   | (DrawingBase & { op: 'shift'; dx: number; dy: number; rect?: Rect })
   | (DrawingBase & { op: 'autotile'; template: AutotileTemplate; x?: number; y?: number; terrain?: number })
-  | (DrawingBase & { op: 'stamp'; sourceAssetId?: string; sourceLayerId?: string; sourceFrameId?: string; rect?: Rect; dx?: number; dy?: number; mode?: 'over' | 'replace'; colorMatch?: 'exact' | 'nearest' })
+  | (DrawingBase & {
+      op: 'stamp';
+      sourceAssetId?: string;
+      sourceLayerId?: string;
+      sourceFrameId?: string;
+      rect?: Rect;
+      dx?: number;
+      dy?: number;
+      mode?: 'over' | 'replace';
+      colorMatch?: 'exact' | 'nearest';
+    })
   | { op: 'add_frame'; id: string; index?: number; durationMs?: number }
   | { op: 'duplicate_frame'; frameId: string; id: string; index?: number }
   | { op: 'remove_frame'; frameId: string }
@@ -154,7 +280,14 @@ export type Operation =
   | { op: 'reorder_layers'; layerIds: string[] }
   | { op: 'merge_layers'; layerIds: string[] }
   | { op: 'resize_canvas'; width: number; height: number; offsetX?: number; offsetY?: number }
-  | { op: 'palette'; colors: string[]; remap?: 'index' | 'nearest'; maxColors?: number; names?: (string | null)[]; ramps?: ColorRamp[] }
+  | {
+      op: 'palette';
+      colors: string[];
+      remap?: 'index' | 'nearest';
+      maxColors?: number;
+      names?: (string | null)[];
+      ramps?: ColorRamp[];
+    }
   | { op: 'palette_names'; names?: { index: number; name: string | null }[]; ramps?: ColorRamp[] }
   | { op: 'pivot'; x: number; y: number }
   | { op: 'tileset'; tileWidth?: number; tileHeight?: number; terrainMode?: TerrainMode; terrains?: TerrainType[] }
@@ -169,7 +302,11 @@ export interface ApplyRequest {
   editScope: EditScope;
   operations: Operation[];
 }
-export interface ApplyResult { asset: Asset; revision: Revision; diff: PixelDiff }
+export interface ApplyResult {
+  asset: Asset;
+  revision: Revision;
+  diff: PixelDiff;
+}
 export type RunQuality = 'draft' | 'standard' | 'polished';
 export interface Review {
   revisionId: string;
@@ -196,7 +333,11 @@ export interface ArtistRun {
   updatedAt: string;
 }
 export type McpAgent = 'claude' | 'codex' | 'antigravity';
-export interface McpAgentStatus { connected: boolean; sessions: number; lastSeenAt: string | null }
+export interface McpAgentStatus {
+  connected: boolean;
+  sessions: number;
+  lastSeenAt: string | null;
+}
 export interface McpStatus {
   running: boolean;
   endpoint: string;

@@ -23,7 +23,11 @@ describe('interface translations', () => {
   });
 
   it('keeps every placeholder in the translation', () => {
-    expect(Object.entries(EN).filter(([key, value]) => placeholders(key).join() !== placeholders(value).join()).map(([key]) => key)).toEqual([]);
+    expect(
+      Object.entries(EN)
+        .filter(([key, value]) => placeholders(key).join() !== placeholders(value).join())
+        .map(([key]) => key),
+    ).toEqual([]);
   });
 
   it('defaults to English, fills placeholders and shows the German source text in German', () => {
@@ -38,16 +42,26 @@ describe('interface translations', () => {
     setActiveLanguage('de');
     expect(serverMessage('This asset has no tile grid.')).toBe('Dieses Asset hat kein Kachelraster.');
     expect(serverMessage('Frame f3 does not exist.')).toBe('Frame f3 existiert nicht.');
-    expect(serverMessage('The sheet yields 70 frames; 1 to 64 are allowed.')).toBe('Das Sheet ergibt 70 Frames; erlaubt sind 1 bis 64.');
+    expect(serverMessage('The sheet yields 70 frames; 1 to 64 are allowed.')).toBe(
+      'Das Sheet ergibt 70 Frames; erlaubt sind 1 bis 64.',
+    );
     expect(serverMessage('An engine message without translation.')).toBe('An engine message without translation.');
   });
 
   it('has a German text only for messages the server actually sends', () => {
     // The service is Rust: every crate's sources hold the messages it can send.
-    const server = ['engine', 'render', 'server'].flatMap(crate => readdirSync(new URL(`../crates/${crate}/src`, import.meta.url), { recursive: true, encoding: 'utf8' }).filter(name => name.endsWith('.rs')).map(name => readFileSync(new URL(`../crates/${crate}/src/${name}`, import.meta.url), 'utf8'))).join('\n');
+    const server = ['engine', 'render', 'server']
+      .flatMap(crate =>
+        readdirSync(new URL(`../crates/${crate}/src`, import.meta.url), { recursive: true, encoding: 'utf8' })
+          .filter(name => name.endsWith('.rs'))
+          .map(name => readFileSync(new URL(`../crates/${crate}/src/${name}`, import.meta.url), 'utf8')),
+      )
+      .join('\n');
     const unused = Object.keys(SERVER_DE).filter(key => !key.split(/\{\w+\}/).every(part => server.includes(part)));
     expect(unused).toEqual([]);
-    expect(Object.entries(SERVER_DE).filter(([key, value]) => placeholders(key).join() !== placeholders(value).join())).toEqual([]);
+    expect(
+      Object.entries(SERVER_DE).filter(([key, value]) => placeholders(key).join() !== placeholders(value).join()),
+    ).toEqual([]);
   });
 });
 
@@ -55,7 +69,11 @@ describe('interface settings', () => {
   const withStorage = (value: string | null, run: () => void) => {
     const previous = (globalThis as { window?: unknown }).window;
     (globalThis as { window?: unknown }).window = { localStorage: { getItem: () => value } };
-    try { run(); } finally { (globalThis as { window?: unknown }).window = previous; }
+    try {
+      run();
+    } finally {
+      (globalThis as { window?: unknown }).window = previous;
+    }
   };
 
   it('starts in English with every panel shown', () => {
@@ -64,7 +82,9 @@ describe('interface settings', () => {
   });
 
   it('keeps valid stored choices and drops invalid or broken ones', () => {
-    withStorage(JSON.stringify({ language: 'de', showTimeline: false, showGrid: 'no', extra: 1 }), () => expect(loadSettings()).toEqual({ ...DEFAULT_SETTINGS, language: 'de', showTimeline: false }));
+    withStorage(JSON.stringify({ language: 'de', showTimeline: false, showGrid: 'no', extra: 1 }), () =>
+      expect(loadSettings()).toEqual({ ...DEFAULT_SETTINGS, language: 'de', showTimeline: false }),
+    );
     withStorage(JSON.stringify({ language: 'fr' }), () => expect(loadSettings().language).toBe('en'));
     withStorage('{broken', () => expect(loadSettings()).toEqual(DEFAULT_SETTINGS));
   });

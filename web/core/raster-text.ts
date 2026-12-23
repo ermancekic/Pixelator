@@ -11,7 +11,8 @@ export const ROW_PATTERN = /^[.0-9a-wA-F]+$/;
 export const MAX_READ_CELLS = 16384;
 
 /** The encoding that spells every index of a palette with this many entries (transparency included). */
-export const rowEncodingFor = (paletteLength: number): RowEncoding => paletteLength > ROW_ALPHABET.length ? 'hex' : 'char';
+export const rowEncodingFor = (paletteLength: number): RowEncoding =>
+  paletteLength > ROW_ALPHABET.length ? 'hex' : 'char';
 
 /** Palette index of one pixel symbol, or -1 when the encoding does not know it. */
 export function rowIndex(symbol: string, encoding: RowEncoding = 'char'): number {
@@ -19,9 +20,15 @@ export function rowIndex(symbol: string, encoding: RowEncoding = 'char'): number
   return symbol.length === 1 ? ROW_ALPHABET.indexOf(symbol) : -1;
 }
 
-export const rowSymbol = (index: number, encoding: RowEncoding = 'char'): string => encoding === 'hex' ? (index ? index.toString(16).padStart(2, '0') : '..') : ROW_ALPHABET[index];
+export const rowSymbol = (index: number, encoding: RowEncoding = 'char'): string =>
+  encoding === 'hex' ? (index ? index.toString(16).padStart(2, '0') : '..') : ROW_ALPHABET[index];
 
-export function encodeRows(indices: ArrayLike<number>, width: number, rect: Rect, encoding: RowEncoding = 'char'): string[] {
+export function encodeRows(
+  indices: ArrayLike<number>,
+  width: number,
+  rect: Rect,
+  encoding: RowEncoding = 'char',
+): string[] {
   const rows: string[] = [];
   for (let y = rect.y; y < rect.y + rect.height; y++) {
     let row = '';
@@ -33,5 +40,10 @@ export function encodeRows(indices: ArrayLike<number>, width: number, rect: Rect
 
 /** Row symbol to color; a role name follows the hex value when the palette has one. */
 export function rowLegend(palette: string[], names?: string[], encoding: RowEncoding = 'char'): Record<string, string> {
-  return Object.fromEntries(palette.map((color, index) => [rowSymbol(index, encoding), index ? `${color}${names?.[index] ? ` ${names[index]}` : ''}` : 'transparent']));
+  return Object.fromEntries(
+    palette.map((color, index) => [
+      rowSymbol(index, encoding),
+      index ? `${color}${names?.[index] ? ` ${names[index]}` : ''}` : 'transparent',
+    ]),
+  );
 }
