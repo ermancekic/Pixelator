@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { anchorOffset, createPanPreview, fitCanvas, MAX_ZOOM, MIN_ZOOM, panFromDrag, resolveShortcut, zoomAt } from '../web/view-helpers.js';
+import {
+  anchorOffset,
+  createPanPreview,
+  fitCanvas,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  panFromDrag,
+  resolveShortcut,
+  zoomAt,
+} from '../web/view-helpers.js';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -8,7 +17,10 @@ describe('canvas navigation', () => {
     const view = { zoom: 4, pan: { x: 30, y: -12 } };
     const anchor = { x: -110, y: 75 };
     const enlarged = zoomAt(view, 8, anchor);
-    for (const axis of ['x', 'y'] as const) expect((anchor[axis] - enlarged.pan[axis]) / enlarged.zoom).toBeCloseTo((anchor[axis] - view.pan[axis]) / view.zoom);
+    for (const axis of ['x', 'y'] as const)
+      expect((anchor[axis] - enlarged.pan[axis]) / enlarged.zoom).toBeCloseTo(
+        (anchor[axis] - view.pan[axis]) / view.zoom,
+      );
     expect(zoomAt(enlarged, 4, anchor)).toEqual(view);
   });
 
@@ -27,7 +39,8 @@ describe('canvas navigation', () => {
   });
 
   it('pans from the drag origin without accumulating intermediate pointer movement', () => {
-    const pan = { x: 100, y: -50 }, start = { x: -4, y: 20 };
+    const pan = { x: 100, y: -50 },
+      start = { x: -4, y: 20 };
     expect(panFromDrag(pan, start, { x: 15, y: -7 })).toEqual({ x: 119, y: -77 });
     expect(panFromDrag(pan, start, start)).toEqual(pan);
     expect(pan).toEqual({ x: 100, y: -50 });
@@ -35,10 +48,19 @@ describe('canvas navigation', () => {
 
   it('coalesces pointer movements into one transform per frame without touching the canvas', () => {
     let callback: FrameRequestCallback;
-    const requestAnimationFrame = vi.fn((next: FrameRequestCallback) => { callback = next; return 0; });
+    const requestAnimationFrame = vi.fn((next: FrameRequestCallback) => {
+      callback = next;
+      return 0;
+    });
     vi.stubGlobal('window', { requestAnimationFrame, cancelAnimationFrame: vi.fn() });
     const transform = vi.fn();
-    const artboard = { style: { set transform(value: string) { transform(value); } } } as HTMLElement;
+    const artboard = {
+      style: {
+        set transform(value: string) {
+          transform(value);
+        },
+      },
+    } as HTMLElement;
     const preview = createPanPreview(artboard, { x: 100, y: -50 });
     for (let x = 1; x <= 100; x++) preview.move({ x, y: -x });
     expect(requestAnimationFrame).toHaveBeenCalledTimes(1);
@@ -128,7 +150,12 @@ describe('editor shortcuts', () => {
     expect(resolveShortcut({ key: 'a', ctrlKey: true })).toBe('select-all');
     expect(resolveShortcut({ key: 'd', ctrlKey: true })).toBe('deselect');
     expect(resolveShortcut({ key: 'x' })).toBe('swap-colors');
-    expect(['[', '<', ']', '>'].map(key => resolveShortcut({ key }))).toEqual(['brush-smaller', 'brush-smaller', 'brush-larger', 'brush-larger']);
+    expect(['[', '<', ']', '>'].map(key => resolveShortcut({ key }))).toEqual([
+      'brush-smaller',
+      'brush-smaller',
+      'brush-larger',
+      'brush-larger',
+    ]);
     expect(resolveShortcut({ key: 'Enter' })).toBe('commit');
     expect(resolveShortcut({ key: 'v', ctrlKey: true }, true)).toBeNull();
   });

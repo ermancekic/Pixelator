@@ -1,6 +1,21 @@
 export type Point = { x: number; y: number };
 export type CanvasView = { zoom: number; pan: Point };
-export type Tool = 'pencil' | 'eraser' | 'shade' | 'fill' | 'eyedropper' | 'line' | 'rect' | 'ellipse' | 'polygon' | 'selection' | 'lasso' | 'wand' | 'tile' | 'move' | 'pan';
+export type Tool =
+  | 'pencil'
+  | 'eraser'
+  | 'shade'
+  | 'fill'
+  | 'eyedropper'
+  | 'line'
+  | 'rect'
+  | 'ellipse'
+  | 'polygon'
+  | 'selection'
+  | 'lasso'
+  | 'wand'
+  | 'tile'
+  | 'move'
+  | 'pan';
 export const MIN_ZOOM = 1;
 export const MAX_ZOOM = 24;
 
@@ -8,11 +23,20 @@ export function zoomAt(view: CanvasView, requestedZoom: number, anchor: Point = 
   const zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(requestedZoom)));
   if (zoom === view.zoom) return view;
   const ratio = zoom / view.zoom;
-  return { zoom, pan: { x: anchor.x - (anchor.x - view.pan.x) * ratio, y: anchor.y - (anchor.y - view.pan.y) * ratio } };
+  return {
+    zoom,
+    pan: { x: anchor.x - (anchor.x - view.pan.x) * ratio, y: anchor.y - (anchor.y - view.pan.y) * ratio },
+  };
 }
 
 export function fitCanvas(width: number, height: number, viewportWidth: number, viewportHeight: number): CanvasView {
-  return { zoom: Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.floor((viewportWidth - 64) / width), Math.floor((viewportHeight - 64) / height))), pan: { x: 0, y: 0 } };
+  return {
+    zoom: Math.max(
+      MIN_ZOOM,
+      Math.min(MAX_ZOOM, Math.floor((viewportWidth - 64) / width), Math.floor((viewportHeight - 64) / height)),
+    ),
+    pan: { x: 0, y: 0 },
+  };
 }
 
 /** Scale that shows a whole image in a box: whole numbers when it grows, so pixels stay square; any fraction when it must shrink. */
@@ -27,14 +51,18 @@ export function panFromDrag(pan: Point, start: Point, end: Point): Point {
 }
 
 /** Offset of the old canvas inside a resized one for an anchor column/row: 0 start, 1 center, 2 end. */
-export const anchorOffset = (anchor: number, oldSize: number, newSize: number) => anchor === 0 ? 0 : anchor === 1 ? Math.floor((newSize - oldSize) / 2) : newSize - oldSize;
+export const anchorOffset = (anchor: number, oldSize: number, newSize: number) =>
+  anchor === 0 ? 0 : anchor === 1 ? Math.floor((newSize - oldSize) / 2) : newSize - oldSize;
 
 export const panTransform = (pan: Point) => `translate3d(calc(-50% + ${pan.x}px), calc(-50% + ${pan.y}px), 0)`;
 
 export function createPanPreview(artboard: HTMLElement, initialPan: Point) {
   let pan = initialPan;
   let frame: number | null = null;
-  const render = () => { frame = null; artboard.style.transform = panTransform(pan); };
+  const render = () => {
+    frame = null;
+    artboard.style.transform = panTransform(pan);
+  };
   return {
     move(next: Point) {
       pan = next;
@@ -49,11 +77,63 @@ export function createPanPreview(artboard: HTMLElement, initialPan: Point) {
   };
 }
 
-type ShortcutEvent = { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; shiftKey?: boolean; isComposing?: boolean };
-type Shortcut = Tool | 'undo' | 'redo' | 'export' | 'zoom-in' | 'zoom-out' | 'fit' | 'actual-size' | 'grid' | 'help' | 'cancel' | 'delete' | 'pan-start' | 'previous-frame' | 'next-frame' | 'play' | 'onion'
-  | 'select-all' | 'deselect' | 'copy' | 'copy-merged' | 'cut' | 'paste' | 'paste-layer' | 'swap-colors' | 'brush-smaller' | 'brush-larger' | 'commit'
-  | 'settings' | 'toggle-library' | 'toggle-timeline';
-const toolKeys: Record<string, Tool> = { p: 'pencil', e: 'eraser', s: 'shade', g: 'fill', i: 'eyedropper', l: 'line', r: 'rect', o: 'ellipse', u: 'polygon', v: 'selection', q: 'lasso', w: 'wand', t: 'tile', m: 'move', h: 'pan' };
+type ShortcutEvent = {
+  key: string;
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+  altKey?: boolean;
+  shiftKey?: boolean;
+  isComposing?: boolean;
+};
+type Shortcut =
+  | Tool
+  | 'undo'
+  | 'redo'
+  | 'export'
+  | 'zoom-in'
+  | 'zoom-out'
+  | 'fit'
+  | 'actual-size'
+  | 'grid'
+  | 'help'
+  | 'cancel'
+  | 'delete'
+  | 'pan-start'
+  | 'previous-frame'
+  | 'next-frame'
+  | 'play'
+  | 'onion'
+  | 'select-all'
+  | 'deselect'
+  | 'copy'
+  | 'copy-merged'
+  | 'cut'
+  | 'paste'
+  | 'paste-layer'
+  | 'swap-colors'
+  | 'brush-smaller'
+  | 'brush-larger'
+  | 'commit'
+  | 'settings'
+  | 'toggle-library'
+  | 'toggle-timeline';
+const toolKeys: Record<string, Tool> = {
+  p: 'pencil',
+  e: 'eraser',
+  s: 'shade',
+  g: 'fill',
+  i: 'eyedropper',
+  l: 'line',
+  r: 'rect',
+  o: 'ellipse',
+  u: 'polygon',
+  v: 'selection',
+  q: 'lasso',
+  w: 'wand',
+  t: 'tile',
+  m: 'move',
+  h: 'pan',
+};
 export function resolveShortcut(event: ShortcutEvent, blocked = false): Shortcut | null {
   if (blocked || event.isComposing || event.altKey) return null;
   const key = event.key.toLowerCase();
@@ -65,7 +145,17 @@ export function resolveShortcut(event: ShortcutEvent, blocked = false): Shortcut
     if (key === ',') return 'settings';
     if (key === 'b') return 'toggle-library';
     if (key === 'j') return 'toggle-timeline';
-    return key === 'y' ? 'redo' : key === 's' ? 'export' : key === 'a' ? 'select-all' : key === 'd' ? 'deselect' : key === 'x' ? 'cut' : null;
+    return key === 'y'
+      ? 'redo'
+      : key === 's'
+        ? 'export'
+        : key === 'a'
+          ? 'select-all'
+          : key === 'd'
+            ? 'deselect'
+            : key === 'x'
+              ? 'cut'
+              : null;
   }
   if (key === 'enter') return 'commit';
   if (key === 'x') return 'swap-colors';

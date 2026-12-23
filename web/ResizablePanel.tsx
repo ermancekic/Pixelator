@@ -14,7 +14,16 @@ interface ResizablePanelProps {
   children: ReactNode;
 }
 
-export function ResizablePanel({ id, label, className, as: Tag = 'section', edge, minSize, flexiblePanel, children }: ResizablePanelProps) {
+export function ResizablePanel({
+  id,
+  label,
+  className,
+  as: Tag = 'section',
+  edge,
+  minSize,
+  flexiblePanel,
+  children,
+}: ResizablePanelProps) {
   const t = useT();
   const dimension = edge === 'left' || edge === 'right' ? 'width' : 'height';
   const direction = edge === 'left' || edge === 'top' ? -1 : 1;
@@ -28,12 +37,15 @@ export function ResizablePanel({ id, label, className, as: Tag = 'section', edge
       const saved = localStorage.getItem(storageKey);
       const size = saved === null ? NaN : Number(saved);
       return Number.isFinite(size) && size >= minSize ? size : null;
-    } catch { return null; }
+    } catch {
+      return null;
+    }
   });
   const [bounds, setBounds] = useState({ size: minSize, max: Number.MAX_SAFE_INTEGER });
   useEffect(() => {
     const reset = () => setPreferredSize(null);
-    window.addEventListener(PANELS_RESET, reset); return () => window.removeEventListener(PANELS_RESET, reset);
+    window.addEventListener(PANELS_RESET, reset);
+    return () => window.removeEventListener(PANELS_RESET, reset);
   }, []);
 
   const measure = useCallback(() => {
@@ -51,7 +63,7 @@ export function ResizablePanel({ id, label, className, as: Tag = 'section', edge
     }
     const size = Math.round(panel.getBoundingClientRect()[dimension]);
     const max = Math.max(minSize, Math.floor(available));
-    setBounds(previous => previous.size === size && previous.max === max ? previous : { size, max });
+    setBounds(previous => (previous.size === size && previous.max === max ? previous : { size, max }));
   }, [dimension, flexiblePanel, minSize]);
 
   useLayoutEffect(measure);
@@ -69,26 +81,34 @@ export function ResizablePanel({ id, label, className, as: Tag = 'section', edge
     try {
       if (preferredSize === null) localStorage.removeItem(storageKey);
       else localStorage.setItem(storageKey, String(preferredSize));
-    } catch { /* Resizing also works when browser storage is unavailable. */ }
+    } catch {
+      /* Resizing also works when browser storage is unavailable. */
+    }
   }, [preferredSize, resizing, storageKey]);
   useEffect(() => {
     const stop = () => {
       const current = drag.current;
       drag.current = null;
       setResizing(false);
-      if (current && handleRef.current?.hasPointerCapture(current.pointerId)) handleRef.current.releasePointerCapture(current.pointerId);
+      if (current && handleRef.current?.hasPointerCapture(current.pointerId))
+        handleRef.current.releasePointerCapture(current.pointerId);
     };
     window.addEventListener('blur', stop);
     return () => window.removeEventListener('blur', stop);
   }, []);
 
   const resize = (size: number) => setPreferredSize(Math.max(minSize, Math.min(bounds.max, Math.round(size))));
-  const position = (event: PointerEvent) => dimension === 'width' ? event.clientX : event.clientY;
+  const position = (event: PointerEvent) => (dimension === 'width' ? event.clientX : event.clientY);
   const start = (event: PointerEvent<HTMLDivElement>) => {
     if (!event.isPrimary || event.button !== 0 || !panelRef.current) return;
     event.preventDefault();
     event.stopPropagation();
-    drag.current = { pointerId: event.pointerId, start: position(event), size: panelRef.current.getBoundingClientRect()[dimension], moved: false };
+    drag.current = {
+      pointerId: event.pointerId,
+      start: position(event),
+      size: panelRef.current.getBoundingClientRect()[dimension],
+      moved: false,
+    };
     event.currentTarget.setPointerCapture(event.pointerId);
     event.currentTarget.focus({ preventScroll: true });
     setResizing(true);
@@ -105,7 +125,8 @@ export function ResizablePanel({ id, label, className, as: Tag = 'section', edge
     if (drag.current?.pointerId !== event.pointerId) return;
     drag.current = null;
     setResizing(false);
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    if (event.currentTarget.hasPointerCapture(event.pointerId))
+      event.currentTarget.releasePointerCapture(event.pointerId);
   };
   const keydown = (event: KeyboardEvent<HTMLDivElement>) => {
     event.stopPropagation();
@@ -121,8 +142,43 @@ export function ResizablePanel({ id, label, className, as: Tag = 'section', edge
     }
   };
 
-  return <Tag id={id} ref={panelRef} className={`resizable-panel ${className}${preferredSize === null ? '' : ' has-panel-size'}`} aria-label={label} style={preferredSize === null ? undefined : { [dimension]: flexiblePanel ? preferredSize : Math.min(preferredSize, bounds.max) } as CSSProperties}>
-    <div className="panel-content">{children}</div>
-    <div ref={handleRef} className={`panel-resizer panel-resizer-${edge}${resizing ? ' is-resizing' : ''}`} role="separator" tabIndex={0} aria-label={t('{panel}: Größe ändern', { panel: label })} aria-controls={id} aria-orientation={dimension === 'width' ? 'vertical' : 'horizontal'} aria-valuemin={minSize} aria-valuemax={bounds.max} aria-valuenow={bounds.size} aria-valuetext={`${bounds.size} Pixel`} title={t('Ziehen zum Vergrößern oder Verkleinern · Doppelklick zum Zurücksetzen')} onPointerDown={start} onPointerMove={move} onPointerUp={event => { move(event); stop(event); }} onPointerCancel={stop} onLostPointerCapture={stop} onDoubleClick={() => setPreferredSize(null)} onKeyDown={keydown}/>
-  </Tag>;
+  return (
+    <Tag
+      id={id}
+      ref={panelRef}
+      className={`resizable-panel ${className}${preferredSize === null ? '' : ' has-panel-size'}`}
+      aria-label={label}
+      style={
+        preferredSize === null
+          ? undefined
+          : ({ [dimension]: flexiblePanel ? preferredSize : Math.min(preferredSize, bounds.max) } as CSSProperties)
+      }
+    >
+      <div className="panel-content">{children}</div>
+      <div
+        ref={handleRef}
+        className={`panel-resizer panel-resizer-${edge}${resizing ? ' is-resizing' : ''}`}
+        role="separator"
+        tabIndex={0}
+        aria-label={t('{panel}: Größe ändern', { panel: label })}
+        aria-controls={id}
+        aria-orientation={dimension === 'width' ? 'vertical' : 'horizontal'}
+        aria-valuemin={minSize}
+        aria-valuemax={bounds.max}
+        aria-valuenow={bounds.size}
+        aria-valuetext={`${bounds.size} Pixel`}
+        title={t('Ziehen zum Vergrößern oder Verkleinern · Doppelklick zum Zurücksetzen')}
+        onPointerDown={start}
+        onPointerMove={move}
+        onPointerUp={event => {
+          move(event);
+          stop(event);
+        }}
+        onPointerCancel={stop}
+        onLostPointerCapture={stop}
+        onDoubleClick={() => setPreferredSize(null)}
+        onKeyDown={keydown}
+      />
+    </Tag>
+  );
 }

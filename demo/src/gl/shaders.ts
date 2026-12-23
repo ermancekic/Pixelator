@@ -1,8 +1,11 @@
 const HEAD = '#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp usampler2D;\n';
-const BAYER = 'float bayer(ivec2 p){int x=p.x&3,y=p.y&3;int m[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);return (float(m[y*4+x])+.5)/16.;}\n';
+const BAYER =
+  'float bayer(ivec2 p){int x=p.x&3,y=p.y&3;int m[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);return (float(m[y*4+x])+.5)/16.;}\n';
 
 /** Sprites: palette indices from the atlas, colors from a palette row. Alpha of the target says how the pixel is painted. */
-export const SPRITE_VS = HEAD + `
+export const SPRITE_VS =
+  HEAD +
+  `
 layout(location=0) in vec4 a_dest;   // x, y, width, height in view pixels
 layout(location=1) in vec4 a_src;    // atlas x, y, width, height; width < 0 mirrors; width 0 fills with index x
 layout(location=2) in vec4 a_look;   // palette row, paint flag, flash, sway
@@ -20,7 +23,10 @@ void main(){
   v_src = c * (vec2(abs(a_src.z), a_src.w) + vec2(pad * 2., 0.)) - vec2(pad, 0.); v_atlas = a_src; v_look = a_look; v_more = a_more;
 }`;
 
-export const SPRITE_FS = HEAD + BAYER + `
+export const SPRITE_FS =
+  HEAD +
+  BAYER +
+  `
 in vec2 v_src; flat in vec4 v_atlas; flat in vec4 v_look; flat in vec4 v_more;
 uniform usampler2D u_atlas; uniform sampler2D u_palette; uniform float u_time;
 out vec4 o_color;
@@ -55,7 +61,9 @@ void main(){
 }`;
 
 /** Paint and rubber on the world mask: a wobbly disc that only ever adds (paint) or removes (eraser). */
-export const DISC_VS = HEAD + `
+export const DISC_VS =
+  HEAD +
+  `
 layout(location=0) in vec4 a_disc;   // x, y, radius, seed in world pixels
 uniform vec2 u_world; out vec2 v_p; flat out float v_radius; flat out float v_seed;
 void main(){
@@ -63,7 +71,9 @@ void main(){
   v_p = c * (a_disc.z * 1.25 + 4.); v_radius = a_disc.z; v_seed = a_disc.w;
   gl_Position = vec4((a_disc.xy + v_p) / u_world * 2. - 1., 0., 1.);
 }`;
-export const DISC_FS = HEAD + `
+export const DISC_FS =
+  HEAD +
+  `
 in vec2 v_p; flat in float v_radius; flat in float v_seed; uniform float u_erase; out vec4 o_color;
 void main(){
   float a = atan(v_p.y, v_p.x);
@@ -73,7 +83,9 @@ void main(){
 }`;
 
 /** Soft round lights in dithered steps. */
-export const LIGHT_VS = HEAD + `
+export const LIGHT_VS =
+  HEAD +
+  `
 layout(location=0) in vec4 a_light;  // x, y, radius, strength in view pixels
 layout(location=1) in vec4 a_color;
 uniform vec2 u_view; out vec2 v_p; flat out vec4 v_color;
@@ -81,7 +93,10 @@ void main(){
   vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.; v_p = c; v_color = vec4(a_color.rgb, a_light.w);
   gl_Position = vec4((a_light.xy + c * a_light.z) / u_view * vec2(2., -2.) + vec2(-1., 1.), 0., 1.);
 }`;
-export const LIGHT_FS = HEAD + BAYER + `
+export const LIGHT_FS =
+  HEAD +
+  BAYER +
+  `
 in vec2 v_p; flat in vec4 v_color; out vec4 o_color;
 void main(){
   float d = 1. - length(v_p); if (d <= 0.) discard;
@@ -89,11 +104,16 @@ void main(){
   o_color = vec4(v_color.rgb * v * v_color.a, 1.);
 }`;
 
-export const FULL_VS = HEAD + `
+export const FULL_VS =
+  HEAD +
+  `
 out vec2 v_uv; void main(){ vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.; v_uv = c; gl_Position = vec4(c * 2. - 1., 0., 1.); }`;
 
 /** Joins color, unpainted slate, water reflections and light. */
-export const WORLD_FS = HEAD + BAYER + `
+export const WORLD_FS =
+  HEAD +
+  BAYER +
+  `
 in vec2 v_uv; out vec4 o_color;
 uniform sampler2D u_scene, u_mask, u_light; uniform vec2 u_view, u_cam, u_world; uniform float u_time, u_water, u_haze; uniform vec3 u_tint;
 vec3 slate(vec3 c){
@@ -135,17 +155,23 @@ void main(){
   o_color = vec4(color, 1.);
 }`;
 
-export const BRIGHT_FS = HEAD + `
+export const BRIGHT_FS =
+  HEAD +
+  `
 in vec2 v_uv; uniform sampler2D u_image; out vec4 o_color;
 void main(){ vec3 c = texture(u_image, v_uv).rgb; float l = max(c.r, max(c.g, c.b)); o_color = vec4(c * smoothstep(.86, 1.1, l), 1.); }`;
-export const BLUR_FS = HEAD + `
+export const BLUR_FS =
+  HEAD +
+  `
 in vec2 v_uv; uniform sampler2D u_image; uniform vec2 u_step; out vec4 o_color;
 void main(){ vec3 c = texture(u_image, v_uv).rgb * .227;
   c += (texture(u_image, v_uv + u_step * 1.385).rgb + texture(u_image, v_uv - u_step * 1.385).rgb) * .316;
   c += (texture(u_image, v_uv + u_step * 3.231).rgb + texture(u_image, v_uv - u_step * 3.231).rgb) * .0705;
   o_color = vec4(c, 1.); }`;
 /** Integer upscale to the screen, bloom, vignette and the red flash of a hit. */
-export const SCREEN_FS = HEAD + `
+export const SCREEN_FS =
+  HEAD +
+  `
 in vec2 v_uv; uniform sampler2D u_image, u_bloom; uniform vec2 u_view, u_screen; uniform float u_scale, u_split, u_hurt, u_fade; out vec4 o_color;
 vec3 at(vec2 p){ return texelFetch(u_image, ivec2(clamp(p, vec2(0.), u_view - 1.)), 0).rgb; }
 void main(){

@@ -24,6 +24,7 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
+      - run: npm run format:check
       - run: npm run typecheck
       - run: npx vitest run
       - run: cargo fmt --all --check

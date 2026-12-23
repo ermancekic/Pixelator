@@ -5,7 +5,11 @@ import { cel } from './helpers.js';
 
 function canvas() {
   const context = {
-    createImageData: vi.fn((width: number, height: number) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) })),
+    createImageData: vi.fn((width: number, height: number) => ({
+      width,
+      height,
+      data: new Uint8ClampedArray(width * height * 4),
+    })),
     putImageData: vi.fn(),
   };
   const element = { width: 0, height: 0, getContext: () => context } as unknown as HTMLCanvasElement;
@@ -20,7 +24,9 @@ describe('asset preview rendering', () => {
     for (const entry of canvases) paint(entry.element, doc);
     const image = canvases[0].context.putImageData.mock.calls[0][0];
     expect([...image.data]).toEqual([255, 0, 0, 255, 0, 0, 0, 0]);
-    expect(canvases.map(entry => entry.context.createImageData.mock.calls.length)).toEqual([1, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(canvases.map(entry => entry.context.createImageData.mock.calls.length)).toEqual([
+      1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    ]);
     for (const entry of canvases) {
       expect(entry.context.putImageData).toHaveBeenCalledWith(image, 0, 0);
       expect([entry.element.width, entry.element.height]).toEqual([2, 1]);
@@ -49,7 +55,8 @@ describe('asset preview rendering', () => {
 
   it('bounds large layer thumbnails and samples nearest pixels without changing the native preview', () => {
     const doc = createDocument({ width: 2048, height: 1024, palette: ['#00000000', '#ff0000', '#0000ff'] });
-    const layer = doc.layers[0]; layer.visible = false;
+    const layer = doc.layers[0];
+    layer.visible = false;
     cel(doc)[21 * doc.width + 21] = 1;
     cel(doc)[1002 * doc.width + 2026] = 2;
     const thumbnail = canvas();
@@ -70,10 +77,20 @@ describe('asset preview rendering', () => {
 });
 
 describe('frame-aware preview rendering', () => {
-  const animated = () => applyOperations(createDocument({ width: 2, height: 1, palette: ['#00000000', '#ff0000', '#0000ff'], frames: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] }), [
-    { op: 'rows', layerId: 'base', frameId: 'a', x: 0, y: 0, rows: ['1.'] },
-    { op: 'rows', layerId: 'base', frameId: 'c', x: 0, y: 0, rows: ['.2'] },
-  ], { layerIds: ['base'] }).document;
+  const animated = () =>
+    applyOperations(
+      createDocument({
+        width: 2,
+        height: 1,
+        palette: ['#00000000', '#ff0000', '#0000ff'],
+        frames: [{ id: 'a' }, { id: 'b' }, { id: 'c' }],
+      }),
+      [
+        { op: 'rows', layerId: 'base', frameId: 'a', x: 0, y: 0, rows: ['1.'] },
+        { op: 'rows', layerId: 'base', frameId: 'c', x: 0, y: 0, rows: ['.2'] },
+      ],
+      { layerIds: ['base'] },
+    ).document;
 
   it('renders the requested frame and bounded frame thumbnails from separate cache entries', () => {
     const doc = animated();
@@ -81,7 +98,11 @@ describe('frame-aware preview rendering', () => {
     paint(entry.element, doc, { frameId: 'c' });
     paint(entry.element, doc, { frameId: 'a' });
     paint(entry.element, doc, { frameId: 'c' });
-    expect(entry.context.putImageData.mock.calls.map(call => [...call[0].data])).toEqual([[0, 0, 0, 0, 0, 0, 255, 255], [255, 0, 0, 255, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 255, 255]]);
+    expect(entry.context.putImageData.mock.calls.map(call => [...call[0].data])).toEqual([
+      [0, 0, 0, 0, 0, 0, 255, 255],
+      [255, 0, 0, 255, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 255, 255],
+    ]);
     expect(entry.context.createImageData).toHaveBeenCalledTimes(2);
     const thumbnail = canvas();
     paint(thumbnail.element, doc, { frameId: 'a', thumbnail: true });
