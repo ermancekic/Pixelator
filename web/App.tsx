@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useAgentPulse } from './agent-pulse';
 import type { CSSProperties, FormEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import { getFrame, previewOperations, readIndices } from './core/engine';
+import type { Pattern } from './core/paint';
 import { readPalette } from './core/palette-formats';
 import { AssetPreview, Miniature, paint, paintOnion } from './AssetPreview';
 import { nextFrameId, nextPlayback, playbackRange, stripFrames, totalDuration } from './animation-helpers';
@@ -12,10 +13,8 @@ import { Icon, IconButton } from './icons';
 import {
   appendStroke,
   brushOffsets,
-  ditheredFill,
   mirroredShapes,
   NO_WRAP,
-  paintedRegion,
   PATTERNS,
   patternPoints,
   replaceOperations,
@@ -24,7 +23,7 @@ import {
   strokePixels,
   wrappedRegion,
 } from './drawing-helpers';
-import type { BrushShape, Pattern, ShadeRamp, ShapeOperation, Wrap } from './drawing-helpers';
+import type { BrushShape, ShadeRamp, Wrap } from './drawing-helpers';
 import { KEY_LABELS, TilePanel } from './TilePanel';
 import type { TemplateHint } from './TilePanel';
 import { autotileLayout, tileAt, tileGrid, tileRect } from './core/tiles';
@@ -81,6 +80,7 @@ import type {
   Rect,
   Revision,
   RevisionSummary,
+  ShapeOperation,
 } from './core/types';
 
 type Dialog =
@@ -208,52 +208,30 @@ const allowed = (selection: Selection | null) =>
 const pixelsOperation = (layerId: string, frameId: string, points: [number, number, number][]): Operation[] =>
   points.length ? [{ op: 'pixels', layerId, frameId, points }] : [];
 
-/** Final operations for shapes: dithered cells, cells confined to a shaped selection, or the shapes themselves. */
+/** The dither of a fill or shape operation; a solid one needs no fields for it. */
+const patternFields = ({ pattern, secondary }: DrawContext): { pattern?: Pattern; secondary?: number } =>
+  pattern === 'solid' ? {} : { pattern, ...(secondary === null ? {} : { secondary }) };
+
+/**
+ * Final operations for shapes: the shapes themselves, which the engine draws with their pattern, or their cells where a
+ * selection or seamless mode changes the outline. A line has no pattern in the engine, so a patterned one is drawn as cells.
+ */
 function shapeOperations(shapes: ShapeOperation[], context: DrawContext): Operation[] {
-  const { base, layerId, frameId, selection } = context;
-  // Seamless mode folds shapes that cross an edge back onto the canvas.
-  if (context.wrap.x || context.wrap.y)
-    return pixelsOperation(
-      layerId,
-      frameId,
-      patternPoints(
-        wrappedRegion(base.width, base.height, shapes, context.wrap, allowed(selection)),
-        context.pattern,
-        context.color,
-        context.pattern === 'solid' ? null : context.secondary,
-      ),
-    );
-  if (context.pattern !== 'solid')
-    return pixelsOperation(
-      layerId,
-      frameId,
-      patternPoints(
-        paintedRegion(base, shapes, layerId, frameId, allowed(selection)),
-        context.pattern,
-        context.color,
-        context.secondary,
-      ),
-    );
-  if (!selection) return shapes;
-  const simulated = getFrame(previewOperations(base, shapes, { layerIds: [layerId], frameIds: [frameId] }), frameId)
-    .cels[layerId];
-  const original = getFrame(base, frameId).cels[layerId];
-  const { rect } = selection;
-  const pixels: number[] = [];
-  for (let y = rect.y; y < rect.y + rect.height; y++)
-    for (let x = rect.x; x < rect.x + rect.width; x++)
-      pixels.push((selectionContains(selection, x, y) ? simulated : original)[y * base.width + x]);
-  return [{ op: 'patch', layerId, frameId, ...rect, pixels }];
+  const { base, layerId, frameId, selection, wrap, pattern, color, secondary } = context;
+  if (!selection && !wrap.x && !wrap.y && (pattern === 'solid' || shapes.every(shape => shape.op !== 'line')))
+    return shapes.map(shape => ({ ...shape, ...patternFields(context) }));
+  const cells = wrappedRegion(base.width, base.height, shapes, wrap, allowed(selection));
+  return pixelsOperation(layerId, frameId, patternPoints(cells, pattern, color, secondary));
 }
 
 /** Pencil, eraser and shading cells of a brush stroke, mirrored and confined to the selection. */
 function strokeOperations(tool: Tool, context: DrawContext, points: Point[]): Operation[] {
   const { base, layerId, frameId } = context;
-  const region = strokePixels(points, base.width, base.height, 0, context.mirrorX, context.mirrorY, null, {
+  const region = strokePixels(points, base.width, base.height, context.mirrorX, context.mirrorY, {
     brush: context.brush,
     allow: allowed(context.selection),
     wrap: context.wrap,
-  }).map(([x, y]) => [x, y] as [number, number]);
+  });
   if (tool === 'shade')
     return pixelsOperation(
       layerId,
@@ -1605,33 +1583,24 @@ export default function App() {
   };
   const fillAt = (base: PixelDocument, p: Point) => {
     if (selection && !selectionContains(selection, p.x, p.y)) return;
-    const scope: EditScope = {
-      layerIds: [layerId],
-      frameIds: [frameId],
-      ...(selection ? selectionScope(selection) : {}),
-    };
     const context = drawContext(base);
-    if (context.pattern === 'solid') {
-      void apply(
-        [{ op: 'fill', layerId, frameId, x: p.x, y: p.y, color, reference: fillReference, contiguous: fillContiguous }],
-        t('Fläche gefüllt'),
-        scope,
-      );
-      return;
-    }
-    const operations = ditheredFill(base, {
-      layerId,
-      frameId,
-      x: p.x,
-      y: p.y,
-      reference: fillReference,
-      contiguous: fillContiguous,
-      selection,
-      pattern: context.pattern,
-      color,
-      secondary: context.secondary,
-    });
-    if (operations.length) void apply(operations, t('Fläche mit Muster gefüllt'), scope);
+    void apply(
+      [
+        {
+          op: 'fill',
+          layerId,
+          frameId,
+          x: p.x,
+          y: p.y,
+          color,
+          reference: fillReference,
+          contiguous: fillContiguous,
+          ...patternFields(context),
+        },
+      ],
+      context.pattern === 'solid' ? t('Fläche gefüllt') : t('Fläche mit Muster gefüllt'),
+      { layerIds: [layerId], frameIds: [frameId], ...(selection ? selectionScope(selection) : {}) },
+    );
   };
   const pointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     if (

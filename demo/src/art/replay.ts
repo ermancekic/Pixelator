@@ -63,50 +63,8 @@ export function apply(doc: PixelDocument, batch: Batch, operations: Operation[] 
   });
 }
 
-const WHOLE = new Set(['autotile', 'tileset', 'tile_properties', 'remove_tileset']);
-
-/** Applies one operation, handing the engine only the frames it touches; long animations replay many times faster. */
-export function applyOne(doc: PixelDocument, batch: Batch, operation: Operation): PixelDocument {
-  if (
-    doc.frames.length === 1 ||
-    !('layerId' in operation) ||
-    !('frameId' in operation || 'frameIds' in operation || batch.scope?.frameIds) ||
-    WHOLE.has(operation.op)
-  )
-    return apply(doc, batch, [operation]);
-  const { frameId, frameIds, sourceFrameId } = operation as {
-    frameId?: string;
-    frameIds?: string[] | 'all';
-    sourceFrameId?: string;
-  };
-  const targets = frameId
-    ? [frameId]
-    : Array.isArray(frameIds)
-      ? frameIds
-      : frameIds === 'all'
-        ? batch.scope?.frameIds
-        : batch.scope?.frameIds?.length === 1
-          ? batch.scope.frameIds
-          : undefined;
-  if (!targets || targets.length >= doc.frames.length) return apply(doc, batch, [operation]);
-  const used = new Set([...targets, ...(sourceFrameId ? [sourceFrameId] : [])]);
-  const part = { ...doc, frames: doc.frames.filter(frame => used.has(frame.id)), tags: [] };
-  const allowed = batch.scope?.frameIds?.filter(id => used.has(id));
-  const edited = new Map(
-    apply(part, { ...batch, scope: allowed ? { ...batch.scope, frameIds: allowed } : batch.scope }, [
-      operation,
-    ]).frames.map(frame => [frame.id, frame]),
-  );
-  return { ...doc, frames: doc.frames.map(frame => edited.get(frame.id) ?? frame) };
-}
-
-export function replay(recording: Recording): PixelDocument {
-  let doc = blank(recording);
-  for (const batch of recording.batches)
-    if (doc.frames.length > 1) for (const operation of batch.ops) doc = applyOne(doc, batch, operation);
-    else doc = apply(doc, batch);
-  return doc;
-}
+export const replay = (recording: Recording): PixelDocument =>
+  recording.batches.reduce((doc, batch) => apply(doc, batch), blank(recording));
 
 /** Fingerprint of every frame's visible pixels, comparable with what the MCP service stored. */
 export function checksum(doc: PixelDocument): string {

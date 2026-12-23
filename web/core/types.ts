@@ -1,4 +1,5 @@
 import type { Direction, Pattern } from './paint.js';
+import type { AutotileTemplate } from './tiles.js';
 
 export type AssetType = 'character' | 'item' | 'prop' | 'ui' | 'tileset';
 export type PixelStyle = '1-bit' | 'game-boy' | '8-bit' | '16-bit';
@@ -64,7 +65,6 @@ export interface Tileset {
   tiles: TileInfo[];
 }
 export type TileInfoInput = { id: number } & { [K in Exclude<keyof TileInfo, 'id'>]?: TileInfo[K] | null };
-export type AutotileTemplate = 'blob' | 'edge' | 'corner';
 export interface PixelDocument {
   schemaVersion: 2;
   width: number;
@@ -80,19 +80,6 @@ export interface PixelDocument {
   tags: AnimationTag[];
   pivot: { x: number; y: number };
   tileset?: Tileset;
-}
-/** A layer with the raster of one frame, as drawing and rendering code sees it. */
-export type RasterLayer = PixelLayer & { pixels: number[] };
-export interface FrameView {
-  width: number;
-  height: number;
-  palette: string[];
-  layers: RasterLayer[];
-}
-/** Stored documents written before animation support. */
-export interface LegacyPixelDocument extends Omit<PixelDocument, 'schemaVersion' | 'layers' | 'frames' | 'tags'> {
-  schemaVersion: 1;
-  layers: RasterLayer[];
 }
 export interface ProjectStyle {
   preset: PixelStyle;
@@ -198,7 +185,8 @@ export interface EditScope {
 type DrawingBase = { layerId: string; frameId?: string; frameIds?: string[] | 'all'; clip?: boolean };
 /** A dither pattern for a shape or fill: the color where it applies, secondary (or nothing) in its gaps. */
 type Patterned = { pattern?: Pattern; secondary?: number };
-export type Operation =
+/** An operation that writes pixels on one layer, in one or several frames. */
+export type DrawingOperation =
   | (DrawingBase & { op: 'pixels'; points: [number, number, number][] })
   | (DrawingBase & { op: 'patch'; x: number; y: number; width: number; height: number; pixels: number[] })
   | (DrawingBase & {
@@ -266,7 +254,12 @@ export type Operation =
       dy?: number;
       mode?: 'over' | 'replace';
       colorMatch?: 'exact' | 'nearest';
-    })
+    });
+/** Drawing operations whose cells follow from their geometry alone. */
+export type ShapeOperation = Extract<DrawingOperation, { op: 'line' | 'rect' | 'ellipse' | 'polygon' }>;
+/** Everything the service applies. The editor's engine draws and replays only some of it, see engine.ts. */
+export type Operation =
+  | DrawingOperation
   | { op: 'add_frame'; id: string; index?: number; durationMs?: number }
   | { op: 'duplicate_frame'; frameId: string; id: string; index?: number }
   | { op: 'remove_frame'; frameId: string }
@@ -293,44 +286,10 @@ export type Operation =
   | { op: 'tileset'; tileWidth?: number; tileHeight?: number; terrainMode?: TerrainMode; terrains?: TerrainType[] }
   | { op: 'remove_tileset' }
   | { op: 'tile_properties'; tiles: TileInfoInput[] };
-export interface ApplyRequest {
-  expectedRevision: string;
-  requestId: string;
-  label?: string;
-  actor?: 'human' | 'agent';
-  runId?: string;
-  editScope: EditScope;
-  operations: Operation[];
-}
 export interface ApplyResult {
   asset: Asset;
   revision: Revision;
   diff: PixelDiff;
-}
-export type RunQuality = 'draft' | 'standard' | 'polished';
-export interface Review {
-  revisionId: string;
-  observations: string;
-  issues: string[];
-  /** Who looked: the drawing agent itself or a separate reviewer that saw only the image and the task. */
-  reviewer?: 'self' | 'independent';
-  createdAt: string;
-}
-export interface ArtistRun {
-  id: string;
-  projectId: string;
-  assetId?: string;
-  prompt: string;
-  /** Review and batch budget; missing means standard. */
-  quality?: RunQuality;
-  status: 'active' | 'completed' | 'needs_review' | 'cancelled' | 'interrupted';
-  reviews: Review[];
-  inspectedRevisionId?: string;
-  /** Frames shown in full by the inspections of inspectedRevisionId so far. */
-  inspectedFrameIds?: string[];
-  batchCount: number;
-  createdAt: string;
-  updatedAt: string;
 }
 export type McpAgent = 'claude' | 'codex' | 'antigravity';
 export interface McpAgentStatus {
@@ -347,23 +306,4 @@ export interface McpStatus {
   activeRequests: number;
   lastRequestAt: string | null;
   agents: Record<McpAgent, McpAgentStatus>;
-}
-export interface CreateAssetInput {
-  projectId: string;
-  name: string;
-  type: AssetType;
-  tags?: string[];
-  width?: number;
-  height?: number;
-  palette?: string[];
-  maxColors?: number;
-  paletteNames?: string[];
-  ramps?: ColorRamp[];
-  layers?: { id: string; name: string }[];
-  frames?: { id: string; durationMs?: number }[];
-  animationTags?: AnimationTagInput[];
-  tileWidth?: number;
-  tileHeight?: number;
-  sourceAssetId?: string;
-  runId?: string;
 }

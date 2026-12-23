@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { collisionPatch, terrainOperations } from '../web/TilePanel.js';
-import { applyOperations, createDocument } from '../web/core/engine.js';
 import {
   autotileLayout,
   blobMasks,
@@ -48,25 +47,32 @@ describe('tile grid and terrain sets', () => {
   });
 
   it('keeps terrain identities across simultaneous deletions, additions, mode changes and renames', () => {
-    const doc = createDocument({ width: 3, height: 1, tileSize: { width: 1, height: 1 } });
-    const grid = doc.tileset!;
-    grid.terrains = ['Grass', 'Sand', 'Water'].map(name => ({ name, color: '#AABBCC' }));
-    grid.tiles = [
-      { id: 0, terrain: [1, 0, 0, 0, 0, 0, 0, 0, 1] },
-      { id: 1, name: 'Beach', terrain: [2, 0, 0, 0, 0, 0, 0, 0, 2] },
-      { id: 2, terrain: [3, 3, 0, 0, 0, 0, 0, 0, 3] },
-    ];
+    const color = '#AABBCC';
+    const grid: Tileset = {
+      tileWidth: 1,
+      tileHeight: 1,
+      terrainMode: 'mixed',
+      terrains: ['Grass', 'Sand', 'Water'].map(name => ({ name, color })),
+      tiles: [
+        { id: 0, terrain: [1, 0, 0, 0, 0, 0, 0, 0, 1] },
+        { id: 1, name: 'Beach', terrain: [2, 0, 0, 0, 0, 0, 0, 0, 2] },
+        { id: 2, terrain: [3, 3, 0, 0, 0, 0, 0, 0, 3] },
+      ],
+    };
     const operations = terrainOperations(grid, 'edge', [
       { ...grid.terrains[0], source: 1 },
       { ...grid.terrains[2], source: 3, name: 'Lake' },
       { ...grid.terrains[1], source: 0 },
     ]);
-    const result = applyOperations(doc, operations, { layerIds: ['base'], allowLayerChanges: true }).document.tileset!;
-    expect(result.terrains.map(item => item.name)).toEqual(['Grass', 'Lake', 'Sand']);
-    expect(result.tiles).toEqual([
-      grid.tiles[0],
-      { id: 1, name: 'Beach' },
-      { id: 2, terrain: [2, 0, 0, 0, 0, 0, 0, 0, 2] },
+    expect(operations).toEqual([
+      { op: 'tileset', terrainMode: 'edge', terrains: ['Grass', 'Lake', 'Sand'].map(name => ({ name, color })) },
+      {
+        op: 'tile_properties',
+        tiles: [
+          { id: 1, terrain: null },
+          { id: 2, terrain: [2, 0, 0, 0, 0, 0, 0, 0, 2] },
+        ],
+      },
     ]);
   });
 

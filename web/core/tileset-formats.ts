@@ -3,12 +3,8 @@ import { AppError } from './errors.js';
 import { CENTER, effectiveTerrain, tileGrid, tileRect, WANG_POSITIONS } from './tiles.js';
 import type { PixelDocument, Tileset } from './types.js';
 
-// Browser-safe tileset layout and file formats behind the export plan (export-plan.ts).
-export const TILED_VERSION = '1.10';
-export interface TilesetExportOptions {
-  extrude?: number;
-  spacing?: number;
-}
+// Tileset layout and the description files the export window shows as text. Unity manifests come only from the service.
+const TILED_VERSION = '1.10';
 /**
  * Where tiles sit in the exported image. Frames of an animated tileset are stacked as further blocks of rows, so the tile
  * with local ID n in frame k has ID n + k * tilesPerFrame. Extruded edges and spacing become Tiled's margin/spacing and
@@ -36,8 +32,7 @@ const requireTileset = (doc: PixelDocument): Tileset => {
 };
 
 /** Tiles whose visible pixels change in any later frame. */
-export function animatedTiles(doc: PixelDocument): number[] {
-  const tileset = requireTileset(doc);
+function animatedTiles(doc: PixelDocument, tileset: Tileset): number[] {
   const { count } = tileGrid(tileset, doc.width, doc.height);
   if (doc.frames.length < 2) return [];
   assertDocument(doc);
@@ -61,7 +56,7 @@ export function animatedTiles(doc: PixelDocument): number[] {
 
 export function tilesetLayout(
   doc: PixelDocument,
-  { extrude = 0, spacing = 0 }: TilesetExportOptions = {},
+  { extrude = 0, spacing = 0 }: { extrude?: number; spacing?: number } = {},
 ): TilesetLayout {
   const tileset = requireTileset(doc);
   if (
@@ -74,7 +69,7 @@ export function tilesetLayout(
   )
     throw new AppError('INVALID_LAYOUT', 'Extrude must be 0–4 and spacing 0–8 pixels.');
   const { columns, rows, count } = tileGrid(tileset, doc.width, doc.height);
-  const animated = animatedTiles(doc);
+  const animated = animatedTiles(doc, tileset);
   const frames = animated.length ? doc.frames.length : 1;
   const gap = 2 * extrude + spacing;
   const totalRows = rows * frames;
@@ -94,17 +89,13 @@ export function tilesetLayout(
     animated,
   };
 }
-export const tileOrigin = (layout: TilesetLayout, id: number) => ({
+const tileOrigin = (layout: TilesetLayout, id: number) => ({
   x: layout.margin + (id % layout.columns) * (layout.tileWidth + layout.spacing),
   y: layout.margin + Math.floor(id / layout.columns) * (layout.tileHeight + layout.spacing),
 });
 
-/** The tileset image as RGBA: every tile at its grid place, edges repeated outward by extrude pixels against texture bleeding. A layout already computed for these options is reused. */
-export function tilesetRgba(
-  doc: PixelDocument,
-  options: TilesetExportOptions = {},
-  layout = tilesetLayout(doc, options),
-): { rgba: Uint8Array; layout: TilesetLayout } {
+/** The tileset image as RGBA: every tile at its grid place, edges repeated outward by extrude pixels against texture bleeding. */
+export function tilesetRgba(doc: PixelDocument, layout: TilesetLayout): Uint8Array {
   const tileset = requireTileset(doc);
   const { tileWidth: tw, tileHeight: th, extrude: e } = layout;
   assertDocument(doc);
@@ -125,7 +116,7 @@ export function tilesetRgba(
         }
     }
   }
-  return { rgba, layout };
+  return rgba;
 }
 
 const labeled = (tileset: Tileset) => tileset.tiles.filter(tile => tile.terrain?.slice(0, CENTER).some(Boolean));
@@ -367,72 +358,4 @@ export function godotTileset(doc: PixelDocument, image: string, layout: TilesetL
       ...resource,
     ].join('\n') + '\n'
   );
-}
-
-/** Manual Unity import settings: one sprite per tile at one unit per tile (unless pixelsPerUnit says otherwise), plus animated tiles and tile metadata. */
-export function unityTilesetManifest(
-  assetId: string,
-  revisionId: string,
-  name: string,
-  doc: PixelDocument,
-  image: string,
-  layout: TilesetLayout,
-  pixelsPerUnit = layout.tileWidth,
-) {
-  const tileset = requireTileset(doc);
-  const sprite = (id: number) => `${name}_${id}`;
-  const rect = (id: number) => {
-    const origin = tileOrigin(layout, id);
-    return {
-      x: origin.x,
-      y: layout.imageHeight - origin.y - layout.tileHeight,
-      width: layout.tileWidth,
-      height: layout.tileHeight,
-    };
-  };
-  return {
-    schemaVersion: 1,
-    assetId,
-    revisionId,
-    name,
-    texture: image,
-    textureWidth: layout.imageWidth,
-    textureHeight: layout.imageHeight,
-    tileWidth: layout.tileWidth,
-    tileHeight: layout.tileHeight,
-    pixelsPerUnit,
-    textureImporter: {
-      textureType: 'Sprite',
-      spriteMode: 'Multiple',
-      filterMode: 'Point',
-      textureCompression: 'Uncompressed',
-      mipmapEnabled: false,
-      alphaIsTransparency: true,
-      wrapMode: 'Clamp',
-      spriteMeshType: 'FullRect',
-    },
-    rectCoordinateSystem: 'pixels, bottom-left origin',
-    sprites: Array.from({ length: layout.tileCount }, (_, id) => ({
-      name: sprite(id),
-      rect: rect(id),
-      pivot: { x: 0.5, y: 0.5 },
-    })),
-    animatedTiles: layout.animated.map(id => ({
-      tile: sprite(id),
-      frames: doc.frames.map((frame, k) => ({
-        sprite: sprite(id + k * layout.tilesPerFrame),
-        durationMs: frame.durationMs,
-      })),
-    })),
-    tiles: tileset.tiles
-      .map(({ id, name: tileName, type, collision }) => ({
-        sprite: sprite(id),
-        ...(tileName ? { name: tileName } : {}),
-        ...(type ? { type } : {}),
-        ...(collision
-          ? { collision: collision.map(area => ({ ...area, y: layout.tileHeight - area.y - area.height })) }
-          : {}),
-      }))
-      .filter(tile => Object.keys(tile).length > 1),
-  };
 }

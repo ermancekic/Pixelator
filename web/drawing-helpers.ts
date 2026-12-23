@@ -1,13 +1,11 @@
 import { msg } from './i18n';
-import { createDocument, fillRegion, getFrame, previewOperations, readIndices } from './core/engine';
-import { patternAt } from './core/paint';
+import { visitShape } from './core/engine';
+import { linePoints, patternAt } from './core/paint';
 import type { Pattern } from './core/paint';
-import type { Operation, PixelDocument, Rect } from './core/types';
+import type { Operation, PixelDocument, ShapeOperation } from './core/types';
 import { selectionContains } from './selection-helpers';
 import type { Selection } from './selection-helpers';
 import type { Point } from './view-helpers';
-
-export type ShapeOperation = Extract<Operation, { op: 'line' | 'rect' | 'ellipse' | 'polygon' }>;
 
 /** The service applies one replace to many frames. Skip untouched layers and frames entirely. */
 export function replaceOperations(
@@ -47,39 +45,21 @@ export function replaceOperations(
 }
 
 export function appendStroke(points: Point[], from: Point, to: Point, pixelPerfect = false): void {
-  let x = from.x,
-    y = from.y;
-  const dx = Math.abs(to.x - x),
-    dy = Math.abs(to.y - y);
-  const sx = x < to.x ? 1 : -1,
-    sy = y < to.y ? 1 : -1;
-  let error = dx - dy;
-  for (;;) {
+  for (const [x, y] of linePoints(from.x, from.y, to.x, to.y)) {
     const last = points.at(-1);
-    if (!last || last.x !== x || last.y !== y) {
-      const earlier = points.at(-2);
-      if (
-        pixelPerfect &&
-        earlier &&
-        last &&
-        Math.abs(earlier.x - x) === 1 &&
-        Math.abs(earlier.y - y) === 1 &&
-        Math.abs(earlier.x - last.x) + Math.abs(earlier.y - last.y) === 1 &&
-        Math.abs(last.x - x) + Math.abs(last.y - y) === 1
-      )
-        points.pop();
-      points.push({ x, y });
-    }
-    if (x === to.x && y === to.y) break;
-    const step = error * 2;
-    if (step >= -dy) {
-      error -= dy;
-      x += sx;
-    }
-    if (step <= dx) {
-      error += dx;
-      y += sy;
-    }
+    if (last && last.x === x && last.y === y) continue;
+    const earlier = points.at(-2);
+    if (
+      pixelPerfect &&
+      earlier &&
+      last &&
+      Math.abs(earlier.x - x) === 1 &&
+      Math.abs(earlier.y - y) === 1 &&
+      Math.abs(earlier.x - last.x) + Math.abs(earlier.y - last.y) === 1 &&
+      Math.abs(last.x - x) + Math.abs(last.y - y) === 1
+    )
+      points.pop();
+    points.push({ x, y });
   }
 }
 
@@ -101,20 +81,18 @@ export function brushOffsets(size: number, shape: BrushShape = 'square'): [numbe
 
 export type Wrap = { x: boolean; y: boolean };
 export const NO_WRAP: Wrap = { x: false, y: false };
+type Allow = (x: number, y: number) => boolean;
 const wrapped = (value: number, size: number) => ((value % size) + size) % size;
-export type StrokeOptions = { brush?: [number, number][]; allow?: (x: number, y: number) => boolean; wrap?: Wrap };
 /** Brush cells of a stroke; with wrap, cells beyond an edge continue on the opposite side like a seamless texture. */
 export function strokePixels(
   points: Point[],
   width: number,
   height: number,
-  color: number,
   mirrorX: boolean,
   mirrorY: boolean,
-  selection: Rect | null = null,
-  { brush = [[0, 0]], allow, wrap = NO_WRAP }: StrokeOptions = {},
-): [number, number, number][] {
-  const result = new Map<number, [number, number, number]>();
+  { brush = [[0, 0]], allow, wrap = NO_WRAP }: { brush?: [number, number][]; allow?: Allow; wrap?: Wrap } = {},
+): [number, number][] {
+  const result = new Map<number, [number, number]>();
   for (const point of points)
     for (const [bx, by] of brush) {
       const px = wrap.x ? wrapped(point.x + bx, width) : point.x + bx,
@@ -122,25 +100,11 @@ export function strokePixels(
       if (px < 0 || py < 0 || px >= width || py >= height) continue;
       const xs = mirrorX ? [px, width - 1 - px] : [px];
       const ys = mirrorY ? [py, height - 1 - py] : [py];
-      for (const x of xs)
-        for (const y of ys) {
-          if (
-            selection &&
-            (x < selection.x ||
-              y < selection.y ||
-              x >= selection.x + selection.width ||
-              y >= selection.y + selection.height)
-          )
-            continue;
-          if (allow && !allow(x, y)) continue;
-          result.set(y * width + x, [x, y, color]);
-        }
+      for (const x of xs) for (const y of ys) if (!allow || allow(x, y)) result.set(y * width + x, [x, y]);
     }
   return [...result.values()];
 }
 
-export type { Pattern };
-export { patternAt };
 export const PATTERNS: { id: Pattern; label: string }[] = [
   { id: 'solid', label: msg('Voll') },
   { id: 'checker', label: msg('Schachbrett 50 %') },
@@ -164,38 +128,6 @@ export function patternPoints(
     else if (secondary !== null) result.push([x, y, secondary]);
   }
   return result;
-}
-
-export interface DitheredFill {
-  layerId: string;
-  frameId: string;
-  x: number;
-  y: number;
-  reference: 'layer' | 'composite';
-  contiguous: boolean;
-  selection: Selection | null;
-  pattern: Pattern;
-  color: number;
-  secondary: number | null;
-}
-/** A bucket fill with a pattern: exactly the region the plain fill would fill from (x, y), bounded by the selection, colored with the pattern. */
-export function ditheredFill(
-  doc: PixelDocument,
-  { layerId, frameId, x, y, reference, contiguous, selection, pattern, color, secondary }: DitheredFill,
-): Operation[] {
-  const indices =
-    reference === 'composite' ? readIndices(doc, undefined, frameId) : getFrame(doc, frameId).cels[layerId];
-  const area = selection?.rect ?? { x: 0, y: 0, width: doc.width, height: doc.height };
-  const region = fillRegion(indices, doc.width, doc.height, x, y, {
-    contiguous,
-    area,
-    writable: selection ? (px, py) => selectionContains(selection, px, py) : undefined,
-  });
-  const cells: [number, number][] = [];
-  for (let py = area.y; py < area.y + area.height; py++)
-    for (let px = area.x; px < area.x + area.width; px++) if (region[py * doc.width + px]) cells.push([px, py]);
-  const points = patternPoints(cells, pattern, color, secondary);
-  return points.length ? [{ op: 'pixels', layerId, frameId, points }] : [];
 }
 
 export type ShadeRamp = 'palette' | 'luminance';
@@ -264,72 +196,23 @@ export function mirroredShapes(
   return result;
 }
 
-/** Cells a batch of shape operations would paint on one layer and frame, whatever colors are already there. */
-export function paintedRegion(
-  doc: PixelDocument,
-  operations: ShapeOperation[],
-  layerId: string,
-  frameId: string,
-  allow?: (x: number, y: number) => boolean,
-): [number, number][] {
-  // Draw with index 1 onto an empty, unlocked copy of the target raster; every nonzero result cell was painted.
-  const blank: PixelDocument = {
-    ...doc,
-    layers: doc.layers.map(layer => (layer.id === layerId ? { ...layer, locked: false } : layer)),
-    frames: doc.frames.map(frame =>
-      frame.id === frameId
-        ? { ...frame, cels: { ...frame.cels, [layerId]: new Array(doc.width * doc.height).fill(0) } }
-        : frame,
-    ),
-  };
-  const painted = getFrame(
-    previewOperations(
-      blank,
-      operations.map(operation => ({ ...operation, color: 1 })),
-      { layerIds: [layerId], frameIds: [frameId] },
-    ),
-    frameId,
-  ).cels[layerId];
-  const result: [number, number][] = [];
-  for (let i = 0; i < painted.length; i++) {
-    const x = i % doc.width,
-      y = Math.floor(i / doc.width);
-    if (painted[i] && (!allow || allow(x, y))) result.push([x, y]);
-  }
-  return result;
-}
-
-/** Cells of shapes that may reach past the canvas edges, folded back onto the canvas on the wrapping axes. */
+/** Cells of shapes on the canvas; with wrap, cells beyond an edge continue on the opposite side like a seamless texture. */
 export function wrappedRegion(
   width: number,
   height: number,
-  operations: ShapeOperation[],
+  shapes: ShapeOperation[],
   wrap: Wrap,
-  allow?: (x: number, y: number) => boolean,
+  allow?: Allow,
 ): [number, number][] {
-  // Draw on a 3× canvas with the real one in the middle; pointer positions stay within one canvas size beyond each edge.
-  const ox = wrap.x ? width : 0,
-    oy = wrap.y ? height : 0;
-  const probe = createDocument({
-    width: width + 2 * ox,
-    height: height + 2 * oy,
-    palette: ['#00000000', '#000000'],
-    layers: [{ id: 'probe', name: 'Probe' }],
-  });
-  const shifted = operations.map(({ frameId: _frame, ...operation }): ShapeOperation => {
-    const base = { ...operation, layerId: 'probe', color: 1 };
-    if (base.op === 'line') return { ...base, x1: base.x1 + ox, y1: base.y1 + oy, x2: base.x2 + ox, y2: base.y2 + oy };
-    if (base.op === 'polygon')
-      return { ...base, points: base.points.map(([x, y]) => [x + ox, y + oy] as [number, number]) };
-    return { ...base, x: base.x + ox, y: base.y + oy };
-  });
-  const painted = getFrame(previewOperations(probe, shifted, { layerIds: ['probe'] })).cels.probe;
-  const cells = new Map<number, [number, number]>();
-  for (let i = 0; i < painted.length; i++) {
-    if (!painted[i]) continue;
-    const x = wrapped((i % probe.width) - ox, width),
-      y = wrapped(Math.floor(i / probe.width) - oy, height);
-    if (!allow || allow(x, y)) cells.set(y * width + x, [x, y]);
-  }
-  return [...cells.values()];
+  const seen = new Uint8Array(width * height);
+  const cells: [number, number][] = [];
+  for (const shape of shapes)
+    visitShape(shape, (px, py) => {
+      const x = wrap.x ? wrapped(px, width) : px,
+        y = wrap.y ? wrapped(py, height) : py;
+      if (x < 0 || y < 0 || x >= width || y >= height || seen[y * width + x]) return;
+      seen[y * width + x] = 1;
+      if (!allow || allow(x, y)) cells.push([x, y]);
+    });
+  return cells;
 }

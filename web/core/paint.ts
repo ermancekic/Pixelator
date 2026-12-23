@@ -15,7 +15,7 @@ export const PATTERN_IDS: Pattern[] = [
 ];
 
 /** Ordered 4×4 Bayer thresholds 0..15. */
-export const BAYER = [
+const BAYER = [
   [0, 8, 2, 10],
   [12, 4, 14, 6],
   [3, 11, 1, 9],

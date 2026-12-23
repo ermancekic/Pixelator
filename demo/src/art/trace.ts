@@ -1,5 +1,5 @@
 import type { Operation } from '../../../web/core/types';
-import { type Recording, applyOne, blank, frameIndices } from './replay';
+import { type Recording, apply, blank, frameIndices } from './replay';
 
 /** The picture after one operation, showing the frame that operation worked on. */
 export interface TraceStep {
@@ -25,7 +25,7 @@ self.onmessage = ({ data: recording }: MessageEvent<Recording>) => {
   let sent = performance.now();
   recording.batches.forEach((batch, batchIndex) =>
     batch.ops.forEach((operation, index) => {
-      doc = applyOne(doc, batch, operation);
+      doc = apply(doc, batch, [operation]);
       const id = frameOf(operation) ?? (batch.scope?.frameIds?.length ? batch.scope.frameIds[0] : shown);
       const frame = doc.frames.find(item => item.id === id) ?? doc.frames[0];
       const pixels = frameIndices(doc, frame);
