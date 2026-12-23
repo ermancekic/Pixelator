@@ -12,7 +12,7 @@ All runs are collected in the [results](horse-benchmark-results.md). To check wh
 4. I noted the client version, the model and its setting, and the time from sending the prompt to the model's last message. I took batches and reviews from `http://127.0.0.1:4317/api/runs`.
 5. I saved the picture at 1× from `http://127.0.0.1:4317/api/assets/<assetId>/png` as `docs/assets/horse-benchmark/<model>.png` and added the run to the [results](horse-benchmark-results.md).
 
-A run that uses an image generator, imports an image or computes pixels with code does not count. Clients that lose the connection to Pixelator can use the [stdio bridge](mcp.md#stdio-bridge).
+A run that uses an image generator, imports an image or computes pixels with code does not count. Clients that lose the connection to Pixelator can connect [over stdio](mcp.md#headless-over-stdio).
 
 ## Prompt
 

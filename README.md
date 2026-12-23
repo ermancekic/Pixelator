@@ -63,6 +63,7 @@
 - PNG, sprite sheet and project import
 - Export window with live preview: PNG, sprite sheet with Aseprite JSON, GIF, tileset, Unity, palette and project file; images 1–16×
 - MCP runs, image inspection, compact raster input/output and agent status
+- Headless use for agents, without editor or running service
 - Inspection aids for agents: region zoom, coordinate grid, silhouette, brightness view, before/after comparison and contact sheets
 - Drawing aids for agents: Bézier curves, dithered gradients and fills, ramp-shaded outlines and clipping at the canvas edge
 - Run quality levels, named palette colors with shading ramps and reuse of art across assets
@@ -113,6 +114,13 @@ claude mcp add --transport http pixelator http://127.0.0.1:4317/mcp --scope user
 
 ```json
 { "mcpServers": { "pixelator": { "serverUrl": "http://127.0.0.1:4317/mcp" } } }
+```
+
+**Headless:** for agents only, without the app and Node.js. The client starts Pixelator itself:
+
+```powershell
+cargo build --release -p pixelator
+claude mcp add --scope user pixelator -- C:\path\to\Pixelator\target\release\pixelator.exe stdio
 ```
 
 Then reload the MCP connection in the client. [More details](docs/mcp.md) · [Editor](docs/editor.md) · [Tiles](docs/tiles.md) · [Tests](docs/testing.md) · [Quality comparison](docs/benchmark.md)

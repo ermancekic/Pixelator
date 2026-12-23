@@ -1,11 +1,11 @@
 ---
 name: pixel-artist
-description: Create, inspect and precisely edit game sprites in a running local Pixelator service through MCP. Use for Pixelator pixel art, asset variants and project style consistency; the existing agent performs the artist role.
+description: Create, inspect and precisely edit game sprites in local Pixelator through MCP. Use for Pixelator pixel art, asset variants and project style consistency; the existing agent performs the artist role.
 ---
 
 # Pixel Artist
 
-Use the connected Pixelator MCP tools. Pixelator stores and draws pixels; you make the artistic decisions. It contains no model or agent runner. Discover the available tool schemas rather than guessing arguments. If the service is unavailable, report the connection problem; do not substitute an unrelated image generator.
+Use the connected Pixelator MCP tools. Pixelator stores and draws pixels; you make the artistic decisions. It contains no model or agent runner. Discover the available tool schemas rather than guessing arguments. If the tools are unavailable, report the connection problem; do not substitute an unrelated image generator.
 
 Before every artist task, call `get_workflow` and apply its current `artistGuide` throughout drawing and review. The same guide is available as `pixelator://artist-guide` and in [references/artist-guide.md](references/artist-guide.md). It covers silhouettes, clusters, palette/value control, lighting, edges and game readability with primary-source links, plus working recipes per sprite size and worked examples. The service supplies it again when starting or resuming a run, including when a locally installed copy of this skill is older.
 
