@@ -8,7 +8,7 @@ use pixelator::store::{Store, announce_service};
 fn data_dir() -> PathBuf {
     match std::env::var("PIXELATOR_DATA_DIR") {
         Ok(dir) => std::path::absolute(&dir).unwrap_or_else(|_| PathBuf::from(dir)),
-        Err(_) => server::root_dir().join("data"),
+        Err(_) => server::folders().data,
     }
 }
 
@@ -27,14 +27,13 @@ fn port() -> Result<u16, String> {
 
 async fn serve() -> Result<(), String> {
     let port = port()?;
-    let root = server::root_dir();
     let data_dir = data_dir();
     let database = data_dir.join("pixelator.sqlite");
     let options = Options {
-        data_dir,
+        data_dir: data_dir.clone(),
         database_path: None,
         port,
-        web_dir: Some(root.join("dist").join("web")),
+        web_dir: Some(server::folders().web),
     };
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
         .await
@@ -42,6 +41,7 @@ async fn serve() -> Result<(), String> {
     let (app, state) = server::create_app(options).map_err(|error| error.to_string())?;
     announce_service(&database.to_string_lossy(), port).map_err(|error| error.to_string())?;
     println!("Pixelator listening at http://127.0.0.1:{port}");
+    println!("Projects: {}", data_dir.display());
     server::spawn_session_cleanup(state.clone());
     let stopping = state.clone();
     axum::serve(listener, app)
