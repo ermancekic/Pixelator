@@ -32,6 +32,12 @@
 
 Pixelator gives Claude Code, Codex, Antigravity and other MCP clients a real pixel art editor to draw in. The agent places pixels with drawing tools, looks at the result and corrects it, and you edit the same project by hand. It is no image generator, runs on your computer and needs no Aseprite, account or API key.
 
+<p align="center">
+  <a href="https://ermancekic.github.io/Pixelator/#studio"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/draw-tree.png"><img src="docs/assets/draw-tree.gif" alt="An agent draws a blossom tree in 22 drawing operations, from the trunk to the falling petals; beside it the steps and the MCP call of each stroke" width="100%"></picture></a>
+</p>
+
+An agent draws a tree, one MCP drawing operation after the other. [Watch any sprite being drawn](https://ermancekic.github.io/Pixelator/#studio)
+
 ![The Pixelator editor with an animated robot sprite: asset library, drawing tools, canvas, frames, palette and layers](docs/assets/editor.png)
 
 The robot is Dab from [Paint It Back](https://ermancekic.github.io/Pixelator/), a browser game that AI agents drew with Pixelator. [How the demo works](docs/demo.md)
@@ -67,7 +73,11 @@ The interface is available in English and German.
 
 ## Start
 
-Requires Node.js **24.13 or newer** for the editor and Rust **1.89 or newer** with a C compiler for the service (it builds SQLite in).
+Download it for [Windows](https://github.com/ermancekic/Pixelator/releases/latest/download/pixelator-windows-x64.zip), macOS ([Apple silicon](https://github.com/ermancekic/Pixelator/releases/latest/download/pixelator-macos-arm64.tar.gz), [Intel](https://github.com/ermancekic/Pixelator/releases/latest/download/pixelator-macos-x64.tar.gz)) or Linux ([x64](https://github.com/ermancekic/Pixelator/releases/latest/download/pixelator-linux-x64.tar.gz), [ARM](https://github.com/ermancekic/Pixelator/releases/latest/download/pixelator-linux-arm64.tar.gz)). Unpack it, run `pixelator` and [open the editor](http://127.0.0.1:4317). Keep the window open while you work. Nothing else needs to be installed.
+
+macOS blocks the unsigned program at first; `xattr -dr com.apple.quarantine .` in its folder allows it.
+
+**From source:** requires Node.js **24.13 or newer** for the editor and Rust **1.89 or newer** with a C compiler for the service (it builds SQLite in).
 
 ```powershell
 git clone https://github.com/ermancekic/Pixelator
@@ -76,8 +86,6 @@ npm install
 npm run build
 npm start
 ```
-
-[Open the editor](http://127.0.0.1:4317). Keep the terminal open while you work.
 
 ## Connect MCP
 
@@ -97,11 +105,10 @@ codex mcp add pixelator --url http://127.0.0.1:4317/mcp
 { "mcpServers": { "pixelator": { "serverUrl": "http://127.0.0.1:4317/mcp" } } }
 ```
 
-**Headless:** for agents only, without the app and Node.js. The client starts Pixelator itself:
+**Headless:** for agents only, without the app. The client starts Pixelator itself:
 
 ```powershell
-cargo build --release -p pixelator
-claude mcp add --scope user pixelator -- C:\path\to\Pixelator\target\release\pixelator.exe stdio
+claude mcp add --scope user pixelator -- C:\path\to\pixelator-windows-x64\pixelator.exe stdio
 ```
 
 Then reload the MCP connection in the client and ask for art, for example: *Use Pixelator to draw a 32×32 fox knight with a four-frame idle animation.*

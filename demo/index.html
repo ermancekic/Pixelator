@@ -185,11 +185,16 @@
           <p data-t="connectText">Pixelator is a free pixel art editor that runs on your computer. Start it, connect Claude Code, Codex or Antigravity over MCP and ask for a sprite.</p>
         </div>
         <ol class="steps">
-          <li><h3 data-t="step1">Start Pixelator</h3><div class="code"><pre>git clone https://github.com/ermancekic/Pixelator
-cd Pixelator
-npm install
-npm run build
-npm start</pre><button class="button small" type="button" data-copy data-t="copy">Copy</button></div><p class="needs" data-t="needs">Needs Node.js 24.13 or newer, Rust 1.89 or newer and a C compiler.</p></li>
+          <li><h3 data-t="step1">Download and start</h3>
+            <div class="downloads">
+              <a class="button" href="https://github.com/ermancekic/Pixelator/releases/latest/download/pixelator-windows-x64.zip">Windows</a>
+              <a class="button" href="https://github.com/ermancekic/Pixelator/releases/latest/download/pixelator-macos-arm64.tar.gz">macOS, Apple silicon</a>
+              <a class="button" href="https://github.com/ermancekic/Pixelator/releases/latest/download/pixelator-macos-x64.tar.gz">macOS, Intel</a>
+              <a class="button" href="https://github.com/ermancekic/Pixelator/releases/latest/download/pixelator-linux-x64.tar.gz">Linux x64</a>
+              <a class="button" href="https://github.com/ermancekic/Pixelator/releases/latest/download/pixelator-linux-arm64.tar.gz">Linux ARM</a>
+            </div>
+            <p class="needs" data-t="needs">Unpack it, run "pixelator" and open http://127.0.0.1:4317. Nothing else needs to be installed. macOS blocks the unsigned program at first; the README.txt inside says how to allow it.</p>
+            <p class="needs"><a href="https://github.com/ermancekic/Pixelator#start" data-t="fromSource">Build it from source</a></p></li>
           <li><h3 data-t="step2">Connect your agent</h3><div class="code"><pre>claude mcp add --transport http pixelator http://127.0.0.1:4317/mcp --scope user</pre><button class="button small" type="button" data-copy data-t="copy">Copy</button></div></li>
           <li><h3 data-t="step3">Ask for art</h3><div class="code"><pre data-t="prompt">Use Pixelator to draw a 32×32 fox knight with a four-frame idle animation.</pre><button class="button small" type="button" data-copy data-t="copy">Copy</button></div></li>
         </ol>

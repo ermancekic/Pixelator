@@ -5,12 +5,15 @@
 - It needs no Aseprite, no account and no API key. It is no image generator: agents place pixels with drawing operations, look at PNG renderings and correct them.
 - 25 MCP tools over HTTP (`http://127.0.0.1:4317/mcp`) while the editor runs, or headless over stdio (`pixelator stdio`) without editor, port or Node.js.
 - Exports PNG, GIF, sprite sheets with Aseprite-compatible JSON, tilesets for Tiled, Godot and Unity, and palettes.
-- Runs on Windows, macOS and Linux. Building it needs Rust 1.89 or newer with a C compiler; the editor also needs Node.js 24.13 or newer.
+- Ready-made downloads for Windows, macOS and Linux. Only building it from source needs Rust 1.89 or newer with a C compiler, and Node.js 24.13 or newer for the editor.
 
 ## Install
 
-- With the editor: `git clone https://github.com/ermancekic/Pixelator && cd Pixelator && npm install && npm run build && npm start`, then `claude mcp add --transport http pixelator http://127.0.0.1:4317/mcp --scope user`
-- Headless: `cargo build --release -p pixelator`, then `claude mcp add --scope user pixelator -- /path/to/Pixelator/target/release/pixelator stdio`
+1. Download and unpack the package for the platform: [Windows x64](https://github.com/ermancekic/Pixelator/releases/latest/download/pixelator-windows-x64.zip), [macOS Apple silicon](https://github.com/ermancekic/Pixelator/releases/latest/download/pixelator-macos-arm64.tar.gz), [macOS Intel](https://github.com/ermancekic/Pixelator/releases/latest/download/pixelator-macos-x64.tar.gz), [Linux x64](https://github.com/ermancekic/Pixelator/releases/latest/download/pixelator-linux-x64.tar.gz), [Linux ARM](https://github.com/ermancekic/Pixelator/releases/latest/download/pixelator-linux-arm64.tar.gz)
+2. Connect the agent headless: `claude mcp add --scope user pixelator -- /path/to/pixelator stdio` or `codex mcp add pixelator -- /path/to/pixelator stdio`
+3. Or run `pixelator` for the editor at http://127.0.0.1:4317 and connect over HTTP: `claude mcp add --transport http pixelator http://127.0.0.1:4317/mcp --scope user`
+
+Other MCP clients take the executable as command and `["stdio"]` as args. macOS blocks the unsigned program until `xattr -dr com.apple.quarantine .` is run in its folder.
 
 ## Documentation
 

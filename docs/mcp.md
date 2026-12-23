@@ -2,7 +2,7 @@
 
 There are two ways: over HTTP to the running app, or [headless over stdio](#headless-over-stdio), where the client starts Pixelator itself.
 
-Over HTTP, Pixelator must be running via `npm start` and the MCP server must be switched on.
+Over HTTP, Pixelator must be running (`pixelator` from a [release](https://github.com/ermancekic/Pixelator/releases/latest), `npm start` from source) and the MCP server must be switched on.
 
 ## Codex and Claude Code
 
@@ -32,16 +32,14 @@ Keep existing servers and run **Refresh**. See the [Antigravity MCP documentatio
 
 ## Headless over stdio
 
-For agents only: no editor, no running service, no open port and no Node.js. Build once with Rust; the client then starts and stops Pixelator itself.
+For agents only: no editor, no running service, no open port and no Node.js. The client starts and stops Pixelator itself. Use the program from a [release](https://github.com/ermancekic/Pixelator/releases/latest), or build it with `cargo build --release -p pixelator` (`target/release/pixelator`).
 
 ```powershell
-cargo build --release -p pixelator
-
 # Claude Code
-claude mcp add --scope user pixelator -- C:\path\to\Pixelator\target\release\pixelator.exe stdio
+claude mcp add --scope user pixelator -- C:\path\to\pixelator-windows-x64\pixelator.exe stdio
 
 # Codex
-codex mcp add pixelator -- C:\path\to\Pixelator\target\release\pixelator.exe stdio
+codex mcp add pixelator -- C:\path\to\pixelator-windows-x64\pixelator.exe stdio
 ```
 
 Other clients take the same as `"command"` and `"args": ["stdio"]`. With Node.js installed, `npm --prefix C:\path\to\Pixelator run -s mcp:stdio` builds and starts it in one step (behind `cmd /c` on Windows).

@@ -1,6 +1,15 @@
 # Storage
 
-All projects, assets, revisions and runs live in `data/pixelator.sqlite`; exports go to `data/exports/`. Set `PIXELATOR_DATA_DIR` to use another folder. For a backup, stop the app and copy the folder.
+All projects, assets, revisions and runs live in `pixelator.sqlite` in the data folder; exports go to `exports/` beside it. For a backup, stop the app and copy the folder.
+
+| Pixelator | Data folder |
+| --- | --- |
+| From source | `data/` in the repository |
+| Release on Windows | `%LOCALAPPDATA%\Pixelator` |
+| Release on macOS | `~/Library/Application Support/Pixelator` |
+| Release on Linux | `$XDG_DATA_HOME/Pixelator`, by default `~/.local/share/Pixelator` |
+
+The app prints the folder when it starts. Set `PIXELATOR_DATA_DIR` to use another one, for example to open the projects of a repository in a release.
 
 Only one Pixelator process can open a database at a time. The app keeps it open while it runs; [headless agents](mcp.md#headless-over-stdio) open it for one message at a time and go through the app while that runs. The adjacent `pixelator.sqlite.lock` file can stay in place after shutdown. The operating system releases the lock when the process exits. `pixelator.sqlite.port` tells headless agents the port of the running app; the next process to open the database removes a leftover one.
 
