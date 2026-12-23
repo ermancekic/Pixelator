@@ -44,7 +44,7 @@ describe('interface translations', () => {
 
   it('has a German text only for messages the server actually sends', () => {
     // The service is Rust: every crate's sources hold the messages it can send.
-    const server = ['engine', 'render', 'server'].flatMap(crate => readdirSync(new URL(`../crates/${crate}/src`, import.meta.url)).filter(name => name.endsWith('.rs')).map(name => readFileSync(new URL(`../crates/${crate}/src/${name}`, import.meta.url), 'utf8'))).join('\n');
+    const server = ['engine', 'render', 'server'].flatMap(crate => readdirSync(new URL(`../crates/${crate}/src`, import.meta.url), { recursive: true, encoding: 'utf8' }).filter(name => name.endsWith('.rs')).map(name => readFileSync(new URL(`../crates/${crate}/src/${name}`, import.meta.url), 'utf8'))).join('\n');
     const unused = Object.keys(SERVER_DE).filter(key => !key.split(/\{\w+\}/).every(part => server.includes(part)));
     expect(unused).toEqual([]);
     expect(Object.entries(SERVER_DE).filter(([key, value]) => placeholders(key).join() !== placeholders(value).join())).toEqual([]);

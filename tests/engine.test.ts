@@ -29,6 +29,11 @@ describe('pixel document validation and composition', () => {
     expect(() => createDocument({ width, height: 4 })).toThrow('INVALID_SIZE');
   });
 
+  it('limits a canvas to 4096 by 4096 pixels in any shape', () => {
+    expect(() => createDocument({ width: 4096 * 4096 + 1, height: 1 })).toThrow('INVALID_SIZE');
+    expect(() => createDocument({ width: 4096, height: 4097 })).toThrow('INVALID_SIZE');
+  });
+
   it('rejects an unsafe total pixel count before allocating the raster', () => {
     expect(() => createDocument({ width: Number.MAX_SAFE_INTEGER, height: 2 })).toThrow('INVALID_SIZE');
   });

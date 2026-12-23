@@ -171,6 +171,20 @@ mod pixel_document_validation_and_composition {
     }
 
     #[test]
+    fn limits_a_canvas_to_4096_by_4096_pixels_in_any_shape() {
+        let create = |width, height| {
+            create_document(&CreateDocumentInput {
+                width,
+                height,
+                ..CreateDocumentInput::default()
+            })
+        };
+        assert!(create(4096 * 4096, 1).is_ok());
+        throws(create(4096 * 4096 + 1, 1), "INVALID_SIZE");
+        throws(create(4096, 4097), "INVALID_SIZE");
+    }
+
+    #[test]
     fn rejects_an_unsafe_total_pixel_count_before_allocating_the_raster() {
         throws(
             create_document(&CreateDocumentInput {

@@ -55,6 +55,9 @@ export const STYLE_PRESETS: Record<PixelStyle, ProjectStyle> = {
   '16-bit': preset('16-bit', [...PALETTE_32], NAMES_32, RAMPS_32),
 };
 
+/** The largest canvas, 4096×4096 pixels. */
+const MAX_CANVAS_PIXELS = 4096 * 4096;
+const SIZE_MESSAGE = 'Canvas width and height must be positive integers, together at most 16777216 pixels (4096×4096).';
 export const MAX_LAYERS = 32;
 export const MAX_FRAMES = 64;
 export const MAX_TAGS = 32;
@@ -216,7 +219,7 @@ function validateStructure(doc: PixelDocument): ValidationReport {
   const report: ValidationReport = { valid: false, issues, colorCount: 0, opaquePixels: 0, boundingBox: null, isolatedPixels: 0, strayPixels: 0 };
   if (!object(doc)) { error('INVALID_DOCUMENT', 'Document must be an object.'); return report; }
   if (doc.schemaVersion !== 2) error('INVALID_SCHEMA', 'schemaVersion must be 2.');
-  if (!integer(doc.width) || doc.width < 1 || !integer(doc.height) || doc.height < 1 || !integer(doc.width * doc.height)) error('INVALID_SIZE', 'Canvas dimensions and pixel count must be positive safe integers.');
+  if (!integer(doc.width) || doc.width < 1 || !integer(doc.height) || doc.height < 1 || doc.width * doc.height > MAX_CANVAS_PIXELS) error('INVALID_SIZE', SIZE_MESSAGE);
   if (!integer(doc.maxColors) || doc.maxColors < 1 || doc.maxColors > MAX_COLORS) error('INVALID_COLOR_LIMIT', `maxColors must be an integer in 1..${MAX_COLORS}.`);
   issues.push(...paletteIssues(doc.palette, integer(doc.maxColors) ? doc.maxColors : MAX_COLORS));
   if (Array.isArray(doc.palette)) issues.push(...paletteInfoIssues(doc.paletteNames, doc.ramps, doc.palette.length));
@@ -355,7 +358,7 @@ export function createDocument(input: {
   frames?: { id: string; durationMs?: number }[]; tags?: AnimationTagInput[]; tileSize?: { width: number; height: number };
 }): PixelDocument {
   requireValue(object(input), 'INVALID_DOCUMENT', 'Document options must be an object.');
-  requireValue(integer(input.width) && input.width >= 1 && integer(input.height) && input.height >= 1 && integer(input.width * input.height), 'INVALID_SIZE', 'Canvas dimensions and pixel count must be positive safe integers.');
+  requireValue(integer(input.width) && input.width >= 1 && integer(input.height) && input.height >= 1 && input.width * input.height <= MAX_CANVAS_PIXELS, 'INVALID_SIZE', SIZE_MESSAGE);
   const palette = input.palette ?? DEFAULT_PALETTE;
   requireValue(Array.isArray(palette), 'INVALID_PALETTE', 'Palette must be an array.');
   const layerOptions = input.layers ?? [{ id: 'base', name: 'Base' }];
@@ -1005,7 +1008,7 @@ function editDocument(original: PixelDocument, operations: Operation[], editScop
       case 'resize_canvas': {
         requireLayerChanges();
         const width = operation.width; const height = operation.height;
-        requireValue(integer(width) && width >= 1 && integer(height) && height >= 1 && integer(width * height), 'INVALID_SIZE', 'Canvas dimensions and pixel count must be positive safe integers.');
+        requireValue(integer(width) && width >= 1 && integer(height) && height >= 1 && width * height <= MAX_CANVAS_PIXELS, 'INVALID_SIZE', SIZE_MESSAGE);
         const dx = coordinate(operation.offsetX ?? 0); const dy = coordinate(operation.offsetY ?? 0);
         const target: Rect = { x: 0, y: 0, width, height };
         if (doc.tileset) {

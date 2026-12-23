@@ -5,7 +5,7 @@ import ts from 'typescript';
 /** Source texts passed to t(), msg() and translate() in the editor, with the files that use them. */
 export function translationKeys(directory: string): Map<string, string[]> {
   const keys = new Map<string, string[]>();
-  for (const file of readdirSync(directory).filter(name => /\.tsx?$/.test(name) && name !== 'translations.ts')) {
+  for (const file of readdirSync(directory, { recursive: true, encoding: 'utf8' }).filter(name => /\.tsx?$/.test(name) && name !== 'translations.ts')) {
     const source = ts.createSourceFile(file, readFileSync(join(directory, file), 'utf8'), ts.ScriptTarget.Latest, true, file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
     const collect = (node: ts.Expression | undefined): void => {
       if (!node) return;

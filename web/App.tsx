@@ -49,7 +49,7 @@ const tools: { id: Tool; label: string; key: string; icon: string }[] = [
   { id: 'pan', label: msg('Ansicht verschieben'), key: 'H', icon: 'hand' },
 ];
 async function api<T>(path: string, body?: unknown, method = body ? 'POST' : 'GET'): Promise<T> {
-  const response = await fetch(`/api${path}`, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
+  const response = await fetch(`/api${path}`, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body instanceof Blob ? body : body ? JSON.stringify(body) : undefined });
   const data = await response.json();
   if (!response.ok) throw Object.assign(new Error(data.error?.message ? serverMessage(data.error.message) : t('Anfrage fehlgeschlagen ({status})', { status: response.status })), { status: response.status });
   return data as T;
@@ -129,7 +129,7 @@ export default function App() {
   const spaceHeldRef = useRef(false); const viewRef = useRef(view); const dialogRef = useRef(dialog); const modalTriggerRef = useRef<HTMLElement | null>(null);
   const panDrag = useRef<{ pointerId: number; start: Point; pan: Point; preview: ReturnType<typeof createPanPreview> } | null>(null);
   const previewFrame = useRef<number | null>(null); const previewPoint = useRef<Point | null>(null);
-  const openingAssetId = useRef('');
+  const openingAssetId = useRef(''); const noticeTimer = useRef(0);
   viewRef.current = view; dialogRef.current = dialog;
   detailRef.current = detail; busyRef.current = busy; loadingRef.current = loading; projectIdRef.current = projectId;
   const project = projects.find(p => p.id === projectId); const document = preview ?? viewRevision?.document ?? detail?.revision.document; const activeLayer = document?.layers.find(l => l.id === layerId);
@@ -151,7 +151,7 @@ export default function App() {
   const locale = localeOf(settings.language);
   /** Revision labels come from this editor in either language, from the server in English, or from agents as written. */
   const historyLabel = (label: string) => serverMessage(t(label));
-  const flash = (message: string) => { setNotice(message); window.setTimeout(() => setNotice(''), 4500); };
+  const flash = (message: string) => { window.clearTimeout(noticeTimer.current); setNotice(message); noticeTimer.current = window.setTimeout(() => setNotice(''), 4500); };
   const cancelPreviewFrame = () => { if (previewFrame.current !== null) window.cancelAnimationFrame(previewFrame.current); previewFrame.current = null; previewPoint.current = null; };
   const cancelInteraction = useCallback(() => {
     cancelPreviewFrame();
@@ -492,7 +492,7 @@ export default function App() {
       current.last = end;
       if (!operations.length) { current.operations = []; setPreview(null); return; }
       setPreview(previewOperations(base, operations, current.scope)); current.operations = operations;
-    } catch (e) { current.last = end; current.operations = []; setPreview(null); setNotice((e as Error).message); }
+    } catch (e) { current.last = end; current.operations = []; setPreview(null); flash((e as Error).message); }
   };
   const polygonScope = (draft: DrawContext): EditScope => ({ layerIds: [draft.layerId], frameIds: [draft.frameId], ...(draft.selection ? selectionScope(draft.selection) : {}) });
   const polygonOperations = (draft: DrawContext, points: Point[]): Operation[] => {
@@ -505,7 +505,7 @@ export default function App() {
   const previewPolygon = (cursorPoint: Point) => {
     const draft = polygonDraft.current; if (!draft) return;
     try { const operations = polygonOperations(draft, [...draft.points, cursorPoint]); setPreview(operations.length ? previewOperations(draft.base, operations, polygonScope(draft)) : null); }
-    catch (e) { setPreview(null); setNotice((e as Error).message); }
+    catch (e) { setPreview(null); flash((e as Error).message); }
   };
   const commitPolygon = () => {
     const draft = polygonDraft.current; if (!draft) return;
@@ -687,7 +687,7 @@ export default function App() {
     finally { setBusy(false); if (fileRef.current) fileRef.current.value = ''; }
   };
   const importProject = async (file?: File) => {
-    if (!file || busyRef.current || loadingRef.current) return; busyRef.current = true; setBusy(true); setError(''); try { const next = await api<Project>('/projects/import', { project: JSON.parse(await file.text()) }); setProjects(list => [...list.filter(p => p.id !== next.id), next]); setProjectId(next.id); flash(t('Projekt importiert')); } catch (e) { setError((e as Error).message); } finally { setBusy(false); if (projectFileRef.current) projectFileRef.current.value = ''; }
+    if (!file || busyRef.current || loadingRef.current) return; busyRef.current = true; setBusy(true); setError(''); try { const next = await api<Project>('/projects/import', new Blob(['{"project":', file, '}'])); setProjects(list => [...list.filter(p => p.id !== next.id), next]); setProjectId(next.id); flash(t('Projekt importiert')); } catch (e) { setError((e as Error).message); } finally { setBusy(false); if (projectFileRef.current) projectFileRef.current.value = ''; }
   };
   const updateStyle = async (style: ProjectStyle) => { if (!project) return; setBusy(true); try { const next = await api<Project>(`/projects/${project.id}`, { style }, 'PATCH'); setProjects(list => list.map(p => p.id === next.id ? next : p)); flash(t('Projektstil gespeichert · gilt für neue Assets')); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } };
 

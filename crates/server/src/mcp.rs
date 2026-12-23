@@ -186,7 +186,7 @@ pub fn tools() -> &'static [Tool] {
             tool(
                 "apply_operations",
                 text::APPLY_OPERATIONS,
-                contracts::apply_request().extend(vec![("assetId", identifier()), ("response", enumeration(&["compact", "full"]).optional())]),
+                contracts::apply_request().omit(&["actor"]).extend(vec![("assetId", identifier()), ("response", enumeration(&["compact", "full"]).optional())]),
                 apply_operations,
                 false,
             ),

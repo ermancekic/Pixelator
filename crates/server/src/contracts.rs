@@ -660,12 +660,12 @@ pub fn import_png_input() -> Schema {
     .refine(frame_size_together)
 }
 
+/// A revision of a project file without its document, which is read apart from the rest.
 fn revision_import() -> Schema {
     object(vec![
         ("id", id()),
         ("assetId", id()),
         ("parentId", id().nullable()),
-        ("document", document()),
         ("label", string().max(LABEL_LIMIT as f64)),
         ("actor", enumeration(&["human", "agent", "import"])),
         ("runId", id().optional()),
@@ -675,6 +675,7 @@ fn revision_import() -> Schema {
     ])
 }
 
+/// A project file. It has no limits of its own, because every project that can be exported must import again.
 pub fn project_bundle() -> Schema {
     object(vec![
         ("kind", literal("pixelator-project")),
@@ -701,10 +702,9 @@ pub fn project_bundle() -> Schema {
                 ("style", project_style()),
                 ("createdAt", string().datetime()),
                 ("updatedAt", string().datetime()),
-            ]))
-            .max(500),
+            ])),
         ),
-        ("revisions", array(revision_import()).max(10000)),
-        ("runs", array(artist_run_import()).max(10000).optional()),
+        ("revisions", array(revision_import())),
+        ("runs", array(artist_run_import()).optional()),
     ])
 }

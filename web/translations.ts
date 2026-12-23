@@ -696,6 +696,7 @@ export const SERVER_DE: Record<string, string> = {
   'Asset created': 'Asset angelegt',
   'At least one frame is required.': 'Mindestens ein Frame ist erforderlich.',
   'At most one first review and {count} correction rounds for a {quality} run.': 'Maximal eine Erstprüfung und {count} Korrekturrunden für einen Auftrag der Stufe {quality}.',
+  'Canvas width and height must be positive integers, together at most 16777216 pixels (4096×4096).': 'Breite und Höhe der Leinwand müssen positive ganze Zahlen sein, zusammen höchstens 16777216 Pixel (4096×4096).',
   'Colors must be part of the locked project palette.': 'Die Farben müssen in der gesperrten Projektpalette enthalten sein.',
   'Columns and spacing must be valid whole numbers.': 'Spalten und Abstand müssen gültige ganze Zahlen sein.',
   'Duplicate asset, revision or run IDs.': 'Doppelte Asset-, Revisions- oder Auftrags-IDs.',
