@@ -17,6 +17,7 @@ import { ICONS } from './icons';
 import { wireHorses } from './horses';
 import { firstLanguage, language, onLanguage, setLanguage, t } from './i18n';
 import { Pictures, ditherStrip } from './scene';
+import { onSight } from './sight';
 import { Studio } from './studio';
 import { Terrain } from './terrain';
 import { PackSheet } from './world/sheet';
@@ -69,15 +70,27 @@ try {
   game.onWin = showResults;
 } catch (error) {
   console.error(error);
-  stage.dataset.mode = 'failed';
+  setMode('failed');
+  fail('noWebgl');
+}
+// A browser can take the graphics memory back, for example from a page in the background.
+byId('screen').addEventListener('webglcontextlost', () => {
+  audio.pause(true);
+  setMode('failed');
+  fail('lost');
+  game = null;
+});
+
+/** Says above the title what is wrong. */
+function fail(reason: 'noWebgl' | 'lost' | 'failed'): void {
   const note = byId('failure');
   note.hidden = false;
   onLanguage(() => {
-    note.textContent = t('noWebgl');
+    note.textContent = t(reason);
   });
 }
 
-function setMode(mode: 'intro' | 'title' | 'play' | 'pause' | 'win'): void {
+function setMode(mode: 'intro' | 'title' | 'play' | 'pause' | 'win' | 'failed'): void {
   stage.dataset.mode = mode;
   byId('pause').hidden = mode !== 'pause';
   byId('results').hidden = mode !== 'win';
@@ -191,19 +204,21 @@ addEventListener('keydown', event => {
     play();
   if (event.code === 'Escape' || event.code === 'KeyP') {
     if (game?.mode === 'play') pause();
-    else if (game?.mode === 'pause') resume();
+    // Further down the page Escape belongs to what is there.
+    else if (game?.mode === 'pause' && seen) resume();
   }
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause();
 });
-new IntersectionObserver(
-  ([entry]) => {
-    seen = entry.isIntersecting;
-    if (entry.intersectionRatio < 0.35) pause();
+onSight(
+  stage,
+  ({ intersectionRatio, isIntersecting }) => {
+    seen = isIntersecting;
+    if (intersectionRatio < 0.35) pause();
   },
   { threshold: [0, 0.35] },
-).observe(stage);
+);
 
 const soundButton = byId('sound');
 const showSound = () => {
@@ -292,11 +307,7 @@ loadArt(calm ? [] : PAINT_ORDER.map(([key]) => key), 34, art => {
   }
 }).catch((error: unknown) => {
   console.error(error);
-  const note = byId('failure');
-  note.hidden = false;
-  onLanguage(() => {
-    note.textContent = t('failed');
-  });
+  fail('failed');
 });
 
 let last = performance.now();

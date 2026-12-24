@@ -1,6 +1,7 @@
-import { rgb } from '../art/picture';
+import { rgb, toImage } from '../art/picture';
 import { language, onLanguage, t } from '../i18n';
 import { roving } from '../roving';
+import { onSight } from '../sight';
 import { HARBOR, HARBOR_NAMES } from './palette';
 import type { World } from './world';
 import type { Cel, Piece } from './worker';
@@ -32,16 +33,18 @@ export class PackSheet {
     private readonly calm: boolean,
   ) {
     world.onPiece = piece => this.add(piece);
-    world.onComplete = () => this.facts();
+    world.onComplete = () => {
+      this.facts();
+      // Tiles of the ground, smoke and the like stand nowhere in the town, so a click has nothing to show.
+      for (const { piece, button } of this.cards.values()) button.ariaDisabled = world.has(piece.key) ? null : 'true';
+    };
     for (const tab of this.tabs) tab.addEventListener('click', () => this.choose(Number(tab.dataset.artist)));
     roving(
       byId('pack-tabs'),
       () => this.tabs,
       tab => this.choose(Number(tab.dataset.artist)),
     );
-    new IntersectionObserver(([entry]) => {
-      this.visible = entry.isIntersecting;
-    }).observe(this.sheet);
+    onSight(this.sheet, ({ isIntersecting }) => (this.visible = isIntersecting));
     onLanguage(() => {
       for (const { piece, button } of this.cards.values()) button.setAttribute('aria-label', this.title(piece));
       this.facts();
@@ -129,10 +132,8 @@ export class PackSheet {
     if (card.frame === frame) return;
     card.frame = frame;
     const { x, y, width, height, pixels }: Cel = card.piece.frames[frame];
-    const image = new ImageData(width, height);
-    for (let i = 0; i < pixels.length; i++) if (pixels[i]) image.data.set([...COLORS[pixels[i]], 255], i * 4);
     card.context.clearRect(0, 0, card.piece.width, card.piece.height);
-    card.context.putImageData(image, x, y);
+    card.context.putImageData(toImage(pixels, width, height, COLORS), x, y);
   }
   /** Plays the animations of the open sheet, one tag after the other. */
   update(dt: number): void {

@@ -37,23 +37,23 @@ const box = (terrain: Terrain, x0: number, y0: number, x1: number, y1: number, o
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) set(terrain, x, y, on);
 };
 /** A round area with a natural edge. */
-const round = (terrain: Terrain, cx: number, cy: number, rx: number, ry: number, seed: number, on = 1) => {
+const round = (terrain: Terrain, cx: number, cy: number, rx: number, ry: number, seed: number) => {
   for (let y = Math.floor(cy - ry - 2); y <= cy + ry + 2; y++)
     for (let x = Math.floor(cx - rx - 2); x <= cx + rx + 2; x++) {
       const angle = Math.atan2((y - cy) / ry, (x - cx) / rx);
       const reach = 0.86 + 0.28 * smooth((angle / Math.PI + 1) * 5, seed);
-      if (Math.hypot((x - cx) / rx, (y - cy) / ry) < reach) set(terrain, x, y, on);
+      if (Math.hypot((x - cx) / rx, (y - cy) / ry) < reach) set(terrain, x, y);
     }
 };
-/** A way two tiles wide along straight pieces. */
-const way = (terrain: Terrain, points: [number, number][], width = 2) => {
+/** A path two tiles wide along straight pieces. */
+const way = (points: [number, number][]) => {
   points.slice(1).forEach(([x1, y1], index) => {
     const [x0, y0] = points[index];
     const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
     for (let i = 0; i <= steps; i++) {
       const x = Math.round(x0 + ((x1 - x0) * i) / steps);
       const y = Math.round(y0 + ((y1 - y0) * i) / steps);
-      box(terrain, x, y, x + width - 1, y + width - 1);
+      box('path', x, y, x + 1, y + 1);
     }
   });
 };
@@ -113,87 +113,87 @@ box('quay', 66, 54, 69, 54);
 box('road', 22, 34, 26, 37);
 box('road', 104, 33, 111, 37);
 box('plaza', 52, 22, 79, 35);
-way('path', [
+way([
   [0, 34],
   [51, 34],
 ]);
-way('path', [
+way([
   [80, 34],
   [127, 34],
 ]);
-way('path', [
+way([
   [0, 42],
   [127, 42],
 ]);
-way('path', [
+way([
   [2, 22],
   [20, 23],
   [34, 22],
   [51, 23],
 ]);
-way('path', [
+way([
   [18, 23],
   [18, 34],
 ]);
 // From the cable car down to the street.
-way('path', [
+way([
   [28, 15],
   [28, 22],
 ]);
-way('path', [
+way([
   [38, 23],
   [38, 34],
 ]);
-way('path', [
+way([
   [80, 25],
   [92, 24],
   [101, 24],
   [101, 20],
 ]);
-way('path', [
+way([
   [92, 24],
   [92, 34],
 ]);
-way('path', [
+way([
   [36, 52],
   [78, 52],
 ]);
-way('path', [
+way([
   [78, 51],
   [92, 51],
   [92, 53],
 ]);
 // The houses in the south-west, and down to the boats.
-way('path', [
+way([
   [17, 50],
   [35, 50],
 ]);
-way('path', [
+way([
   [22, 51],
   [22, 54],
 ]);
-way('path', [
+way([
   [35, 42],
   [35, 53],
 ]);
-way('path', [
+way([
   [78, 42],
   [78, 53],
 ]);
-way('path', [
+way([
   [92, 53],
   [104, 55],
   [112, 57],
 ]);
-way('path', [
+way([
   [101, 17],
   [101, 9],
 ]);
-way('path', [
+way([
   [89, 9],
   [125, 9],
 ]);
-way('path', [
+way([
   [15, 68],
   [9, 69],
 ]);
@@ -261,7 +261,7 @@ export const face = (column: number, row: number): number => {
 /** Stairs lead through the rock. */
 const STAIRS = [101, 102];
 /** Where nobody can walk: water without a deck, and rock. */
-export const blocked = (column: number, row: number): boolean => {
+const blocked = (column: number, row: number): boolean => {
   if (column < 0 || row < 0 || column >= COLUMNS || row >= ROWS) return true;
   if ((!has('shore', column, row) && !has('quay', column, row)) || fenced(column, row)) return true;
   if (STAIRS.includes(column) && row > 14 && row < 23) return false;
@@ -306,8 +306,7 @@ export interface Place {
   x: number;
   y: number;
   flip?: boolean;
-  tag?: string;
-  /** Another coat of paint, see looks.ts. */
+  /** Another coat of paint, see coats.ts. */
   coat?: number;
   /** Drawn over the ground, below everything that stands. */
   flat?: boolean;

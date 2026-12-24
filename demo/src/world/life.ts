@@ -192,7 +192,7 @@ export const WALKS: { key: string; route: Point[]; speed?: number; round?: boole
   },
 ];
 /** Who stays in one place and is busy. */
-export const BUSY: [key: string, x: number, y: number, tag: string, flip?: boolean][] = [
+const BUSY: [key: string, x: number, y: number, tag: string, flip?: boolean][] = [
   ['ice-angler', 111, 51.6, 'fish', true],
   ['skater-spin', 106.4, 49.2, 'spin'],
   ['hockey-player', 103.7, 49, 'shoot', true],
@@ -238,6 +238,8 @@ const FLEET: [key: string, coat: number][] = [
 ];
 const LANE = { left: 39.8 * TILE, right: 41.7 * TILE, speed: 42, gap: 620 };
 const WIDE = COLUMNS * TILE;
+/** After this way a car comes back from the other side. */
+const LOOP = Math.max(WIDE + 400, (FLEET.length / 2) * LANE.gap);
 /** Where the whale comes up, one after the other. */
 const WHALES: Point[] = [
   [30, 70.6],
@@ -326,10 +328,15 @@ export class Life {
   private readonly busy = BUSY.map(([key, x, y, tag, flip = false], index) =>
     thing(key, x * TILE, y * TILE, { tag, flip, time: index * 0.73 }),
   );
-  private readonly cars = FLEET.map(([key, coat], index) => ({
-    index,
-    item: thing(key, 0, 0, { coat, tag: 'drive' }),
+  /** Every second car of the fleet drives to the left; all cars of a lane keep their distance. */
+  private readonly lanes = [false, true].map(flip => ({
+    way: 130,
+    cars: FLEET.filter((_, index) => (index % 2 === 1) === flip).map(([key, coat]) =>
+      thing(key, 0, flip ? LANE.left : LANE.right, { coat, flip, tag: 'drive' }),
+    ),
   }));
+  /** How fast everything goes that has met the visitor, from 0 to 1. */
+  private readonly paces = new Map<Thing, number>();
   private readonly tram = thing('tram', -200, 37 * TILE - 1, { tag: 'drive' });
   private tramWait = 0;
   private tramSpeed = 60;
@@ -394,12 +401,11 @@ export class Life {
   private time = 0;
 
   constructor(private readonly town: Town) {
-    this.cars.forEach(({ item }) => (item.y = 0));
     this.update(0);
     this.town.moving = [
       ...this.walks.map(walk => walk.thing),
       ...this.busy,
-      ...this.cars.map(({ item }) => item),
+      ...this.lanes.flatMap(({ cars }) => cars),
       this.tram,
       ...this.ships.map(({ item }) => item),
       this.whale,
@@ -428,19 +434,32 @@ export class Life {
     for (const item of [this.whale, this.salmon, this.splash]) Object.assign(item, { afloat: true, mirror: true });
   }
 
+  /** The share of its speed a vehicle may go: it brakes before the visitor and their dog, and then starts again. */
+  private pace(item: Thing, dt: number): number {
+    const reach = (this.town.pieces.get(item.key)?.width ?? 0) / 2 + 8;
+    const room = this.town.guests.map(({ x, y }) => {
+      const ahead = (x - item.x) * (item.flip ? -1 : 1);
+      return ahead < 0 || y < item.y - 14 || y > item.y + 6 ? 1 : Math.max(0, (ahead - reach) / 40);
+    });
+    const pace = Math.min(1, ...room, (this.paces.get(item) ?? 1) + dt);
+    this.paces.set(item, pace);
+    // Wheels and paws slow down with it.
+    item.time -= dt * (1 - pace);
+    return pace;
+  }
+
   update(dt: number): void {
     this.time += dt;
     const { time } = this;
     for (const walk of this.walks) walk.update(dt);
 
-    // Two lanes with the same speed for everyone, so nobody runs into anybody.
-    for (const { item, index } of this.cars) {
-      const right = index % 2 === 0;
-      const loop = Math.max(WIDE + 400, (this.cars.length / 2) * LANE.gap);
-      const at = (Math.floor(index / 2) * LANE.gap + 130 + time * LANE.speed) % loop;
-      item.x = right ? at - 200 : WIDE + 200 - at;
-      item.y = right ? LANE.right : LANE.left;
-      item.flip = !right;
+    // One speed for a whole lane, so nobody runs into anybody.
+    for (const lane of this.lanes) {
+      lane.way += dt * LANE.speed * Math.min(...lane.cars.map(car => this.pace(car, dt)));
+      lane.cars.forEach((car, place) => {
+        const at = (lane.way + place * LANE.gap) % LOOP;
+        car.x = car.flip ? WIDE + 200 - at : at - 200;
+      });
     }
     // The tram stops at the square.
     const stop = 73.4 * TILE;
@@ -449,6 +468,7 @@ export class Life {
       const away = stop - this.tram.x;
       const wanted = away > -1 ? Math.max(5, Math.min(60, away * 0.9)) : Math.min(60, 8 - away * 0.9);
       this.tramSpeed += (wanted - this.tramSpeed) * Math.min(1, dt * 3);
+      this.tramSpeed = Math.min(this.tramSpeed, 60 * this.pace(this.tram, dt));
       const next = this.tram.x + this.tramSpeed * dt;
       if (this.tram.x < stop && next >= stop) {
         this.tram.x = stop;
@@ -480,7 +500,7 @@ export class Life {
     for (const glide of this.glides) {
       const { item, from, to, speed, sway } = glide;
       const length = (to - from) * TILE;
-      glide.along += speed * dt;
+      glide.along += speed * dt * this.pace(item, dt);
       if (glide.along > length) {
         glide.along = 0;
         glide.back = !glide.back;

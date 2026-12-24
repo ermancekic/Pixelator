@@ -139,7 +139,8 @@ const TEXT = {
     town: 'The town: arrow keys move the view, plus and minus zoom, Enter draws what is in the middle again.',
     packFacts: '{assets} assets, {frames} frames, one palette',
     pieceFacts: '{name}: {size}, {operations} operations',
-    noWebgl: 'The game needs WebGL 2. The rest of the page works without it.',
+    noWebgl: 'The game and the town need WebGL 2. The rest of the page works without it.',
+    lost: 'The browser has cleared the graphics memory. Please reload the page.',
     failed: 'Loading failed. Please reload the page.',
   },
   de: {
@@ -183,7 +184,8 @@ const TEXT = {
     town: 'Die Stadt: Pfeiltasten verschieben den Ausschnitt, Plus und Minus zoomen, Enter zeichnet neu, was in der Mitte steht.',
     packFacts: '{assets} Assets, {frames} Bilder, eine Palette',
     pieceFacts: '{name}: {size}, {operations} Operationen',
-    noWebgl: 'Das Spiel braucht WebGL 2. Der Rest der Seite läuft auch ohne.',
+    noWebgl: 'Das Spiel und die Stadt brauchen WebGL 2. Der Rest der Seite läuft auch ohne.',
+    lost: 'Der Browser hat den Grafikspeicher geleert. Bitte Seite neu laden.',
     failed: 'Laden fehlgeschlagen. Bitte Seite neu laden.',
   },
 } as const;

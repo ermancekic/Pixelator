@@ -2,24 +2,17 @@ import { inflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { ARTISTS, indexedPng, packDownload, packRecordings } from '../demo/pack';
 import { checksum, frameIndices, replay } from '../demo/src/art/replay';
-import { BUSY, WALKS } from '../demo/src/world/life';
-import {
-  PLACES,
-  type Place,
-  SIGHTS,
-  START,
-  TERRAINS,
-  TILE,
-  WORLD,
-  footAt,
-  standable,
-  wild,
-} from '../demo/src/world/plan';
+import { Camera } from '../demo/src/world/camera';
+import { Life, WALKS } from '../demo/src/world/life';
+import { SIGHTS, START, TERRAINS, TILE, WORLD, standable } from '../demo/src/world/plan';
+import type { Renderer } from '../demo/src/world/renderer';
+import { Town, thing } from '../demo/src/world/town';
+import { Walker } from '../demo/src/world/walker';
+import type { Piece } from '../demo/src/world/worker';
 import { missingCombinations } from '../web/core/tiles';
 
 const recordings = packRecordings();
 const docs = new Map(recordings.map(recording => [recording.key, replay(recording)]));
-const keys = new Set(docs.keys());
 
 describe('recordings of the asset pack', () => {
   it.each(recordings.map(recording => [recording.key, recording] as const))(
@@ -56,34 +49,36 @@ describe('recordings of the asset pack', () => {
   });
 });
 
-describe('plan of the town', () => {
-  it('only uses assets that exist', () => {
-    expect([...new Set(PLACES.map(({ key }) => key))].filter(key => !keys.has(key))).toEqual([]);
-    expect([...new Set(wild(() => null).map(({ key }) => key))].filter(key => !keys.has(key))).toEqual([]);
+describe('the town', () => {
+  /** The town as the page builds it, only that nobody draws it. */
+  const town = new Town({ uploadIndices() {}, uploadPalettes() {} } as unknown as Renderer);
+  for (const { key, create, foot, floating } of recordings) {
+    const { frames, tags } = docs.get(key)!;
+    const cels = frames.map(({ durationMs }) => ({ ms: durationMs, width: 1, height: 1 }));
+    const { width, height } = create;
+    town.add({ key, width, height, foot, floating, tags, frames: cels } as unknown as Piece);
+  }
+  const life = new Life(town);
+  town.plant();
+  life.settle();
+
+  it('only shows assets and animations that exist', () => {
+    const tags = (key: string) => docs.get(key)?.tags.map(tag => tag.name) ?? [];
+    for (const { key, tag } of [...town.fixed, ...town.moving]) {
+      expect(docs.has(key), key).toBe(true);
+      // A single picture has no animation to choose from.
+      if (tag && tags(key).length) expect(tags(key), key).toContain(tag);
+    }
+    for (const { key } of WALKS) expect(tags(key), key).toEqual(expect.arrayContaining(['down', 'up', 'side', 'idle']));
   });
 
   it('keeps every sight and everything that stands inside the world', () => {
-    for (const { key, x, y } of [...PLACES, ...Object.values(SIGHTS).map(([x, y]) => ({ key: 'sight', x, y }))]) {
-      expect(x * TILE, key).toBeGreaterThanOrEqual(0);
-      expect(x * TILE, key).toBeLessThanOrEqual(WORLD.width);
-      expect(y * TILE, key).toBeLessThanOrEqual(WORLD.height);
+    const sights = Object.entries(SIGHTS).map(([key, [x, y]]) => ({ key, x: x * TILE, y: y * TILE }));
+    for (const { key, x, y } of [...town.fixed, ...sights]) {
+      expect(x, key).toBeGreaterThanOrEqual(0);
+      expect(x, key).toBeLessThanOrEqual(WORLD.width);
+      expect(y, key).toBeLessThanOrEqual(WORLD.height);
     }
-  });
-
-  /** What everything in the town covers, the woods included. */
-  const sizes = new Map(
-    recordings.map(({ key, create, foot, floating }) => [key, { width: create.width, foot, floating }]),
-  );
-  const feet = [
-    ...PLACES,
-    ...wild(({ key, flat }: Place) => {
-      const piece = sizes.get(key);
-      return !piece || (piece.floating && !flat) ? null : ([piece.width, piece.foot?.[2] ?? 6] as const);
-    }),
-  ].flatMap(place => {
-    const piece = sizes.get(place.key);
-    const at = { ...place, x: place.x * TILE, y: place.y * TILE };
-    return (piece && !place.flat && !place.lift && footAt(at, piece)) || [];
   });
 
   it.each(WALKS.map(walk => [walk.key, walk] as const))('gives %s a way without obstacles', (_, { route, round }) => {
@@ -91,21 +86,15 @@ describe('plan of the town', () => {
     for (let i = 1; i < points.length; i++)
       for (let part = 0; part <= 40; part++) {
         const [x, y] = [0, 1].map(axis => points[i - 1][axis] + ((points[i][axis] - points[i - 1][axis]) * part) / 40);
-        expect(standable(x * TILE, y * TILE, feet), `${x.toFixed(1)}, ${y.toFixed(1)}`).toBe(true);
+        expect(standable(x * TILE, y * TILE, town.feet), `${x.toFixed(1)}, ${y.toFixed(1)}`).toBe(true);
       }
-  });
-
-  it('only calls animations that exist', () => {
-    const tags = (key: string) => docs.get(key)?.tags.map(tag => tag.name) ?? [];
-    for (const [key, , , tag] of BUSY) expect(tags(key), key).toContain(tag);
-    for (const { key } of WALKS) expect(tags(key), key).toEqual(expect.arrayContaining(['down', 'up', 'side', 'idle']));
   });
 
   it('lets the visitor walk to every sight on land', () => {
     const step = 8;
     const id = (x: number, y: number) => `${x},${y}`;
     const start = START.map(value => Math.round((value * TILE) / step) * step) as [number, number];
-    expect(standable(...start, feet)).toBe(true);
+    expect(standable(...start, town.feet)).toBe(true);
     const seen = new Set([id(...start)]);
     const queue = [start];
     for (let at = queue.pop(); at; at = queue.pop())
@@ -116,7 +105,7 @@ describe('plan of the town', () => {
         [0, -step],
       ]) {
         const next: [number, number] = [at[0] + dx, at[1] + dy];
-        if (seen.has(id(...next)) || !standable(...next, feet)) continue;
+        if (seen.has(id(...next)) || !standable(...next, town.feet)) continue;
         seen.add(id(...next));
         queue.push(next);
       }
@@ -132,6 +121,67 @@ describe('plan of the town', () => {
         .filter(name => name !== 'lighthouse')
         .sort(),
     );
+  });
+
+  it('stops when a key is let go during a shortcut, and leaves the keys of a slider alone', () => {
+    const walker = new Walker(town, START[0] * TILE, START[1] * TILE);
+    const key = (code: string, down: boolean, more: object = {}) =>
+      walker.key({ code, ...more } as KeyboardEvent, down);
+    const steps = () => {
+      const { x } = walker.explorer;
+      walker.update(0.1);
+      return walker.explorer.x - x;
+    };
+    key('ArrowRight', true);
+    expect(steps()).toBeGreaterThan(0);
+    key('ControlLeft', true, { ctrlKey: true });
+    key('ArrowRight', false, { ctrlKey: true });
+    expect(steps()).toBe(0);
+    expect(key('ArrowRight', true, { target: { tagName: 'INPUT' } })).toBe(false);
+    expect(steps()).toBe(0);
+  });
+
+  it('makes traffic wait and is never driven through', () => {
+    const fleet = town.moving.filter(({ key, tag }) => tag === 'drive' && key !== 'snowcat');
+    expect(fleet).toHaveLength(9);
+    for (const y of new Set(fleet.map(vehicle => vehicle.y))) {
+      const lane = fleet.filter(vehicle => vehicle.y === y);
+      const visitor = thing('explorer', lane[0].x + (lane[0].flip ? -200 : 200), y);
+      town.guests = [visitor];
+      for (let second = 0; second < 40; second += 0.05) {
+        life.update(0.05);
+        for (const { key, x } of lane)
+          expect(Math.abs(x - visitor.x), key).toBeGreaterThan(town.pieces.get(key)!.width / 2);
+      }
+      const waiting = lane.map(({ x }) => x);
+      town.guests = [];
+      life.update(1);
+      life.update(1);
+      expect(lane.map(({ x }) => x)).not.toEqual(waiting);
+    }
+  });
+});
+
+describe('the camera of the town', () => {
+  // Pictures of a phone, a laptop and a large screen, in art pixels.
+  it.each([
+    [260, 439],
+    [720, 351],
+    [1280, 430],
+  ])('sees every sight on the tour of a picture with %i×%i pixels', (width, height) => {
+    const camera = new Camera();
+    camera.resize(width, height);
+    // The slope is so close to the edge that it never gets to the middle of the picture.
+    camera.look('slope', false);
+    const seen = new Set<string>();
+    for (let second = 0; second < 600; second += 0.1) {
+      camera.update(0.1, true);
+      const { left, top } = camera;
+      expect(left >= 0 && top >= 0 && left + width <= WORLD.width && top + height <= WORLD.height).toBe(true);
+      for (const [name, [x, y]] of Object.entries(SIGHTS))
+        if (Math.abs(x * TILE - camera.x) <= width / 2 && Math.abs(y * TILE - camera.y) <= height / 2) seen.add(name);
+    }
+    expect([...seen].sort()).toEqual(Object.keys(SIGHTS).sort());
   });
 });
 

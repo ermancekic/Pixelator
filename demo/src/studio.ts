@@ -6,6 +6,7 @@ import type { TraceStep } from './art/trace';
 import { ICONS } from './icons';
 import { onLanguage, t } from './i18n';
 import { roving } from './roving';
+import { onSight } from './sight';
 
 const SHOWN = [
   'dab',
@@ -89,13 +90,14 @@ export class Studio {
       () => [...shelf.children] as HTMLElement[],
       card => void this.open(card.dataset.key!),
     );
-    new IntersectionObserver(
-      ([entry]) => {
-        this.visible = entry.isIntersecting;
+    onSight(
+      byId('studio'),
+      ({ isIntersecting }) => {
+        this.visible = isIntersecting;
         if (this.visible && !this.key && this.arts.has('dab')) void this.open('dab');
       },
       { rootMargin: '120px' },
-    ).observe(byId('studio'));
+    );
     onLanguage(() => {
       this.controls();
       this.head();
