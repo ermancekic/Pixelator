@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::export_layout::{
     Onion, PixelTransform, SheetLayout, SheetOptions, rgba_of, sheet_raster, unused_color,
 };
-use crate::images::enlarge;
+use crate::images::{MAX_ZOOM, enlarge};
 use crate::png_codec;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -303,7 +303,7 @@ pub struct InspectionImage {
 }
 
 fn validate_zoom(scale: i64) -> AppResult<()> {
-    if !(1..=32).contains(&scale) {
+    if !(1..=MAX_ZOOM).contains(&scale) {
         return Err(AppError::new(
             "RENDER_SIZE",
             "Zoom must be a whole number from 1 to 32.",

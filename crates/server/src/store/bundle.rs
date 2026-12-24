@@ -10,11 +10,11 @@ use serde::Deserialize;
 use serde_json::value::RawValue;
 use serde_json::{Map, Value};
 
-use super::{
-    RESTORE_PREFIX, Store, StoreResult, check_style, internal, invalid_input, new_id, now, sql,
-    text_prefix,
-};
-use crate::contracts;
+use super::library::check_style;
+use super::revisions::{RESTORE_PREFIX, text_prefix};
+use super::{Store, StoreResult, new_id, now, sql};
+use crate::contracts::{self, LABEL_LIMIT, input, invalid_input, project_file};
+use crate::errors::internal;
 
 /// What an export writes.
 #[derive(Clone, Debug, serde::Serialize)]
@@ -88,7 +88,6 @@ struct ImportRevision {
     parent_id: Option<String>,
     label: String,
     actor: Actor,
-    #[serde(default)]
     run_id: Option<String>,
     operations: Vec<Value>,
     created_at: String,
@@ -102,6 +101,7 @@ struct ImportBundle {
     #[serde(default)]
     runs: Vec<ArtistRun>,
 }
+input!(ImportBundle, project_file());
 
 fn unreadable(error: serde_json::Error) -> AppError {
     AppError::new("INVALID_INPUT", error.to_string())
@@ -120,7 +120,7 @@ fn read_document(text: &str) -> StoreResult<PixelDocument> {
         return Ok(document);
     }
     let value = contracts::document()
-        .parse(serde_json::from_str(text).map_err(unreadable)?)
+        .parse(&serde_json::from_str(text).map_err(unreadable)?)
         .map_err(|issues| invalid_input(&issues))?;
     serde_json::from_value(upgrade_document(value)).map_err(unreadable)
 }
@@ -133,9 +133,9 @@ fn shorten_restored_label(revision: &mut Map<String, Value>) {
             .trim_start_matches(RESTORE_PREFIX)
             .encode_utf16()
             .count()
-            <= contracts::LABEL_LIMIT
+            <= LABEL_LIMIT
     {
-        label.truncate(text_prefix(label, contracts::LABEL_LIMIT).len());
+        label.truncate(text_prefix(label, LABEL_LIMIT).len());
     }
 }
 
@@ -160,15 +160,12 @@ impl ProjectImport {
             records.push(Value::Object(rest));
         }
         rest.insert("revisions".into(), Value::Array(records));
-        let bundle = contracts::project_bundle()
-            .parse(Value::Object(rest))
-            .map_err(|issues| invalid_input(&issues))?;
         let ImportBundle {
             project,
             assets,
             revisions,
             runs,
-        } = serde_json::from_value(bundle).map_err(unreadable)?;
+        } = contracts::parse(&Value::Object(rest))?;
         let import = ProjectImport {
             project,
             assets,

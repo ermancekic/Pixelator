@@ -380,8 +380,8 @@ fn paints_an_inspection_background_under_transparent_pixels_only_and_keeps_the_g
         read_png(&render_png(&doc, 1.0, Some("idle")).unwrap()).pixel(1, 0),
         [0, 0, 0, 0]
     );
-    let wrapped = render_wrap_preview(&doc, 2, Some("idle"), Some("#102030")).unwrap();
-    let single = read_png(&wrapped.png);
+    let wrapped = render_wrap_preview(&doc, Some("idle"), Some("#102030")).unwrap();
+    let single = read_png(&wrapped.png(2).unwrap());
     assert_eq!(single.pixel(1, 1), [255, 0, 0, 255]);
     assert_eq!(single.pixel(2, 0), [16, 32, 48, 255]);
     let backed = sheet(

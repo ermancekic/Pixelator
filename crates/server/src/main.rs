@@ -2,13 +2,14 @@
 //! "compact" to pack old revisions.
 use std::path::PathBuf;
 
+use pixelator::folders::folders;
 use pixelator::server::{self, DEFAULT_PORT, Options};
 use pixelator::store::{Store, announce_service};
 
 fn data_dir() -> PathBuf {
     match std::env::var("PIXELATOR_DATA_DIR") {
         Ok(dir) => std::path::absolute(&dir).unwrap_or_else(|_| PathBuf::from(dir)),
-        Err(_) => server::folders().data,
+        Err(_) => folders().data,
     }
 }
 
@@ -16,13 +17,10 @@ fn port() -> Result<u16, String> {
     let Ok(text) = std::env::var("PORT") else {
         return Ok(DEFAULT_PORT);
     };
-    let number = pixelator::schema::js_number_from_str(&text);
-    if number.fract() != 0.0 || !(1024.0..=65535.0).contains(&number) {
-        return Err(format!(
-            "PORT must be a whole number from 1024 to 65535, not {text}."
-        ));
-    }
-    Ok(number as u16)
+    text.parse()
+        .ok()
+        .filter(|port| *port >= 1024)
+        .ok_or_else(|| format!("PORT must be a whole number from 1024 to 65535, not {text}."))
 }
 
 async fn serve() -> Result<(), String> {
@@ -33,7 +31,7 @@ async fn serve() -> Result<(), String> {
         data_dir: data_dir.clone(),
         database_path: None,
         port,
-        web_dir: Some(server::folders().web),
+        web_dir: Some(folders().web),
     };
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
         .await

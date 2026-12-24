@@ -12,6 +12,8 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 const TILED_VERSION: &str = "1.10";
+pub const MAX_EXTRUDE: i64 = 4;
+pub const MAX_SPACING: i64 = 8;
 
 /// Extruded edges and spacing in pixels; None means 0.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -91,7 +93,7 @@ pub fn tileset_layout(
     let tileset = require_tileset(doc)?;
     let extrude = options.extrude.unwrap_or(0);
     let spacing = options.spacing.unwrap_or(0);
-    if !(0..=4).contains(&extrude) || !(0..=8).contains(&spacing) {
+    if !(0..=MAX_EXTRUDE).contains(&extrude) || !(0..=MAX_SPACING).contains(&spacing) {
         return Err(AppError::new(
             "INVALID_LAYOUT",
             "Extrude must be 0–4 and spacing 0–8 pixels.",

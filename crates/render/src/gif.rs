@@ -119,8 +119,11 @@ fn word(value: i64) -> [u8; 2] {
     [(value & 0xff) as u8, ((value >> 8) & 0xff) as u8]
 }
 
+/// The largest zoom of an exported image, sheet or GIF.
+pub const MAX_EXPORT_SCALE: i64 = 16;
+
 pub(crate) fn dimensions(width: i64, height: i64, scale: i64) -> AppResult<(i64, i64)> {
-    if !(1..=16).contains(&scale) {
+    if !(1..=MAX_EXPORT_SCALE).contains(&scale) {
         return Err(AppError::new(
             "RENDER_SIZE",
             "GIF zoom must be a whole number from 1 to 16.",

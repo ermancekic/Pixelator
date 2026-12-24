@@ -8,7 +8,10 @@ use crate::errors::{AppResult, require};
 use crate::operations::{Fill, Gradient, Outline, Paint, Reference, Rows, RowsMode, Shape};
 use crate::paint::{Direction, Pattern, curve_points, gradient_step};
 use crate::raster_text::row_index;
-use crate::rules::{CURVE_POINTS_ERROR, DARKEN_ERROR, GRADIENT_COLORS_ERROR, coordinate, fail};
+use crate::rules::{
+    CURVE_POINTS, CURVE_POINTS_ERROR, DARKEN_ERROR, DARKEN_STEPS, GRADIENT_COLORS,
+    GRADIENT_COLORS_ERROR, POLYGON_POINTS, coordinate, fail,
+};
 use crate::types::{ColorRamp, Rect, RowEncoding};
 
 /// The eight neighbors of a pixel: sides first (top, left, right, bottom), then corners.
@@ -216,9 +219,11 @@ impl Edit<'_> {
         filled: bool,
     ) -> AppResult<()> {
         let ink = Ink::new(paint, &self.doc)?;
-        require((3..=128).contains(&points.len()), "INVALID_POINTS", || {
-            "Polygons need 3..128 vertices.".to_string()
-        })?;
+        require(
+            POLYGON_POINTS.contains(&points.len()),
+            "INVALID_POINTS",
+            || "Polygons need 3..128 vertices.".to_string(),
+        )?;
         let canvas = self.doc.canvas();
         let vertices = points
             .iter()
@@ -267,9 +272,11 @@ impl Edit<'_> {
         value: i64,
     ) -> AppResult<()> {
         let value = color(value, self.doc.palette.len())?;
-        require((3..=4).contains(&points.len()), "INVALID_POINTS", || {
-            CURVE_POINTS_ERROR.to_string()
-        })?;
+        require(
+            CURVE_POINTS.contains(&points.len()),
+            "INVALID_POINTS",
+            || CURVE_POINTS_ERROR.to_string(),
+        )?;
         let canvas = self.doc.canvas();
         let points = points
             .iter()
@@ -295,7 +302,7 @@ impl Edit<'_> {
     pub(super) fn gradient(&mut self, target: &Target, gradient: &Gradient) -> AppResult<()> {
         let area = self.shape_rect(target, gradient.area, "The gradient box")?;
         require(
-            (2..=16).contains(&gradient.colors.len()),
+            GRADIENT_COLORS.contains(&gradient.colors.len()),
             "INVALID_COLORS",
             || GRADIENT_COLORS_ERROR.to_string(),
         )?;
@@ -398,7 +405,7 @@ impl Edit<'_> {
             "Outline must use an opaque color.".to_string()
         })?;
         require(
-            darken.is_none_or(|steps| (1..=15).contains(&steps)),
+            darken.is_none_or(|steps| DARKEN_STEPS.contains(&steps)),
             "INVALID_OPERATION",
             || DARKEN_ERROR.to_string(),
         )?;

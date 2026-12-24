@@ -3,12 +3,15 @@
 //! with a new session whenever that service has restarted or the old session expired.
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use axum::http::Uri;
 use serde_json::{Value, json};
 
-use crate::mcp::{self, ToolContext};
+use crate::mcp;
 use crate::store::{IN_USE, Store, service_port};
+use crate::tools::ToolContext;
 
 const RESPONSE_LIMIT: u64 = 128 * 1024 * 1024;
 /// How long a message waits while other processes use the database.
@@ -52,18 +55,13 @@ impl Failure {
     }
 }
 
-/// The host of an http URL, as URL.hostname reads it.
-fn hostname(url: &str) -> Option<String> {
-    let rest = url
-        .strip_prefix("http://")
-        .or_else(|| url.strip_prefix("https://"))?;
-    let authority = rest.split(['/', '?', '#']).next()?.rsplit('@').next()?;
-    if authority.starts_with('[') {
-        return authority
-            .find(']')
-            .map(|end| authority[..=end].to_ascii_lowercase());
-    }
-    Some(authority.split(':').next()?.to_ascii_lowercase())
+/// Whether a URL names a service on this machine.
+fn is_local(url: &str) -> bool {
+    let url: Option<Uri> = url.parse().ok();
+    let host = url.as_ref().and_then(Uri::host).unwrap_or("");
+    ["localhost", "127.0.0.1", "[::1]"]
+        .iter()
+        .any(|local| host.eq_ignore_ascii_case(local))
 }
 
 impl Bridge {
@@ -115,7 +113,7 @@ impl Bridge {
         let started = Instant::now();
         loop {
             match Store::open_between(&database) {
-                Ok(store) => return Ok(self.answer_here(&store, &data_dir, line, message, method)),
+                Ok(store) => return Ok(self.answer_here(store, &data_dir, line, message, method)),
                 Err(error) if error.code != IN_USE || started.elapsed() > BUSY_LIMIT => {
                     return Err(error.message);
                 }
@@ -135,7 +133,7 @@ impl Bridge {
 
     fn answer_here(
         &mut self,
-        store: &Store,
+        store: Store,
         data_dir: &Path,
         line: &str,
         message: &Value,
@@ -144,8 +142,8 @@ impl Bridge {
         // A service that had a session has stopped; the next one gets a new session.
         self.session_id = None;
         let context = ToolContext {
-            store,
-            export_dir: &data_dir.join("exports"),
+            store: &Mutex::new(store),
+            export_dir: data_dir.join("exports"),
             base_url: None,
         };
         let response = mcp::handle_message(&context, message)?;
@@ -264,8 +262,7 @@ fn write_line(out: &mut impl Write, value: &Value) {
 pub fn run(data_dir: &Path) -> Result<(), String> {
     let url = std::env::var("PIXELATOR_URL").ok();
     if let Some(url) = &url
-        && !hostname(url)
-            .is_some_and(|host| ["localhost", "127.0.0.1", "[::1]"].contains(&host.as_str()))
+        && !is_local(url)
     {
         return Err("PIXELATOR_URL must be local.".into());
     }
@@ -279,7 +276,7 @@ pub fn run(data_dir: &Path) -> Result<(), String> {
         agent,
         data_dir: url.is_none().then(|| data_dir.to_path_buf()),
         url: url.unwrap_or_default(),
-        protocol_version: "2025-11-25".into(),
+        protocol_version: mcp::LATEST_PROTOCOL_VERSION.into(),
         session_id: None,
         initialization: None,
     };
@@ -300,14 +297,7 @@ pub fn run(data_dir: &Path) -> Result<(), String> {
                 continue;
             }
         };
-        let valid = parsed.as_object().is_some_and(|object| {
-            object.get("jsonrpc").and_then(Value::as_str) == Some("2.0")
-                && object.get("method").is_some_and(Value::is_string)
-                && object
-                    .get("id")
-                    .is_none_or(|id| id.is_null() || id.is_string() || id.is_number())
-        });
-        if !valid {
+        if !mcp::is_message(&parsed) {
             write_line(
                 &mut stdout,
                 &json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32600, "message": "Invalid JSON-RPC request" } }),
@@ -315,12 +305,8 @@ pub fn run(data_dir: &Path) -> Result<(), String> {
             continue;
         }
         let id = parsed.get("id").cloned();
-        let method = parsed
-            .get("method")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string();
-        match bridge.answer(&line, &parsed, &method) {
+        let method = parsed["method"].as_str().unwrap_or("");
+        match bridge.answer(&line, &parsed, method) {
             Ok(Some(result)) if id.is_some() => write_line(&mut stdout, &result),
             Ok(_) => {}
             Err(message) => {

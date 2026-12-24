@@ -8,9 +8,9 @@ use crate::document::composite_indices;
 use crate::errors::{AppError, AppResult};
 use crate::raster_text::MAX_COLORS;
 use crate::rules::{
-    MAX_COLOR_NAME, MAX_FRAMES, MAX_LAYERS, MAX_RAMPS, MAX_TAGS, MAX_TILE_TEXT, SIZE_MESSAGE,
-    blank, canvas_size, duration, duration_message, identifier, name, pivot_inside, text_length,
-    tile_text, unique,
+    MAX_COLLISION_AREAS, MAX_COLOR_NAME, MAX_FRAMES, MAX_LAYERS, MAX_RAMPS, MAX_TAGS,
+    MAX_TILE_PROBABILITY, MAX_TILE_TEXT, RAMP_COLORS, SIZE_MESSAGE, blank, canvas_size, duration,
+    duration_message, identifier, name, pivot_inside, text_length, tile_text, unique,
 };
 use crate::tiles::{
     CENTER, MAX_TERRAINS, TERRAIN_SLOTS, active_slots, missing_combinations, tile_grid,
@@ -94,7 +94,7 @@ pub(crate) fn palette_info_issue(
             return issue("Each ramp needs a unique name.".to_string());
         }
         let count = ramp.indices.len();
-        if !(2..=16).contains(&count)
+        if !RAMP_COLORS.contains(&count)
             || !unique(&ramp.indices)
             || !ramp
                 .indices
@@ -181,12 +181,13 @@ fn tileset_issue(tileset: &Tileset, width: i64, height: i64) -> Option<Issue> {
         }
         if tile
             .probability
-            .is_some_and(|probability| !(0.0..=1000.0).contains(&probability))
+            .is_some_and(|probability| !(0.0..=MAX_TILE_PROBABILITY).contains(&probability))
         {
             return issue(format!("Tile {id}: probability must be in 0..1000."));
         }
         if tile.collision.as_ref().is_some_and(|collision| {
-            collision.len() > 8 || !collision.iter().all(|area| area.within(tile_area))
+            collision.len() > MAX_COLLISION_AREAS
+                || !collision.iter().all(|area| area.within(tile_area))
         }) {
             return issue(format!(
                 "Tile {id}: collision needs up to 8 rectangles inside the tile."
