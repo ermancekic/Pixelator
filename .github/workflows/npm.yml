@@ -1,0 +1,49 @@
+# Publishes the npm packages of a release as soon as the release is published. npm trusts this file by its name
+# (Trusted Publisher in the settings of each package), so there is no token. Run by hand, it only builds and tries them.
+name: npm
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to build the packages from, such as v0.1.1
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  npm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compare the tag with the version
+        run: grep -qx "version = \"${TAG#v}\"" Cargo.toml
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Download the packages of the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$TAG" --dir "$RUNNER_TEMP/release"
+      - run: node scripts/npm-packages.mjs "$RUNNER_TEMP/release"
+      - name: Install them elsewhere and try them
+        run: |
+          mkdir "$RUNNER_TEMP/try"
+          npm pack --silent --pack-destination "$RUNNER_TEMP/try" ./dist/npm/pixelator-mcp ./dist/npm/pixelator-linux-x64
+          npm install --prefix "$RUNNER_TEMP/try" --omit=optional "$RUNNER_TEMP"/try/*.tgz
+          modules="$RUNNER_TEMP/try/node_modules"
+          node scripts/check-release.mjs "$modules/@ermanckc/pixelator-linux-x64" "$modules/pixelator-mcp/cli.mjs"
+      - name: Publish what npm does not have yet
+        if: github.event_name == 'release'
+        run: node scripts/npm-publish.mjs
