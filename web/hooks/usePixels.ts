@@ -3,9 +3,9 @@ import { getFrame } from '../core/engine';
 import type { EditScope, Operation } from '../core/types';
 import { replaceOperations } from '../drawing-helpers';
 import { t } from '../i18n';
-import { selectionContains, selectionScope, transformSelection, unionRect } from '../selection-helpers';
+import { selectionScope, transformSelection, unionRect } from '../selection-helpers';
 import type { Selection } from '../selection-helpers';
-import { drawingScope, pixelsOperation } from '../stroke';
+import { clearOperations, drawingScope, pixelsOperation } from '../stroke';
 import type { AssetSession } from './useAssetSession';
 import type { Drawing } from './useDrawing';
 import type { Messages } from './useMessages';
@@ -29,14 +29,8 @@ export function usePixels(
 
   const clear = async (area: Selection, label: string) => {
     if (!detail || !canDraw) return;
-    const base = detail.revision.document;
-    const raster = getFrame(base, frameId).cels[layerId];
-    const points: [number, number, number][] = [];
-    const { rect } = area;
-    for (let y = rect.y; y < rect.y + rect.height; y++)
-      for (let x = rect.x; x < rect.x + rect.width; x++)
-        if (raster[y * base.width + x] && selectionContains(area, x, y)) points.push([x, y, 0]);
-    return apply(pixelsOperation(layerId, frameId, points), label, drawingScope({ ...cel, selection: area }));
+    const operations = clearOperations(detail.revision.document, layerId, frameId, area);
+    return apply(operations, label, drawingScope({ ...cel, selection: area }));
   };
   const transform = async (
     change: { op: 'flip'; axis: 'x' | 'y' } | { op: 'rotate'; turns: 1 },

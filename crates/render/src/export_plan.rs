@@ -77,10 +77,6 @@ impl ExportKey {
         }
     }
 
-    pub fn parse(text: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|key| key.as_str() == text)
-    }
-
     /// The file name ending after the stem.
     pub fn extension(self) -> &'static str {
         match self {
@@ -811,7 +807,7 @@ fn sheet_manifest(
         })).collect::<Vec<_>>(),
         "meta": {
             "app": "https://github.com/ermancekic/Pixelator",
-            "version": "0.1.0",
+            "version": env!("CARGO_PKG_VERSION"),
             "image": image,
             "format": "RGBA8888",
             "size": { "w": layout.width * scale, "h": layout.height * scale },

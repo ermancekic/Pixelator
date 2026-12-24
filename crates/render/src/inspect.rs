@@ -464,7 +464,7 @@ fn render(
         }
     });
     let (width, height) = (sheet.width * scale, sheet.height * scale);
-    let mut image = enlarge(sheet.rgba, sheet.width, sheet.height, scale);
+    let mut image = enlarge(sheet.rgba, sheet.width, scale);
     if background == Some("checker") {
         paint_background(&mut image, width, height, "checker");
     }
@@ -726,12 +726,7 @@ pub fn render_contact_sheet(
         options.background.as_deref().unwrap_or("checker"),
     );
     for (cell, document) in cells.iter().zip(documents) {
-        let pixels = enlarge(
-            composite(document, None)?,
-            document.width,
-            document.height,
-            scale,
-        );
+        let pixels = enlarge(composite(document, None)?, document.width, scale);
         let place = Rect::new(cell.x, cell.y, cell.width, cell.height);
         for ((x, y), pixel) in place.points().zip(pixels.as_chunks::<4>().0) {
             if pixel[3] != 0 {

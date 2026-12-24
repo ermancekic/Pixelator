@@ -1,11 +1,12 @@
 //! PNG files from and to 8-bit RGBA, on top of the png crate.
 use std::error::Error;
-use std::io::Cursor;
+use std::io::{Cursor, Write};
 
 use pixelator_engine::document::blank_raster;
 use pixelator_engine::errors::AppResult;
 use png::{BitDepth, ColorType, DecodeOptions, Decoder, Encoder, Limits, Transformations};
 
+use crate::images::enlarge_row;
 use crate::internal_error;
 
 /// Decoded pixels, four bytes per pixel, row by row.
@@ -19,13 +20,29 @@ pub struct RgbaImage {
 /// An RGBA raster (`width * height * 4` bytes) as an 8-bit RGBA PNG. A failure is a bug or an impossible size, never a
 /// user mistake.
 pub fn write(width: i64, height: i64, rgba: &[u8]) -> AppResult<Vec<u8>> {
+    write_enlarged(width, height, rgba, 1)
+}
+
+/// Like write, enlarged by nearest neighbor. Only one enlarged row is in memory at a time, because a sheet at 16× can
+/// take gigabytes.
+pub fn write_enlarged(width: i64, height: i64, rgba: &[u8], scale: i64) -> AppResult<Vec<u8>> {
     let encode = || -> Result<Vec<u8>, Box<dyn Error>> {
         let mut out = Vec::new();
-        let mut encoder = Encoder::new(&mut out, width.try_into()?, height.try_into()?);
+        let size = |length: i64| u32::try_from(length * scale);
+        let mut encoder = Encoder::new(&mut out, size(width)?, size(height)?);
         encoder.set_color(ColorType::Rgba);
         encoder.set_depth(BitDepth::Eight);
         let mut writer = encoder.write_header()?;
-        writer.write_image_data(rgba)?;
+        let mut image = writer.stream_writer()?;
+        let mut enlarged = Vec::new();
+        for row in rgba.chunks(width as usize * 4) {
+            enlarged.clear();
+            enlarge_row(row, scale, &mut enlarged);
+            for _ in 0..scale {
+                image.write_all(&enlarged)?;
+            }
+        }
+        image.finish()?;
         writer.finish()?;
         Ok(out)
     };

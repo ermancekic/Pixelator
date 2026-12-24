@@ -1,6 +1,7 @@
 //! Pixel rows as text: one symbol per palette index, as the rows operation writes them and read_pixels returns them.
 use indexmap::IndexMap;
 
+use crate::errors::AppError;
 use crate::types::{Rect, RowEncoding};
 
 /// Opaque colors an asset may hold. Index 0 is transparency, so a palette has at most 256 entries: one byte per pixel
@@ -36,6 +37,36 @@ pub(crate) fn row_index(symbol: &[u16], encoding: RowEncoding) -> Option<u8> {
         (RowEncoding::Hex, &[high, low]) => Some((digit(high)? * 16 + digit(low)?) as u8),
         _ => None,
     }
+}
+
+/// The error for a symbol that the encoding of its row does not know.
+pub(crate) fn unknown_symbol(
+    symbol: &[u16],
+    row: usize,
+    column: usize,
+    encoding: RowEncoding,
+) -> AppError {
+    let hint = match encoding {
+        RowEncoding::Hex => "Use .. or 00 for transparent and 01-ff for palette indices 1-255.",
+        RowEncoding::Char => {
+            "Use . for transparent and 1-9, a-w for palette indices 1-32; higher indices need encoding hex."
+        }
+    };
+    let symbol = String::from_utf16_lossy(symbol);
+    AppError::new(
+        "INVALID_ROWS",
+        format!("Unknown row symbol \"{symbol}\" in row {row}, column {column}. {hint}"),
+    )
+}
+
+/// The first unknown symbol of a row as an error, for a request that is refused before it reaches the engine.
+pub fn find_unknown_symbol(text: &str, row: usize, encoding: RowEncoding) -> Option<AppError> {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    units
+        .chunks(encoding.symbol_length())
+        .enumerate()
+        .find(|(_, symbol)| row_index(symbol, encoding).is_none())
+        .map(|(column, symbol)| unknown_symbol(symbol, row, column, encoding))
 }
 
 /// The symbol of one palette index in an encoding that spells it.

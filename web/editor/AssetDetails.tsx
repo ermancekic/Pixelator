@@ -3,6 +3,7 @@ import type { AssetDetail, PixelDocument, ValidationReport } from '../core/types
 import type { AssetSession } from '../hooks/useAssetSession';
 import { useT } from '../i18n';
 import { Icon } from '../icons';
+import { PERSPECTIVES } from '../labels';
 
 /** Facts about the open asset, its pivot and what the service finds odd about its pixels. */
 export function AssetDetails({
@@ -62,7 +63,7 @@ export function AssetDetails({
         </div>
         <div>
           <dt>{t('Perspektive')}</dt>
-          <dd>{detail.asset.style.perspective === 'side' ? t('Seitenansicht') : t('Frontansicht')}</dd>
+          <dd>{t(PERSPECTIVES[detail.asset.style.perspective])}</dd>
         </div>
         <div>
           <dt>{t('Licht')}</dt>

@@ -1,5 +1,6 @@
 import type { Operation } from '../../../web/core/types';
 import { type Recording, apply, blank, frameIndices } from './replay';
+import { changedBox } from './steps';
 
 /** The picture after one operation, showing the frame that operation worked on. */
 export interface TraceStep {
@@ -29,28 +30,14 @@ self.onmessage = ({ data: recording }: MessageEvent<Recording>) => {
       const id = frameOf(operation) ?? (batch.scope?.frameIds?.length ? batch.scope.frameIds[0] : shown);
       const frame = doc.frames.find(item => item.id === id) ?? doc.frames[0];
       const pixels = frameIndices(doc, frame);
-      const width = doc.width;
-      let x0 = width;
-      let y0 = doc.height;
-      let x1 = -1;
-      let y1 = -1;
-      if (frame.id === shown && before.length === pixels.length)
-        for (let i = 0; i < pixels.length; i++)
-          if (pixels[i] !== before[i]) {
-            const x = i % width;
-            const y = (i - x) / width;
-            if (x < x0) x0 = x;
-            if (x > x1) x1 = x;
-            if (y < y0) y0 = y;
-            if (y > y1) y1 = y;
-          }
+      const same = frame.id === shown && before.length === pixels.length;
       waiting.push({
         batch: batchIndex,
         operation: index,
-        width,
+        width: doc.width,
         height: doc.height,
         pixels,
-        box: x1 < 0 ? [0, 0, 0, 0] : [x0, y0, x1 - x0 + 1, y1 - y0 + 1],
+        box: (same && changedBox(before, pixels, doc.width)) || [0, 0, 0, 0],
       });
       shown = frame.id;
       before = pixels;

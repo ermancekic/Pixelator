@@ -32,7 +32,7 @@ pub struct PreviewImage {
 impl PreviewImage {
     /// The preview as PNG, enlarged by nearest neighbor.
     pub fn png(&self, scale: i64) -> AppResult<Vec<u8>> {
-        encode_png(self.width, self.height, self.rgba.clone(), scale)
+        encode_png(self.width, self.height, &self.rgba, scale)
     }
 }
 
@@ -46,25 +46,28 @@ fn valid_scale(scale: f64) -> AppResult<i64> {
     Ok(scale as i64)
 }
 
-/// An RGBA raster enlarged by nearest neighbor; scale 1 returns it unchanged.
-pub(crate) fn enlarge(source: Vec<u8>, width: i64, height: i64, scale: i64) -> Vec<u8> {
+/// Appends an RGBA row to out with every pixel repeated.
+pub(crate) fn enlarge_row(row: &[u8], scale: i64, out: &mut Vec<u8>) {
+    for pixel in row.as_chunks::<4>().0 {
+        for _ in 0..scale {
+            out.extend_from_slice(pixel);
+        }
+    }
+}
+
+/// An RGBA raster enlarged by nearest neighbor, for views that are drawn on afterwards; scale 1 returns it unchanged.
+/// Files are enlarged while they are written, because an export can be too large to hold.
+pub(crate) fn enlarge(source: Vec<u8>, width: i64, scale: i64) -> Vec<u8> {
     if scale == 1 {
         return source;
     }
-    let (width, height, scale) = (width as usize, height as usize, scale as usize);
-    let row = width * scale * 4;
-    let mut out = vec![0u8; row * height * scale];
-    for y in 0..height {
-        let start = y * scale * row;
-        for x in 0..width {
-            let pixel = &source[(y * width + x) * 4..(y * width + x) * 4 + 4];
-            for dx in 0..scale {
-                out[start + (x * scale + dx) * 4..start + (x * scale + dx) * 4 + 4]
-                    .copy_from_slice(pixel);
-            }
-        }
-        for dy in 1..scale {
-            out.copy_within(start..start + row, start + dy * row);
+    let mut out = Vec::with_capacity(source.len() * (scale * scale) as usize);
+    for row in source.chunks(width as usize * 4) {
+        let start = out.len();
+        enlarge_row(row, scale, &mut out);
+        let end = out.len();
+        for _ in 1..scale {
+            out.extend_from_within(start..end);
         }
     }
     out
@@ -79,7 +82,7 @@ pub fn render_png(
 ) -> AppResult<Vec<u8>> {
     let scale = valid_scale(scale)?;
     let rgba = composite(document, frame_id)?;
-    encode_png(document.width, document.height, rgba, scale)
+    encode_png(document.width, document.height, &rgba, scale)
 }
 
 /// A preview at most max_size pixels on its long edge, never enlarged.
@@ -322,13 +325,8 @@ pub fn document_from_png(
 }
 
 /// An RGBA raster as PNG, enlarged by nearest neighbor.
-pub fn encode_png(width: i64, height: i64, rgba: Vec<u8>, scale: i64) -> AppResult<Vec<u8>> {
-    let scale = valid_scale(scale as f64)?;
-    png_codec::write(
-        width * scale,
-        height * scale,
-        &enlarge(rgba, width, height, scale),
-    )
+pub fn encode_png(width: i64, height: i64, rgba: &[u8], scale: i64) -> AppResult<Vec<u8>> {
+    png_codec::write_enlarged(width, height, rgba, valid_scale(scale as f64)?)
 }
 
 /// The frame repeated 3×3 so seams at the canvas edges become visible.

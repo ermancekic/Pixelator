@@ -7,7 +7,7 @@ use crate::document::composite_indices;
 use crate::errors::{AppResult, require};
 use crate::operations::{Fill, Gradient, Outline, Paint, Reference, Rows, RowsMode, Shape};
 use crate::paint::{Direction, Pattern, curve_points, gradient_step};
-use crate::raster_text::row_index;
+use crate::raster_text::{row_index, unknown_symbol};
 use crate::rules::{
     CURVE_POINTS, CURVE_POINTS_ERROR, DARKEN_ERROR, DARKEN_STEPS, GRADIENT_COLORS,
     GRADIENT_COLORS_ERROR, POLYGON_POINTS, coordinate, fail,
@@ -104,7 +104,7 @@ impl Edit<'_> {
 
     pub(super) fn rows(&mut self, target: &Target, operation: &Rows) -> AppResult<()> {
         let encoding = operation.encoding.unwrap_or(RowEncoding::Char);
-        let step = if encoding == RowEncoding::Hex { 2 } else { 1 };
+        let step = encoding.symbol_length();
         // The editor counts text in UTF-16 units, so rows are measured and cut the same way.
         let rows: Vec<Vec<u16>> = operation
             .rows
@@ -141,23 +141,8 @@ impl Edit<'_> {
         let mut pen = self.pen(target);
         for (row_number, row) in rows.iter().enumerate() {
             for (column, symbol) in row.chunks(step).enumerate() {
-                let Some(value) = row_index(symbol, encoding) else {
-                    let hint = match encoding {
-                        RowEncoding::Hex => {
-                            "Use .. or 00 for transparent and 01-ff for palette indices 1-255."
-                        }
-                        RowEncoding::Char => {
-                            "Use . for transparent and 1-9, a-w for palette indices 1-32; higher indices need encoding hex."
-                        }
-                    };
-                    let symbol = String::from_utf16_lossy(symbol);
-                    return fail(
-                        "INVALID_ROWS",
-                        format!(
-                            "Unknown row symbol \"{symbol}\" in row {row_number}, column {column}. {hint}"
-                        ),
-                    );
-                };
+                let value = row_index(symbol, encoding)
+                    .ok_or_else(|| unknown_symbol(symbol, row_number, column, encoding))?;
                 if over && value == 0 {
                     continue;
                 }

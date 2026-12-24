@@ -28,7 +28,7 @@ export function Inspector({
   visible,
   session,
   library,
-  activity: { busy, loading },
+  activity: { busy },
   frames: { frameId, playingId },
   layers,
   pixels,
@@ -110,7 +110,7 @@ export function Inspector({
         {tab === 'layers' ? (
           <LayersPanel session={session} layers={layers} pixels={pixels} frameId={frameId} color={tools.color} />
         ) : (
-          <HistoryPanel session={session} occupied={busy || loading} onView={onViewRevision} />
+          <HistoryPanel session={session} onView={onViewRevision} />
         )}
       </ResizablePanel>
       {detail && document && (

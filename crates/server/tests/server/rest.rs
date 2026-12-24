@@ -47,7 +47,6 @@ async fn deletes_assets_and_projects_through_rest_and_returns_safe_errors_for_re
     for suffix in [
         String::new(),
         "/revisions".into(),
-        "/revisions?summary=true".into(),
         format!("/revisions/{}", detail.revision.id),
         "/png".into(),
         "/thumbnail".into(),
@@ -84,8 +83,7 @@ async fn deletes_assets_and_projects_through_rest_and_returns_safe_errors_for_re
 }
 
 #[tokio::test]
-async fn serves_compact_revision_summaries_and_individual_history_while_preserving_the_full_history_endpoint()
- {
+async fn serves_compact_revision_summaries_and_single_revisions_with_their_rasters() {
     let app = TestApp::open();
     let (_, detail) = setup(&app).await;
     let id = &detail.asset.id;
@@ -94,9 +92,7 @@ async fn serves_compact_revision_summaries_and_individual_history_while_preservi
         .await
         .json();
     let original = json_of(&detail.revision);
-    let response = app
-        .get(&format!("/api/assets/{id}/revisions?summary=true"))
-        .await;
+    let response = app.get(&format!("/api/assets/{id}/revisions")).await;
     assert_eq!(response.status, 200, "{}", response.text());
     assert_json_eq(
         &response.json(),
@@ -110,22 +106,6 @@ async fn serves_compact_revision_summaries_and_individual_history_while_preservi
         .await
         .json(),
         &original,
-    );
-    assert_json_eq(
-        &app.get(&format!("/api/assets/{id}/revisions")).await.json(),
-        &json!([painted["revision"], original]),
-    );
-    assert_json_eq(
-        &app.get(&format!("/api/assets/{id}/revisions?summary=false"))
-            .await
-            .json(),
-        &json!([painted["revision"], original]),
-    );
-    assert_eq!(
-        app.get(&format!("/api/assets/{id}/revisions?summary=invalid"))
-            .await
-            .status,
-        400
     );
     let foreign: AssetDetail = app
         .post(

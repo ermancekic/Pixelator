@@ -1,7 +1,7 @@
 import type { Perspective, PixelStyle, Project, ProjectStyle } from '../core/types';
 import { useT } from '../i18n';
 import { Icon } from '../icons';
-import { STYLE_PRESETS } from '../labels';
+import { PERSPECTIVES, STYLE_PRESETS } from '../labels';
 
 /** The style new assets of the project start with. */
 export function ProjectStylePanel({
@@ -47,11 +47,11 @@ export function ProjectStylePanel({
             disabled={busy}
             onChange={e => onChange({ ...style, perspective: e.target.value as Perspective })}
           >
-            <option value="side">{t('Seitenansicht')}</option>
-            <option value="front">{t('Frontansicht')}</option>
-            <option value="top-down">{t('Draufsicht')}</option>
-            <option value="three-quarter">{t('Dreiviertelansicht')}</option>
-            <option value="isometric">{t('Isometrisch')}</option>
+            {Object.entries(PERSPECTIVES).map(([value, label]) => (
+              <option key={value} value={value}>
+                {t(label)}
+              </option>
+            ))}
           </select>
         </label>
         <label>

@@ -79,6 +79,8 @@ const ARTIST_NAMES: [artist: number, name: string][] = [
 const tab = ([artist, name]: (typeof ARTIST_NAMES)[number], index: number) =>
   `<button type="button" role="tab" id="tab-${ARTISTS[artist - 1]}" aria-selected="${!index}" aria-controls="pack-sheet" data-artist="${artist}" data-t="artist${artist}">${name}</button>`;
 
+/** The version the release check compares with the tag. */
+const VERSION = /^version = "(.+)"$/m.exec(readFileSync(new URL('../Cargo.toml', import.meta.url), 'utf8'))![1];
 const SITE = 'https://ermancekic.github.io/Pixelator/';
 const REPOSITORY = 'https://github.com/ermancekic/Pixelator';
 
@@ -95,7 +97,7 @@ function structuredData(runs: HorseRun[]): string {
         'Open-source pixel art editor with a built-in MCP server. AI agents such as Claude Code, Codex and Antigravity draw sprites, tilesets and animations with it.',
       softwareHelp: `${REPOSITORY}/blob/main/docs/mcp.md`,
       downloadUrl: `${REPOSITORY}/releases/latest`,
-      softwareVersion: '0.1.0',
+      softwareVersion: VERSION,
       license: `${REPOSITORY}/blob/main/LICENSE`,
       isAccessibleForFree: true,
       offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' },

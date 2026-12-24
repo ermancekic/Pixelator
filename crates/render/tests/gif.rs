@@ -216,6 +216,7 @@ fn round_trips_indices_through_lzw_including_long_runs_that_grow_and_reset_the_c
         &encode_gif(
             120,
             90,
+            1,
             &palette,
             &[GifFrame {
                 indices: &noise,
@@ -234,6 +235,7 @@ fn round_trips_indices_through_lzw_including_long_runs_that_grow_and_reset_the_c
             &encode_gif(
                 64,
                 64,
+                1,
                 &three,
                 &[GifFrame {
                     indices: &runs,
@@ -251,6 +253,7 @@ fn round_trips_indices_through_lzw_including_long_runs_that_grow_and_reset_the_c
     assert_eq!(
         decode_gif(
             &encode_gif(
+                1,
                 1,
                 1,
                 &two,

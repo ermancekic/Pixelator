@@ -199,25 +199,7 @@ export function TilePanel({
           )}
         </p>
         <div className="tile-size-row">
-          <label>
-            {t('Breite')}
-            <input
-              type="number"
-              min="1"
-              value={size.width}
-              onChange={event => setSize(current => ({ ...current, width: Number(event.target.value) }))}
-            />
-          </label>
-          <span>×</span>
-          <label>
-            {t('Höhe')}
-            <input
-              type="number"
-              min="1"
-              value={size.height}
-              onChange={event => setSize(current => ({ ...current, height: Number(event.target.value) }))}
-            />
-          </label>
+          <TileSizeFields size={size} onChange={setSize} />
           <button
             className="button small"
             disabled={!editable || doc.width % size.width !== 0 || doc.height % size.height !== 0}
@@ -451,25 +433,7 @@ export function TilePanel({
       <details className="compact-details">
         <summary>{t('Raster ändern')}</summary>
         <div className="tile-size-row">
-          <label>
-            {t('Breite')}
-            <input
-              type="number"
-              min="1"
-              value={size.width}
-              onChange={event => setSize(current => ({ ...current, width: Number(event.target.value) }))}
-            />
-          </label>
-          <span>×</span>
-          <label>
-            {t('Höhe')}
-            <input
-              type="number"
-              min="1"
-              value={size.height}
-              onChange={event => setSize(current => ({ ...current, height: Number(event.target.value) }))}
-            />
-          </label>
+          <TileSizeFields size={size} onChange={setSize} />
         </div>
         <div className="palette-actions">
           <button
@@ -503,6 +467,29 @@ export function TilePanel({
         <p>{t('Eine neue Kachelgröße setzt die Kachel-Metadaten zurück, weil sich die Nummerierung ändert.')}</p>
       </details>
     </section>
+  );
+}
+
+type Size = { width: number; height: number };
+function TileSizeFields({ size, onChange }: { size: Size; onChange: (size: Size) => void }) {
+  const t = useT();
+  const field = (side: keyof Size, label: string) => (
+    <label>
+      {label}
+      <input
+        type="number"
+        min="1"
+        value={size[side]}
+        onChange={event => onChange({ ...size, [side]: Number(event.target.value) })}
+      />
+    </label>
+  );
+  return (
+    <>
+      {field('width', t('Breite'))}
+      <span>×</span>
+      {field('height', t('Höhe'))}
+    </>
   );
 }
 

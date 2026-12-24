@@ -36,7 +36,7 @@ export function useDrawing(
   view: Pick<View, 'stage' | 'panReady' | 'isPanning'>,
   { flash, setError }: Messages,
 ) {
-  const { document, detail, layerId, setPreview, apply } = session;
+  const { document, detail, layerId, setPreview, saveStroke } = session;
   const { tool, wrap } = tools;
   const canvas = useRef<HTMLCanvasElement>(null);
   const [selection, setSelection] = useState<Selection | null>(null);
@@ -144,7 +144,7 @@ export function useDrawing(
     setCorners(null);
     try {
       const operations = polygonOperations(draft, draft.corners);
-      if (operations.length) void apply(operations, 'Polygon', drawingScope(draft));
+      if (operations.length) saveStroke(operations, 'Polygon', drawingScope(draft));
       else setPreview(null);
     } catch (e) {
       setPreview(null);
@@ -175,7 +175,7 @@ export function useDrawing(
   const fillAt = (context: DrawContext, { x, y }: Point) => {
     if (selection && !selectionContains(selection, x, y)) return;
     const { color, reference, contiguous } = tools;
-    void apply(
+    saveStroke(
       [{ op: 'fill', layerId, frameId, x, y, color, reference, contiguous, ...patternFields(context) }],
       context.pattern === 'solid' ? t('Fläche gefüllt') : t('Fläche mit Muster gefüllt'),
       drawingScope(context),
@@ -189,14 +189,14 @@ export function useDrawing(
   };
 
   const pointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
-    if (!document || !detail || !session.editable || event.button !== 0 || !event.isPrimary) return;
+    const { base } = session;
+    if (!document || !base || !session.drawable || event.button !== 0 || !event.isPrimary) return;
     if (view.panReady || view.isPanning() || stroke.current) return;
     event.preventDefault();
     view.stage.current?.focus({ preventScroll: true });
     stopPlayback();
     const p = position(event);
     setCursor(p);
-    const base = detail.revision.document;
     const mode: SelectionMode = event.shiftKey ? 'add' : event.altKey ? 'subtract' : 'replace';
     if (tool === 'eyedropper') {
       const color = readIndices(document, undefined, frameId)[p.y * document.width + p.x];
@@ -216,7 +216,7 @@ export function useDrawing(
       return;
     }
     const selecting = tool === 'selection' || tool === 'lasso';
-    if (!selecting && !session.canDraw) {
+    if (!selecting && !session.layerOpen) {
       flash(t('Wähle eine sichtbare, entsperrte Ebene.'));
       return;
     }
@@ -284,7 +284,7 @@ export function useDrawing(
       const { rect, mask } = current.selection;
       setSelection({ rect: { ...rect, x: rect.x + last.x - start.x, y: rect.y + last.y - start.y }, mask });
     }
-    void apply(operations, current.copy ? t('Auswahl kopiert') : t(toolLabel(current.tool)), current.scope);
+    saveStroke(operations, current.copy ? t('Auswahl kopiert') : t(toolLabel(current.tool)), current.scope);
   };
   const lost = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     if (stroke.current?.pointerId === event.pointerId) cancel();

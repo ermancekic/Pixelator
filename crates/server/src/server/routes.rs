@@ -25,8 +25,8 @@ use crate::contracts::{
     ApplyRequest, AssetUpdate, CreateAssetInput, ProjectInput, ProjectUpdate, RestoreRequest,
     asset_type, input, name, search,
 };
-use crate::schema::{choice, literal, object, text, union};
-use crate::store::{ProjectImport, Store};
+use crate::schema::{literal, object, text, union};
+use crate::store::{ApplyResult, ProjectImport, Store};
 
 type Answer<T> = Result<Json<T>, ApiError>;
 
@@ -222,39 +222,16 @@ pub async fn apply(
     State(state): State<Shared>,
     Path(id): Path<String>,
     Body(request): Body<ApplyRequest>,
-) -> Answer<Value> {
-    let result = blocking(move || state.store().apply(&id, request)).await?;
-    let mut out =
-        json!({ "asset": result.asset, "revision": result.revision, "diff": result.diff });
-    if !result.warnings.is_empty() {
-        out["warnings"] = json!(result.warnings);
-    }
-    Ok(Json(out))
+) -> Answer<ApplyResult> {
+    from_store(state, move |store| store.apply(&id, request)).await
 }
 
-#[derive(Deserialize)]
-pub struct History {
-    summary: Option<String>,
-}
-input!(
-    History,
-    object(vec![("summary", choice(["true", "false"]).optional())])
-);
-
+/// What the history shows of every revision, newest first; get_revision answers one with its rasters.
 pub async fn list_revisions(
     State(state): State<Shared>,
     Path(id): Path<String>,
-    Query(query): Query<History>,
-) -> Result<axum::response::Response, ApiError> {
-    Ok(if query.summary.as_deref() == Some("true") {
-        from_store(state, move |store| store.list_revision_summaries(&id))
-            .await?
-            .into_response()
-    } else {
-        from_store(state, move |store| store.list_revisions(&id))
-            .await?
-            .into_response()
-    })
+) -> Answer<Vec<Value>> {
+    from_store(state, move |store| store.list_revision_summaries(&id)).await
 }
 
 pub async fn get_revision(
@@ -287,10 +264,6 @@ pub async fn create_variant(
     Body(input): Body<Variant>,
 ) -> Answer<AssetDetail> {
     from_store(state, move |store| store.create_variant(&id, &input.name)).await
-}
-
-pub async fn list_runs(State(state): State<Shared>) -> Answer<Vec<ArtistRun>> {
-    from_store(state, |store| store.list_runs()).await
 }
 
 /// Server-sent events: the MCP status at once, then every change and a comment that keeps the connection open, until

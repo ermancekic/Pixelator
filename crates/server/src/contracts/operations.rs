@@ -1,11 +1,12 @@
 //! The schema of a batch's operations and edit scope, and how its errors read.
 use pixelator_engine::AppError;
-use pixelator_engine::raster_text::{MAX_COLORS, ROW_PATTERN};
+use pixelator_engine::raster_text::{MAX_COLORS, ROW_PATTERN, find_unknown_symbol};
 use pixelator_engine::rules::{
     COORDINATE_ERROR, CURVE_POINTS, CURVE_POINTS_ERROR, DARKEN_ERROR, DARKEN_STEPS,
     GRADIENT_COLORS, GRADIENT_COLORS_ERROR, MAX_FRAMES, MAX_LAYERS, MAX_TAGS, POLYGON_POINTS,
 };
 use pixelator_engine::tiles::MAX_TERRAINS;
+use pixelator_engine::types::RowEncoding;
 use serde_json::Value;
 
 use super::*;
@@ -250,11 +251,27 @@ pub(super) fn operation_error(issues: &[Issue], request: &Value) -> Option<AppEr
     if key != "operations" {
         return None;
     }
-    let op = request["operations"][*index]["op"].as_str();
+    let operation = &request["operations"][*index];
+    let op = operation["op"].as_str();
     let op = op.filter(|_| !matches!(path, [Key(field)] if field == "op"));
     let (field, rest) = match path {
         [Key(field), rest @ ..] => (field.as_str(), rest),
         _ => ("", path),
+    };
+    let as_checked = || {
+        invalid_input(&[Issue {
+            path: path.to_vec(),
+            message: issue.message.clone(),
+        }])
+    };
+    // The engine names the first unknown symbol, which can stand in an earlier row than the one refused here.
+    let unknown_symbol = || {
+        let encoding = match operation["encoding"].as_str() {
+            Some("hex") => RowEncoding::Hex,
+            _ => RowEncoding::Char,
+        };
+        let mut rows = operation["rows"].as_array()?.iter().enumerate();
+        rows.find_map(|(row, text)| find_unknown_symbol(text.as_str()?, row, encoding))
     };
     let error = match (op.unwrap_or_default(), field, rest) {
         ("curve", "points", []) => AppError::new("INVALID_POINTS", CURVE_POINTS_ERROR),
@@ -275,10 +292,8 @@ pub(super) fn operation_error(issues: &[Issue], request: &Value) -> Option<AppEr
             "INVALID_OPERATION",
             format!("pattern must be one of {}.", PATTERNS.join(", ")),
         ),
-        _ => invalid_input(&[Issue {
-            path: path.to_vec(),
-            message: issue.message.clone(),
-        }]),
+        ("rows", "rows", [Index(_)]) => unknown_symbol().unwrap_or_else(as_checked),
+        _ => as_checked(),
     };
     Some(error.at_operation(*index, op))
 }
