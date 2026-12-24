@@ -1,0 +1,560 @@
+//! Drawing over MCP and what agents read back.
+use super::*;
+
+#[tokio::test]
+async fn reads_compact_rows_that_the_rows_operation_reproduces_exactly_and_bounds_the_region_size()
+{
+    let app = TestApp::open();
+    let (project, detail) = setup(&app).await;
+    let id = &detail.asset.id;
+    let drawn = app
+        .call(
+            "apply_operations",
+            json!({
+                "assetId": id, "expectedRevision": detail.revision.id, "requestId": "draw-rows", "editScope": { "layerIds": ["body", "sword"] },
+                "operations": [{ "op": "rows", "layerId": "body", "x": 1, "y": 2, "rows": ["121", ".3."] }, { "op": "pixels", "layerId": "sword", "points": [[2, 3, 4]] }],
+            }),
+        )
+        .await;
+    assert_ne!(drawn["isError"], json!(true), "{}", drawn["content"]);
+    let composite = app
+        .call(
+            "read_pixels",
+            json!({ "assetId": id, "rect": { "x": 0, "y": 2, "width": 4, "height": 2 } }),
+        )
+        .await;
+    assert_match(
+        &composite["structuredContent"],
+        &json!({ "source": "composite", "x": 0, "y": 2, "width": 4, "height": 2, "rows": [".121", "..4."], "legend": { ".": "transparent", "1": "#0F380F darkest" } }),
+    );
+    let layer = app
+        .call("read_pixels", json!({ "assetId": id, "layerId": "body" }))
+        .await;
+    assert_json_eq(
+        &layer["structuredContent"]["rows"],
+        &json!([
+            "........", "........", ".121....", "..3.....", "........", "........", "........",
+            "........"
+        ]),
+    );
+    let copy = app.call("create_asset", json!({ "projectId": project.id, "name": "Copy", "type": "item", "width": 8, "height": 8 })).await["structuredContent"].clone();
+    app.call(
+        "apply_operations",
+        json!({
+            "assetId": copy["asset"]["id"], "expectedRevision": copy["revision"]["id"], "requestId": "replay-rows", "editScope": { "layerIds": ["body"] },
+            "operations": [{ "op": "rows", "layerId": "body", "x": 0, "y": 0, "rows": layer["structuredContent"]["rows"] }],
+        }),
+    )
+    .await;
+    let original = app
+        .get(&format!("/api/assets/{id}"))
+        .await
+        .parse::<AssetDetail>()
+        .revision
+        .document;
+    let copied = app
+        .get(&format!("/api/assets/{}", text(&copy["asset"]["id"])))
+        .await
+        .parse::<AssetDetail>()
+        .revision
+        .document;
+    assert_eq!(cel(&copied, 0, 0), cel(&original, 0, 0));
+    let wide = app.call("create_asset", json!({ "projectId": project.id, "name": "Wide", "type": "prop", "width": 200, "height": 100 })).await["structuredContent"].clone();
+    let too_large = app
+        .call("read_pixels", json!({ "assetId": wide["asset"]["id"] }))
+        .await;
+    assert_eq!(too_large["isError"], true);
+    assert_match(
+        &error_of(&too_large),
+        &json!({ "error": { "code": "REGION_TOO_LARGE" } }),
+    );
+    let outside = app
+        .call(
+            "read_pixels",
+            json!({ "assetId": id, "rect": { "x": 7, "y": 0, "width": 2, "height": 1 } }),
+        )
+        .await;
+    assert_match(
+        &error_of(&outside),
+        &json!({ "error": { "code": "INVALID_RECT" } }),
+    );
+    let unknown = app
+        .call("read_pixels", json!({ "assetId": id, "layerId": "cape" }))
+        .await;
+    assert_match(
+        &error_of(&unknown),
+        &json!({ "error": { "code": "UNKNOWN_LAYER" } }),
+    );
+}
+
+#[tokio::test]
+async fn creates_assets_with_up_to_255_colors_and_round_trips_them_through_hex_rows() {
+    let app = TestApp::open();
+    let (project, _) = setup(&app).await;
+    let mut palette = vec!["#00000000".to_string()];
+    palette.extend((1..=255).map(|index| format!("#{index:06X}")));
+    let created = app
+        .call("create_asset", json!({ "projectId": project.id, "name": "Many", "type": "prop", "width": 3, "height": 1, "palette": palette, "maxColors": 255, "layers": [{ "id": "base", "name": "Base" }] }))
+        .await;
+    assert_ne!(created["isError"], json!(true), "{}", created["content"]);
+    let many = created["structuredContent"].clone();
+    assert_eq!(many["revision"]["document"]["maxColors"], 255);
+    let drawn = app
+        .call(
+            "apply_operations",
+            json!({
+                "assetId": many["asset"]["id"], "expectedRevision": many["revision"]["id"], "requestId": "hex-rows", "editScope": { "layerIds": ["base"] },
+                "operations": [{ "op": "rows", "layerId": "base", "x": 0, "y": 0, "rows": ["..80ff"], "encoding": "hex" }],
+            }),
+        )
+        .await;
+    assert_ne!(drawn["isError"], json!(true), "{}", drawn["content"]);
+    let read = app
+        .call("read_pixels", json!({ "assetId": many["asset"]["id"] }))
+        .await;
+    assert_match(
+        &read["structuredContent"],
+        &json!({ "encoding": "hex", "rows": ["..80ff"], "legend": { "..": "transparent", "ff": "#0000FF" } }),
+    );
+    let gif = app
+        .call(
+            "export_asset",
+            json!({ "assetId": many["asset"]["id"], "format": "gif" }),
+        )
+        .await;
+    assert_ne!(gif["isError"], json!(true), "{}", gif["content"]);
+}
+
+#[tokio::test]
+async fn answers_apply_operations_compactly_by_default_and_in_full_on_request() {
+    let app = TestApp::open();
+    let (_, detail) = setup(&app).await;
+    let id = &detail.asset.id;
+    let compact = app
+        .call(
+            "apply_operations",
+            merged(
+                json!({ "assetId": id }),
+                paint(&detail.revision.id, "paint"),
+            ),
+        )
+        .await;
+    let current: AssetDetail = app.get(&format!("/api/assets/{id}")).await.parse();
+    assert_json_eq(
+        &compact["structuredContent"],
+        &json!({
+            "assetId": id, "revisionId": current.revision.id, "parentId": detail.revision.id, "label": "Pixels edited", "width": 8, "height": 8,
+            "diff": { "changedPixels": 2, "changedLayers": ["body"], "changedFrames": ["frame-1"], "boundingBox": { "x": 1, "y": 1, "width": 2, "height": 1 } },
+            "validation": {
+                "valid": true, "colorCount": 2, "opaquePixels": 2, "boundingBox": { "x": 1, "y": 1, "width": 2, "height": 1 }, "isolatedPixels": 0, "strayPixels": 2,
+                "issues": [{ "code": "STRAY_PIXELS", "severity": "warning", "message": "2 pixels have no pixel of their own color within two pixels (fine for intended details such as an eye or a highlight), at (1, 1), (2, 1)." }],
+            },
+            "layers": [{ "id": "body", "visible": true, "locked": false }, { "id": "sword", "visible": true, "locked": false }],
+            "frames": [{ "id": "frame-1", "durationMs": 100 }], "tags": [],
+        }),
+    );
+    assert!(!compact["structuredContent"].to_string().contains("palette"));
+    let full = app
+        .call(
+            "apply_operations",
+            merged(
+                merged(json!({ "assetId": id }), paint(&current.revision.id, "full")),
+                json!({ "response": "full", "operations": [{ "op": "pixels", "layerId": "body", "points": [[1, 1, 3]] }] }),
+            ),
+        )
+        .await;
+    assert_match(
+        &full["structuredContent"],
+        &json!({ "asset": { "id": id }, "revision": { "parentId": current.revision.id, "document": { "palette": current.revision.document.palette } }, "diff": { "changedPixels": 1 } }),
+    );
+}
+
+#[tokio::test]
+async fn requires_a_frame_for_drawing_in_animations_and_rejects_a_frame_layout_for_several_frames()
+{
+    let app = TestApp::open();
+    let (project, _) = setup(&app).await;
+    let created = app
+        .call("create_asset", json!({ "projectId": project.id, "name": "Coin", "type": "item", "width": 2, "height": 2, "frames": [{ "id": "a" }, { "id": "b" }] }))
+        .await["structuredContent"]
+        .clone();
+    let missing = app
+        .call(
+            "apply_operations",
+            json!({ "assetId": created["asset"]["id"], "expectedRevision": created["revision"]["id"], "requestId": "no-frame", "editScope": { "layerIds": ["body"] }, "operations": [{ "op": "pixels", "layerId": "body", "points": [[0, 0, 1]] }] }),
+        )
+        .await;
+    assert_match(
+        &error_of(&missing),
+        &json!({ "error": { "code": "FRAME_REQUIRED" } }),
+    );
+    let layout = app
+        .call(
+            "inspect_asset",
+            json!({ "assetId": created["asset"]["id"], "layout": "frame" }),
+        )
+        .await;
+    assert_match(
+        &error_of(&layout),
+        &json!({ "error": { "code": "INVALID_LAYOUT" } }),
+    );
+}
+
+#[tokio::test]
+async fn returns_safe_tool_errors_for_malformed_input_and_engine_rejection_without_adding_a_revision()
+ {
+    let app = TestApp::open();
+    let (_, detail) = setup(&app).await;
+    let id = &detail.asset.id;
+    let malformed = app
+        .call(
+            "apply_operations",
+            merged(merged(json!({ "assetId": id }), paint(&detail.revision.id, "paint")), json!({ "operations": [{ "op": "pixels", "layerId": "body", "points": [[1, 1, 999]] }] })),
+        )
+        .await;
+    assert_eq!(malformed["isError"], true);
+    assert!(
+        !Regex::new(r"\.rs\b|panicked")
+            .unwrap()
+            .is_match(&malformed.to_string()),
+        "{malformed}"
+    );
+    let rejected = app
+        .rpc(
+            "tools/call",
+            json!({ "name": "apply_operations", "arguments": merged(merged(json!({ "assetId": id }), paint(&detail.revision.id, "outside")), json!({ "operations": [{ "op": "pixels", "layerId": "body", "points": [[9, 1, 1]] }] })) }),
+            2,
+        )
+        .await;
+    assert_eq!(rejected["isError"], true);
+    let message = rejected["content"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|content| content["type"] == "text")
+        .map(|content| text(&content["text"]).to_string())
+        .unwrap();
+    assert_match(
+        &serde_json::from_str(&message).unwrap(),
+        &json!({ "error": { "code": "OUT_OF_BOUNDS", "status": 400 } }),
+    );
+    assert!(
+        !Regex::new(r"\.rs\b|panicked").unwrap().is_match(&message),
+        "{message}"
+    );
+    let current = app.get(&format!("/api/assets/{id}")).await;
+    assert_json_eq(&current.json(), &json_of(&detail));
+    let history = app.get(&format!("/api/assets/{id}/revisions")).await;
+    assert_eq!(count(&history.json()), 1);
+}
+
+#[tokio::test]
+async fn raises_the_color_budget_of_an_existing_asset_with_the_palette_operation() {
+    let app = TestApp::open();
+    let (_, detail) = setup(&app).await;
+    let id = &detail.asset.id;
+    let mut colors = detail.revision.document.palette.clone();
+    colors.push("#FFFFFF".into());
+    let scope = json!({ "layerIds": ["body", "sword"], "allowPaletteChanges": true });
+    let too_many = app
+        .error("apply_operations", json!({ "assetId": id, "expectedRevision": detail.revision.id, "requestId": "too-many", "editScope": scope, "operations": [{ "op": "palette", "colors": colors }] }))
+        .await;
+    assert_eq!(too_many["code"], "INVALID_PALETTE");
+    app.ok(
+        "apply_operations",
+        json!({ "assetId": id, "expectedRevision": detail.revision.id, "requestId": "budget", "editScope": scope, "operations": [{ "op": "palette", "colors": colors, "maxColors": 8 }] }),
+    )
+    .await;
+    let current = app.ok("get_asset", json!({ "assetId": id })).await["structuredContent"].clone();
+    assert_match(
+        &current["revision"]["document"],
+        &json!({ "maxColors": 8, "palette": colors }),
+    );
+}
+
+#[tokio::test]
+async fn revision_listing_reads_cached_validation_and_falls_back_for_older_rows() {
+    let app = TestApp::open();
+    let (_, detail) = setup(&app).await;
+    let id = &detail.asset.id;
+    let edited = app
+        .state
+        .store()
+        .apply(id, read(paint(&detail.revision.id, "paint")))
+        .unwrap();
+    {
+        let store = app.state.store();
+        let db = store.db();
+        db.execute(
+            "UPDATE revisions SET summary=json_remove(summary,'$.validation') WHERE id=?",
+            [&detail.revision.id],
+        )
+        .unwrap();
+        db.execute(
+            "UPDATE revisions SET data='listing must not read the raster' WHERE id=?",
+            [&edited.revision.id],
+        )
+        .unwrap();
+    }
+    let history = app.ok("list_revisions", json!({"assetId":id})).await;
+    let revisions = &history["structuredContent"]["revisions"];
+    assert_eq!(
+        ids(revisions),
+        [json!(edited.revision.id), json!(detail.revision.id)]
+    );
+    assert_eq!(
+        revisions[0]["validation"],
+        json!(edited.revision.validation)
+    );
+    assert_eq!(
+        revisions[1]["validation"],
+        json!(detail.revision.validation)
+    );
+    assert!(revisions[0].get("assetId").is_none());
+}
+
+#[tokio::test]
+async fn filtered_tags_only_reference_the_frames_returned_by_get_asset() {
+    let app = TestApp::open();
+    let (project, _) = setup(&app).await;
+    let created: AssetDetail = app
+        .post(
+            "/api/assets",
+            json!({
+                "projectId":project.id, "name":"Test", "type":"prop", "width":2, "height":1,
+                "frames":[{"id":"a"},{"id":"b"},{"id":"c"}],
+                "animationTags":[{"name":"all","from":0,"to":2},{"name":"end","from":1,"to":2}]
+            }),
+        )
+        .await
+        .parse();
+    let result = app
+        .ok(
+            "get_asset",
+            json!({"assetId":created.asset.id,"frameIds":["c","b"]}),
+        )
+        .await;
+    let doc = &result["structuredContent"]["revision"]["document"];
+    assert_eq!(ids(&doc["frames"]), [json!("b"), json!("c")]);
+    assert_eq!(
+        doc["tags"],
+        json!([{"name":"end","from":0,"to":1,"direction":"forward","loop":true}])
+    );
+}
+
+#[tokio::test]
+async fn clips_shapes_on_request_and_repeats_the_warning_when_a_request_is_replayed() {
+    let app = TestApp::open();
+    let (_, detail) = setup(&app).await;
+    let id = &detail.asset.id;
+    let request = json!({
+        "assetId": id, "expectedRevision": detail.revision.id, "requestId": "clipped", "editScope": { "layerIds": ["body"] },
+        "operations": [{ "op": "ellipse", "layerId": "body", "x": -2, "y": 4, "width": 6, "height": 6, "color": 1, "clip": true }],
+    });
+    let first = app.ok("apply_operations", request.clone()).await;
+    let warning = "operations[0] (ellipse): 17 opaque pixels beyond the 8×8 canvas were clipped.";
+    assert_match(
+        &first["structuredContent"],
+        &json!({ "warnings": [warning] }),
+    );
+    let replayed = app.ok("apply_operations", request).await;
+    assert_eq!(
+        replayed["structuredContent"]["revisionId"],
+        first["structuredContent"]["revisionId"]
+    );
+    assert_match(
+        &replayed["structuredContent"],
+        &json!({ "warnings": [warning] }),
+    );
+    let refused = app
+        .error(
+            "apply_operations",
+            json!({ "assetId": id, "expectedRevision": first["structuredContent"]["revisionId"], "requestId": "unclipped", "editScope": { "layerIds": ["body"] },
+                "operations": [{ "op": "ellipse", "layerId": "body", "x": -2, "y": 4, "width": 6, "height": 6, "color": 1 }] }),
+        )
+        .await;
+    assert_eq!(refused["code"], "INVALID_RECT");
+}
+
+#[tokio::test]
+async fn rejected_drawing_fields_locate_the_same_operation_over_mcp_and_rest() {
+    let app = TestApp::open();
+    let (_, detail) = setup(&app).await;
+    let id = &detail.asset.id;
+    let gradient =
+        json!({ "op": "gradient", "x": 0, "y": 0, "width": 4, "height": 4, "colors": [1, 2] });
+    let curve = json!({ "op": "curve", "color": 1 });
+    for (invalid, code, reason) in [
+        (
+            merged(curve.clone(), json!({ "points": [[0, 0], [1, 1]] })),
+            "INVALID_POINTS",
+            "Curves need 3 points (quadratic) or 4 points (cubic).",
+        ),
+        (
+            merged(curve.clone(), json!({ "points": [[0, 0], [1], [2, 0]] })),
+            "INVALID_POINTS",
+            "A curve point must contain x, y.",
+        ),
+        (
+            merged(curve, json!({ "points": [[0, 0], [1, 1.5], [2, 0]] })),
+            "INVALID_COORDINATE",
+            "Coordinates must be safe integers.",
+        ),
+        (
+            merged(gradient.clone(), json!({ "colors": [1] })),
+            "INVALID_COLORS",
+            "A gradient needs 2..16 colors.",
+        ),
+        (
+            merged(gradient.clone(), json!({ "colors": vec![1; 17] })),
+            "INVALID_COLORS",
+            "A gradient needs 2..16 colors.",
+        ),
+        (
+            merged(gradient.clone(), json!({ "direction": "in" })),
+            "INVALID_OPERATION",
+            "direction must be down, up, right or left.",
+        ),
+        (
+            merged(gradient.clone(), json!({ "dither": 0 })),
+            "INVALID_OPERATION",
+            "dither must be boolean.",
+        ),
+        (
+            merged(gradient.clone(), json!({ "preserveTransparency": 1 })),
+            "INVALID_OPERATION",
+            "preserveTransparency must be boolean.",
+        ),
+        (
+            merged(gradient, json!({ "clip": "yes" })),
+            "INVALID_OPERATION",
+            "clip must be boolean.",
+        ),
+        (
+            json!({ "op": "outline", "darken": 0 }),
+            "INVALID_OPERATION",
+            "darken must be 1..15 ramp steps.",
+        ),
+        (
+            json!({ "op": "outline", "darken": 16 }),
+            "INVALID_OPERATION",
+            "darken must be 1..15 ramp steps.",
+        ),
+        (
+            json!({ "op": "fill", "x": 1, "y": 1, "color": 1, "pattern": "dots" }),
+            "INVALID_OPERATION",
+            "pattern must be one of solid, checker, bayer-12, bayer-25, bayer-75, lines-h, lines-v, diagonal.",
+        ),
+        (
+            json!({ "op": "rows", "x": 0, "y": 0, "rows": ["11", "1"] }),
+            "INVALID_ROWS",
+            "Rows must be strings of equal length: row 1 has 1 characters, row 0 has 2.",
+        ),
+    ] {
+        let message = format!("operations[1] ({}): {reason}", text(&invalid["op"]));
+        let request = json!({
+            "expectedRevision": detail.revision.id, "requestId": "invalid", "editScope": { "layerIds": ["body"] },
+            "operations": [
+                { "op": "pixels", "layerId": "body", "points": [[0, 0, 1]] },
+                merged(invalid, json!({ "layerId": "body" })),
+            ],
+        });
+        let rest = app.post(&operations_url(id), request.clone()).await;
+        assert_eq!(rest.status, 400);
+        let expected = json!({ "code": code, "message": message, "operationIndex": 1 });
+        assert_json_eq(&rest.json()["error"], &expected);
+        let mcp = app
+            .error(
+                "apply_operations",
+                merged(request, json!({ "assetId": id })),
+            )
+            .await;
+        assert_json_eq(&mcp, &merged(expected, json!({ "status": 400 })));
+    }
+    let current: AssetDetail = app.get(&format!("/api/assets/{id}")).await.parse();
+    assert_eq!(current.revision.id, detail.revision.id);
+}
+
+#[tokio::test]
+async fn points_to_the_failing_operation_reuses_art_across_assets_and_records_agent_restores() {
+    let app = TestApp::open();
+    let (project, detail) = setup(&app).await;
+    let id = &detail.asset.id;
+    let located = app
+        .error(
+            "apply_operations",
+            json!({ "assetId": id, "expectedRevision": detail.revision.id, "requestId": "located", "editScope": { "layerIds": ["body"] }, "operations": [
+                { "op": "rect", "layerId": "body", "x": 0, "y": 0, "width": 2, "height": 2, "color": 1 },
+                { "op": "rows", "layerId": "body", "x": 0, "y": 4, "rows": ["111", "1111"] },
+            ] }),
+        )
+        .await;
+    assert_json_eq(
+        &located,
+        &json!({ "code": "INVALID_ROWS", "message": "operations[1] (rows): Rows must be strings of equal length: row 1 has 4 characters, row 0 has 3.", "status": 400, "operationIndex": 1 }),
+    );
+    let painted = app
+        .ok(
+            "apply_operations",
+            json!({ "assetId": id, "expectedRevision": detail.revision.id, "requestId": "named", "editScope": { "layerIds": ["body", "sword"], "allowLayerChanges": true }, "operations": [
+                { "op": "rows", "layerId": "body", "x": 1, "y": 1, "rows": ["12", "21"] },
+                { "op": "palette_names", "names": [{ "index": 1, "name": "outline" }], "ramps": [{ "name": "leaf", "indices": [1, 2, 3] }] },
+            ] }),
+        )
+        .await["structuredContent"]
+        .clone();
+    let read = app
+        .ok(
+            "read_pixels",
+            json!({ "assetId": id, "rect": { "x": 1, "y": 1, "width": 2, "height": 2 } }),
+        )
+        .await["structuredContent"]
+        .clone();
+    assert_match(
+        &read,
+        &json!({ "rows": ["12", "21"], "legend": { "1": "#0F380F outline", "2": "#306230 dark" } }),
+    );
+    assert_match(
+        &app.ok("get_asset", json!({ "assetId": id })).await["structuredContent"],
+        &json!({ "revision": { "document": { "ramps": [{ "name": "leaf", "indices": [1, 2, 3] }] } } }),
+    );
+
+    let scene = app.ok("create_asset", json!({ "projectId": project.id, "name": "Scene", "type": "prop", "width": 8, "height": 8 })).await["structuredContent"].clone();
+    let reused = app
+        .ok(
+            "apply_operations",
+            json!({ "assetId": scene["asset"]["id"], "expectedRevision": scene["revision"]["id"], "requestId": "reuse", "editScope": { "layerIds": ["body"] }, "operations": [{ "op": "stamp", "layerId": "body", "sourceAssetId": id, "rect": { "x": 1, "y": 1, "width": 2, "height": 2 }, "dx": 4, "dy": 5 }] }),
+        )
+        .await["structuredContent"]
+        .clone();
+    assert_match(
+        &reused,
+        &json!({ "diff": { "changedPixels": 4, "boundingBox": { "x": 5, "y": 6, "width": 2, "height": 2 } } }),
+    );
+
+    let restored = app
+        .ok("restore_revision", json!({ "assetId": id, "revisionId": detail.revision.id, "expectedRevision": painted["revisionId"], "requestId": "undo" }))
+        .await["structuredContent"]
+        .clone();
+    assert_match(
+        &restored["revision"],
+        &json!({ "actor": "agent", "label": "Restored: Asset created" }),
+    );
+    // An agent cannot pose as the human: the tool schema has no actor field.
+    let spoofed = app
+        .call("restore_revision", json!({ "assetId": id, "revisionId": detail.revision.id, "expectedRevision": restored["revision"]["id"], "requestId": "spoof", "actor": "human" }))
+        .await;
+    assert_eq!(spoofed["isError"], true);
+    let spoofed = app
+        .call("apply_operations", json!({ "assetId": id, "expectedRevision": restored["revision"]["id"], "requestId": "spoof", "actor": "human", "editScope": { "layerIds": ["body"] }, "operations": [{ "op": "pixels", "layerId": "body", "points": [[0, 0, 1]] }] }))
+        .await;
+    assert_eq!(spoofed["isError"], true);
+    assert_eq!(
+        count(
+            &app.get(&format!("/api/assets/{id}/revisions?summary=true"))
+                .await
+                .json()
+        ),
+        3
+    );
+}

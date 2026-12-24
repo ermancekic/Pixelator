@@ -795,8 +795,7 @@ export const SERVER_DE: Record<string, string> = {
   'The project file contains invalid raster data.': 'Die Projektdatei enthält ungültige Rasterdaten.',
   'The request could not be read. Check the JSON and Content-Type.':
     'Die Anfrage konnte nicht gelesen werden. JSON und Content-Type prüfen.',
-  'The request exceeds the size limit of this endpoint (project import: 128 MB; other requests: 16 MB).':
-    'Die Anfrage überschreitet das Größenlimit dieses Endpunkts (Projektimport: 128 MB; übrige Anfragen: 16 MB).',
+  'The request exceeds the size limit of 16 MB.': 'Die Anfrage überschreitet das Größenlimit von 16 MB.',
   'The revision belongs to another asset.': 'Die Revision gehört zu einem anderen Asset.',
   'The revision history contains a cycle.': 'Der Revisionsverlauf enthält einen Zyklus.',
   'The run belongs to another project or asset.': 'Der Auftrag gehört zu einem anderen Projekt oder Asset.',

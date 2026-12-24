@@ -16,19 +16,28 @@ use crate::export_layout::{fill_transparent, gutter_color_for, rgba_of};
 use crate::png_codec;
 
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
+/// The largest zoom of an image that is only looked at.
+pub const MAX_ZOOM: i64 = 32;
 
-/// A rendered preview; tile sheets name their gutter color and terrain previews their map.
+/// A preview at native size; tile sheets name their gutter color and terrain previews their map.
 #[derive(Clone, Debug)]
 pub struct PreviewImage {
-    pub png: Vec<u8>,
+    rgba: Vec<u8>,
     pub width: i64,
     pub height: i64,
     pub gutter_color: Option<String>,
     pub map: Option<TerrainMap>,
 }
 
+impl PreviewImage {
+    /// The preview as PNG, enlarged by nearest neighbor.
+    pub fn png(&self, scale: i64) -> AppResult<Vec<u8>> {
+        encode_png(self.width, self.height, self.rgba.clone(), scale)
+    }
+}
+
 fn valid_scale(scale: f64) -> AppResult<i64> {
-    if !scale.is_finite() || scale.fract() != 0.0 || !(1.0..=32.0).contains(&scale) {
+    if !scale.is_finite() || scale.fract() != 0.0 || !(1.0..=MAX_ZOOM as f64).contains(&scale) {
         return Err(AppError::new(
             "RENDER_SIZE",
             "Zoom must be a whole number from 1 to 32.",
@@ -325,7 +334,6 @@ pub fn encode_png(width: i64, height: i64, rgba: Vec<u8>, scale: i64) -> AppResu
 /// The frame repeated 3×3 so seams at the canvas edges become visible.
 pub fn render_wrap_preview(
     document: &PixelDocument,
-    scale: i64,
     frame_id: Option<&str>,
     background: Option<&str>,
 ) -> AppResult<PreviewImage> {
@@ -340,9 +348,9 @@ pub fn render_wrap_preview(
         }
     }
     Ok(PreviewImage {
-        png: encode_png(width, height, out, scale)?,
-        width: width * scale,
-        height: height * scale,
+        rgba: out,
+        width,
+        height,
         gutter_color: None,
         map: None,
     })
@@ -351,7 +359,6 @@ pub fn render_wrap_preview(
 /// Tiles separated by a one-pixel gutter in a color outside the palette, to judge every tile on its own.
 pub fn render_tile_sheet(
     document: &PixelDocument,
-    scale: i64,
     frame_id: Option<&str>,
     background: Option<&str>,
 ) -> AppResult<PreviewImage> {
@@ -373,9 +380,9 @@ pub fn render_tile_sheet(
         out[to..to + 4].copy_from_slice(pixel);
     }
     Ok(PreviewImage {
-        png: encode_png(width, height, out, scale)?,
-        width: width * scale,
-        height: height * scale,
+        rgba: out,
+        width,
+        height,
         gutter_color: Some(gutter_color),
         map: None,
     })
@@ -386,7 +393,6 @@ pub fn render_tile_sheet(
 pub fn render_terrain_preview(
     document: &PixelDocument,
     terrain: i64,
-    scale: i64,
     frame_id: Option<&str>,
     background: Option<&str>,
 ) -> AppResult<PreviewImage> {
@@ -406,9 +412,9 @@ pub fn render_terrain_preview(
         render_terrain_map(&map, tileset, &indices, &document.palette, document.width);
     fill_transparent(&mut rgba, background);
     Ok(PreviewImage {
-        png: encode_png(width, height, rgba, scale)?,
-        width: width * scale,
-        height: height * scale,
+        rgba,
+        width,
+        height,
         gutter_color: None,
         map: Some(map),
     })

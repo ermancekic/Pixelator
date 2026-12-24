@@ -1,5 +1,5 @@
 //! MCP over stdio, the real binary: on the database itself without a service, and as the bridge against a scripted MCP
-//! endpoint and against the app (the bridge tests are a port of tests/stdio.test.ts).
+//! endpoint and against the app.
 mod common;
 
 use std::io::{BufRead, BufReader, Read, Write};
@@ -17,7 +17,7 @@ use pixelator::server::{Options, create_app};
 use pixelator::store::announce_service;
 use serde_json::{Map, Value, json};
 
-/// The bridge process; killed when dropped, as the TypeScript test killed it in finally.
+/// The bridge process; killed when dropped.
 struct Bridge(Child);
 
 impl Bridge {

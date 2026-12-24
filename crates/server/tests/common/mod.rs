@@ -1,5 +1,5 @@
-//! Helpers shared by the integration tests: vitest-like JSON comparison, temporary folders, PNG helpers, and clients
-//! for the app, in process (like Fastify's inject) or over a real socket.
+//! Helpers shared by the integration tests: JSON comparison, temporary folders, PNG helpers, and clients for the app, in
+//! process or over a real socket.
 #![allow(dead_code)]
 
 use std::path::{Path, PathBuf};
@@ -11,6 +11,7 @@ use axum::body::Body;
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Request};
 use base64::Engine as _;
 use http_body_util::BodyExt;
+use pixelator::contracts::{Input, parse};
 use pixelator::server::{AppState, Options, begin_shutdown, create_app};
 use pixelator_engine::types::PixelDocument;
 use pixelator_render::png_codec::{self, RgbaImage};
@@ -20,9 +21,9 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tower::ServiceExt;
 
-/// expect.any(String) inside an expected value.
+/// Stands for any string inside an expected value.
 pub const ANY_STRING: &str = "<any string>";
-/// An expected property that must be missing, as `undefined` in toEqual and toMatchObject.
+/// Stands for a property that must be missing inside an expected value.
 pub const ABSENT: &str = "<absent>";
 
 fn short(value: &Value) -> String {
@@ -34,8 +35,7 @@ fn short(value: &Value) -> String {
     }
 }
 
-/// The first difference between actual and expected; strict compares like toEqual, otherwise like toMatchObject.
-/// Numbers compare by value; arrays always need the same length.
+/// The first difference between actual and expected; unless strict, objects may hold more than expected. Numbers compare by value; arrays always need the same length.
 fn mismatch(actual: &Value, expected: &Value, strict: bool, path: &str) -> Option<String> {
     match expected {
         Value::String(text) if text == ANY_STRING => (!actual.is_string())
@@ -98,27 +98,33 @@ fn mismatch(actual: &Value, expected: &Value, strict: bool, path: &str) -> Optio
     }
 }
 
-/// toEqual for JSON values.
+/// Two JSON values are equal.
 #[track_caller]
 pub fn assert_json_eq(actual: &Value, expected: &Value) {
     if let Some(problem) = mismatch(actual, expected, true, "$") {
-        panic!("toEqual failed at {problem}");
+        panic!("differs at {problem}");
     }
 }
 
-/// toMatchObject for JSON values: every expected property matches; objects may hold more.
+/// Every expected property matches; objects may hold more.
 #[track_caller]
 pub fn assert_match(actual: &Value, expected: &Value) {
     if let Some(problem) = mismatch(actual, expected, false, "$") {
-        panic!("toMatchObject failed at {problem}");
+        panic!("does not match at {problem}");
     }
+}
+
+/// A request as the routes and the tools read it.
+#[track_caller]
+pub fn read<T: Input>(request: Value) -> T {
+    parse(&request).unwrap_or_else(|error| panic!("{error}: {request}"))
 }
 
 pub fn json_of<T: serde::Serialize + ?Sized>(value: &T) -> Value {
     serde_json::to_value(value).expect("serializable")
 }
 
-/// `{ ...base, ...extra }` for JSON objects.
+/// The fields of both objects; extra wins.
 pub fn merged(mut base: Value, extra: Value) -> Value {
     if let (Value::Object(target), Value::Object(fields)) = (&mut base, extra) {
         target.extend(fields);
@@ -221,7 +227,7 @@ pub const MCP_HEADERS: [(&str, &str); 3] = [
     ("mcp-protocol-version", "2025-11-25"),
 ];
 
-/// A response as inject gives it.
+/// A complete response.
 pub struct Res {
     pub status: u16,
     pub headers: HeaderMap,
@@ -325,7 +331,7 @@ impl TestApp {
         self.inject("DELETE", url, &[], Vec::new()).await
     }
 
-    /// A request with a JSON payload, as inject sends an object payload.
+    /// A request with a JSON payload.
     pub async fn send(&self, method: &str, url: &str, payload: &Value) -> Res {
         self.inject(
             method,
@@ -389,7 +395,7 @@ impl TestApp {
         error_of(&result)["error"].clone()
     }
 
-    /// Serves the app on a free local port, as app.listen does.
+    /// Serves the app on a free local port.
     pub async fn listen(&self) -> Server {
         listen(self.router.clone(), self.state.clone()).await
     }
@@ -427,7 +433,7 @@ pub struct Server {
 }
 
 impl Server {
-    /// Stops like app.close(): event streams and MCP sessions end, then the server finishes.
+    /// Stops the service: event streams and MCP sessions end, then the server finishes.
     pub async fn close(mut self) {
         if let Some(stop) = self.stop.take() {
             let _ = stop.send(());
@@ -555,7 +561,7 @@ pub async fn http_request(
     }
 }
 
-/// A server-sent event stream read over a real connection, as fetch's body reader gives it.
+/// A server-sent event stream read over a real connection.
 pub struct EventStream {
     stream: TcpStream,
     raw: Vec<u8>,
@@ -615,7 +621,7 @@ impl EventStream {
         true
     }
 
-    /// The body data that arrives next, like one reader.read().
+    /// The body data that arrives next.
     pub async fn read(&mut self) -> Option<Vec<u8>> {
         while self.body.is_empty() {
             if !self.more().await {

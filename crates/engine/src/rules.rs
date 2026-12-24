@@ -1,10 +1,13 @@
 //! Limits of a document and the small checks that validation, creation and editing share.
 use std::collections::HashSet;
 use std::hash::Hash;
+use std::ops::RangeInclusive;
 
 use crate::errors::{AppError, AppResult};
 use crate::types::Pivot;
 
+pub const MAX_ID: usize = 100;
+pub const MAX_NAME: usize = 160;
 pub const MAX_LAYERS: usize = 32;
 pub const MAX_FRAMES: usize = 64;
 pub const MAX_TAGS: usize = 32;
@@ -15,7 +18,14 @@ pub const FIRST_FRAME_ID: &str = "frame-1";
 pub const MAX_OPERATIONS: usize = 512;
 pub const MAX_COLOR_NAME: usize = 40;
 pub const MAX_RAMPS: usize = 16;
+pub const RAMP_COLORS: RangeInclusive<usize> = 2..=16;
 pub const MAX_TILE_TEXT: usize = 80;
+pub const MAX_TILE_PROBABILITY: f64 = 1000.0;
+pub const MAX_COLLISION_AREAS: usize = 8;
+pub const POLYGON_POINTS: RangeInclusive<usize> = 3..=128;
+pub const CURVE_POINTS: RangeInclusive<usize> = 3..=4;
+pub const GRADIENT_COLORS: RangeInclusive<usize> = 2..=16;
+pub const DARKEN_STEPS: RangeInclusive<i64> = 1..=15;
 
 // The request schema can reject these values before an operation reaches the engine.
 pub const CURVE_POINTS_ERROR: &str = "Curves need 3 points (quadratic) or 4 points (cubic).";
@@ -50,7 +60,7 @@ pub(crate) fn blank(text: &str) -> bool {
 
 /// An ID of a layer or frame: 1 to 100 letters, digits, "_" or "-".
 pub(crate) fn identifier(value: &str) -> bool {
-    (1..=100).contains(&value.len())
+    (1..=MAX_ID).contains(&value.len())
         && value
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
@@ -62,7 +72,7 @@ pub(crate) fn id_list(ids: &[String], max: usize) -> bool {
 }
 
 pub(crate) fn name(value: &str) -> bool {
-    !blank(value) && text_length(value) <= 160
+    !blank(value) && text_length(value) <= MAX_NAME
 }
 
 pub(crate) fn tile_text(value: &str) -> bool {

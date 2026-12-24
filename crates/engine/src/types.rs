@@ -19,18 +19,6 @@ pub enum AssetType {
     Tileset,
 }
 
-impl AssetType {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            AssetType::Character => "character",
-            AssetType::Item => "item",
-            AssetType::Prop => "prop",
-            AssetType::Ui => "ui",
-            AssetType::Tileset => "tileset",
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PixelStyle {
     #[serde(rename = "1-bit")]
