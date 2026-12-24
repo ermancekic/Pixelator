@@ -227,3 +227,41 @@ fn does_not_leave_an_asset_or_update_a_run_when_creation_uses_another_projects_r
     assert_eq!(store.list_assets(&project.id, None, None).unwrap(), before);
     assert_eq!(store.get_run(&run.id).unwrap(), run);
 }
+
+#[test]
+fn forgets_all_but_the_latest_requests_of_an_asset_without_applying_an_old_one_again() {
+    let (store, project, detail) = setup();
+    let id = &detail.asset.id;
+    let other = store
+        .create_asset(read(
+            json!({ "projectId": project.id, "name": "Other", "type": "item", "width": 8, "height": 8 }),
+        ))
+        .unwrap();
+    let layer = &other.revision.document.layers[0].id;
+    let kept = request(
+        &other.revision.id,
+        "kept",
+        json!({ "editScope": { "layerIds": [layer] }, "operations": [{ "op": "pixels", "layerId": layer, "points": [[0, 0, 1]] }] }),
+    );
+    let kept_result = store.apply(&other.asset.id, read(kept.clone())).unwrap();
+    let first = request(&detail.revision.id, "paint-0", json!({}));
+    let mut head = store.apply(id, read(first.clone())).unwrap().revision.id;
+    let mut last = Value::Null;
+    for i in 1..=100 {
+        last = request(
+            &head,
+            &format!("paint-{i}"),
+            json!({ "operations": [{ "op": "pixels", "layerId": "body", "points": [[3, 3, i % 2 + 1]] }] }),
+        );
+        head = store.apply(id, read(last.clone())).unwrap().revision.id;
+    }
+    assert_eq!(row_count(store.db(), "SELECT id FROM requests"), 101);
+    app_error(store.apply(id, read(first)), "REVISION_CONFLICT", 409);
+    assert_eq!(store.apply(id, read(last)).unwrap().revision.id, head);
+    assert_eq!(store.get_asset(id).unwrap().revision.id, head);
+    // Another asset keeps its own.
+    assert_eq!(
+        parts(store.apply(&other.asset.id, read(kept)).unwrap()),
+        parts(kept_result)
+    );
+}

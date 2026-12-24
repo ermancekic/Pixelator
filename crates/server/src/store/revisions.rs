@@ -18,13 +18,17 @@ use crate::contracts::{ApplyRequest, LABEL_LIMIT, RestoreRequest};
 use crate::errors::internal;
 
 pub(super) const RESTORE_PREFIX: &str = "Restored: ";
+/// Requests of one asset that can be repeated without a second change. A repeat that is older still changes nothing: the
+/// revision it expects is no longer the current one.
+const REPEATABLE_REQUESTS: i64 = 100;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize)]
 pub struct ApplyResult {
     pub asset: Asset,
     pub revision: Revision,
     pub diff: PixelDiff,
     /// Notes that did not stop the batch, such as clipped pixels; a replay returns them again.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
 }
 
@@ -255,6 +259,11 @@ impl Store {
         sql(self.db.execute(
             "INSERT INTO requests(id,hash,data) VALUES(?,?,?)",
             params![format!("{asset_id}:{request_id}"), hash, record.to_string()],
+        ))?;
+        // ';' follows ':', so this range holds every request of the asset and the primary key finds it.
+        sql(self.db.execute(
+            "DELETE FROM requests WHERE id>?1 AND id<?2 AND rowid NOT IN (SELECT rowid FROM requests WHERE id>?1 AND id<?2 ORDER BY rowid DESC LIMIT ?3)",
+            params![format!("{asset_id}:"), format!("{asset_id};"), REPEATABLE_REQUESTS],
         ))?;
         Ok(())
     }

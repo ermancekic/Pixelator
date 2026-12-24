@@ -135,7 +135,6 @@ pub fn create_app(options: Options) -> Result<(Router, Shared), AppError> {
         .route("/api/assets/{id}/thumbnail", get(images::thumbnail))
         .route("/api/assets/{id}/export", get(images::export))
         .route("/api/import", post(images::import))
-        .route("/api/runs", get(routes::list_runs))
         .route(
             "/mcp",
             post(transport::post)

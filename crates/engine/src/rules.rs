@@ -36,7 +36,7 @@ pub const COORDINATE_ERROR: &str = "Coordinates must be safe integers.";
 /// The largest integer the editor's numbers hold exactly. Coordinates stay within it, so sums of them cannot overflow.
 const MAX_SAFE: i64 = 9_007_199_254_740_991;
 /// The largest canvas, 4096×4096 pixels. Everything drawn, composed or encoded from it still fits in memory.
-const MAX_CANVAS_PIXELS: i64 = 4096 * 4096;
+pub const MAX_CANVAS_PIXELS: i64 = 4096 * 4096;
 pub(crate) const SIZE_MESSAGE: &str = "Canvas width and height must be positive integers, together at most 16777216 pixels (4096×4096).";
 
 pub(crate) fn coordinate(value: i64) -> AppResult<i64> {

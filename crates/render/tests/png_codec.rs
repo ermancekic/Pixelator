@@ -1,5 +1,5 @@
 //! Reading every kind of PNG as RGBA, and refusing damaged files.
-use pixelator_render::png_codec::{RgbaImage, read, write};
+use pixelator_render::png_codec::{RgbaImage, read, write, write_enlarged};
 
 const SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 
@@ -311,4 +311,19 @@ fn accepts_text_chunks_and_bytes_after_the_end_but_no_unknown_critical_chunk() {
     assert_eq!(pixels(&png), [1, 2, 3, 255]);
     let critical = build(1, 1, 8, 6, &[1, 2, 3, 255], &[(b"ABCD", vec![])], false);
     assert!(read(&critical).is_err());
+}
+
+#[test]
+fn writes_an_enlarged_file_that_repeats_every_pixel() {
+    let (width, height, scale) = (5, 3, 4);
+    let rgba: Vec<u8> = (0..width * height * 4).map(|i| (i * 37) as u8).collect();
+    let image = read(&write_enlarged(width, height, &rgba, scale).unwrap()).unwrap();
+    assert_eq!([image.width, image.height], [20, 12]);
+    for (i, pixel) in image.data.chunks(4).enumerate() {
+        let (x, y) = (i as i64 % 20 / scale, i as i64 / 20 / scale);
+        let from = ((y * width + x) * 4) as usize;
+        assert_eq!(pixel, &rgba[from..from + 4], "{i}");
+    }
+    assert!(write_enlarged(width, height, &rgba[4..], scale).is_err());
+    assert!(write_enlarged(0, height, &rgba, scale).is_err());
 }

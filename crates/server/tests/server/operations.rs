@@ -431,6 +431,16 @@ async fn rejected_drawing_fields_locate_the_same_operation_over_mcp_and_rest() {
             "clip must be boolean.",
         ),
         (
+            json!({ "op": "rows", "x": 0, "y": 0, "rows": ["12", "1z"] }),
+            "INVALID_ROWS",
+            "Unknown row symbol \"z\" in row 1, column 1. Use . for transparent and 1-9, a-w for palette indices 1-32; higher indices need encoding hex.",
+        ),
+        (
+            json!({ "op": "rows", "x": 0, "y": 0, "rows": ["1A", "1z"] }),
+            "INVALID_ROWS",
+            "Unknown row symbol \"A\" in row 0, column 1. Use . for transparent and 1-9, a-w for palette indices 1-32; higher indices need encoding hex.",
+        ),
+        (
             json!({ "op": "outline", "darken": 0 }),
             "INVALID_OPERATION",
             "darken must be 1..15 ramp steps.",
@@ -550,11 +560,7 @@ async fn points_to_the_failing_operation_reuses_art_across_assets_and_records_ag
         .await;
     assert_eq!(spoofed["isError"], true);
     assert_eq!(
-        count(
-            &app.get(&format!("/api/assets/{id}/revisions?summary=true"))
-                .await
-                .json()
-        ),
+        count(&app.get(&format!("/api/assets/{id}/revisions")).await.json()),
         3
     );
 }

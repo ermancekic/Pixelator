@@ -120,8 +120,8 @@ export const EN: Record<string, string> = {
   Breite: 'Width',
   Charakter: 'Character',
   Charaktere: 'Characters',
-  'Das Asset wurde während der Anfrage geändert. Der aktuelle Stand ist geladen. Prüfe den letzten Zeichenstrich, bevor du ihn wiederholst.':
-    'The asset changed during the request. The current state is loaded. Check your last stroke before repeating it.',
+  'Das Asset wurde während der Anfrage geändert. Der aktuelle Stand ist geladen. Prüfe deine letzten Zeichenstriche, bevor du sie wiederholst.':
+    'The asset changed during the request. The current state is loaded. Check your last strokes before repeating them.',
   'Das Asset wurde während der Anfrage geändert. Der aktuelle Stand ist geladen. Prüfe diese Version vor einer erneuten Wiederherstellung.':
     'The asset changed during the request. The current state is loaded. Check this version before restoring it again.',
   'Das Bild in der Zwischenablage ist zu groß zum Einfügen.': 'The clipboard image is too large to paste.',

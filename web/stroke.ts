@@ -60,6 +60,19 @@ export const rectBetween = (a: Point, b: Point): Rect => ({
 export const pixelsOperation = (layerId: string, frameId: string, points: [number, number, number][]): Operation[] =>
   points.length ? [{ op: 'pixels', layerId, frameId, points }] : [];
 
+/** Erases what is painted in an area. A rectangle is one operation at any size, a shaped area lists its pixels. */
+export function clearOperations(base: PixelDocument, layerId: string, frameId: string, area: Selection): Operation[] {
+  const pixels = getFrame(base, frameId).cels[layerId];
+  const { rect } = area;
+  const points: [number, number, number][] = [];
+  for (let y = rect.y; y < rect.y + rect.height; y++)
+    for (let x = rect.x; x < rect.x + rect.width; x++)
+      if (pixels[y * base.width + x] && selectionContains(area, x, y)) points.push([x, y, 0]);
+  return area.mask || !points.length
+    ? pixelsOperation(layerId, frameId, points)
+    : [{ op: 'rect', layerId, frameId, ...rect, color: 0 }];
+}
+
 /** The layer, the frame and the selected area a drawing may change. */
 export const drawingScope = ({
   layerId,

@@ -2,6 +2,7 @@ import { bounds, frameAt, paintImage, rgb, toImage } from './art/picture';
 import type { Art } from './art/worker';
 import { HERO_DEFAULT, type HeroColors, ROW, palettes } from './game/looks';
 import { onLanguage, t } from './i18n';
+import { recall, remember } from './memory';
 import { onSight } from './sight';
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -20,7 +21,7 @@ const GAP = 2;
 
 const saved = (): Partial<HeroColors> => {
   try {
-    return JSON.parse(localStorage.getItem('paint-it-back.dab') ?? '{}') as Partial<HeroColors>;
+    return JSON.parse(recall('dab') ?? '{}') as Partial<HeroColors>;
   } catch {
     return {};
   }
@@ -98,7 +99,7 @@ export class Dab {
   }
   private recolor(part: keyof HeroColors, color: string): void {
     this.colors[part] = color;
-    localStorage.setItem('paint-it-back.dab', JSON.stringify(this.colors));
+    remember('dab', JSON.stringify(this.colors));
     this.rows = palettes(this.colors);
     this.onColors(this.rows);
     this.showPots();

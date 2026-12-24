@@ -17,44 +17,32 @@ pub fn encode_export(content: &ExportContent<'_>) -> AppResult<Vec<u8>> {
 
 /// A PNG of the image enlarged by nearest neighbor.
 fn encode_image(content: &ImageContent) -> AppResult<Vec<u8>> {
-    encode_png(
-        content.width,
-        content.height,
-        content.rgba.clone(),
-        content.scale,
-    )
+    encode_png(content.width, content.height, &content.rgba, content.scale)
 }
 
 /// The animated GIF: every timeline frame enlarged by nearest neighbor, index 0 transparent.
 fn encode_gif_content(content: &GifContent<'_>) -> AppResult<Vec<u8>> {
-    let scale = content.scale;
-    let (width, height) = crate::gif::dimensions(content.width, content.height, scale)?;
-    let mut rasters = Vec::with_capacity(content.frames.len());
-    for frame in &content.frames {
-        let source = content.indices(frame)?;
-        let indices = if scale > 1 {
-            let mut enlarged = vec![0u8; (width * height) as usize];
-            for y in 0..height {
-                let from = ((y / scale) * content.width) as usize;
-                let row = &mut enlarged[(y * width) as usize..((y + 1) * width) as usize];
-                for (x, target) in row.iter_mut().enumerate() {
-                    *target = source[from + x / scale as usize];
-                }
-            }
-            enlarged
-        } else {
-            source
-        };
-        // GIF measures time in hundredths. Browsers stretch delays below 20 ms.
-        let delay_cs = ((frame.duration_ms + 5) / 10).max(2);
-        rasters.push((indices, delay_cs));
-    }
-    let frames: Vec<GifFrame<'_>> = rasters
+    let rasters = content
+        .frames
         .iter()
-        .map(|(indices, delay_cs)| GifFrame {
+        .map(|frame| content.indices(frame))
+        .collect::<AppResult<Vec<_>>>()?;
+    let frames: Vec<GifFrame<'_>> = content
+        .frames
+        .iter()
+        .zip(&rasters)
+        .map(|(frame, indices)| GifFrame {
             indices,
-            delay_cs: *delay_cs,
+            // GIF measures time in hundredths. Browsers stretch delays below 20 ms.
+            delay_cs: ((frame.duration_ms + 5) / 10).max(2),
         })
         .collect();
-    encode_gif(width, height, content.palette, &frames, content.looping)
+    encode_gif(
+        content.width,
+        content.height,
+        content.scale,
+        content.palette,
+        &frames,
+        content.looping,
+    )
 }

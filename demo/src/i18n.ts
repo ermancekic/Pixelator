@@ -1,3 +1,5 @@
+import { recall, remember } from './memory';
+
 export type Lang = 'en' | 'de';
 
 /** English is written in index.html; German replaces it by key. Strings the code needs live here in both languages. */
@@ -205,7 +207,7 @@ export const onLanguage = (listener: () => void) => {
 export function setLanguage(next: Lang): void {
   lang = next;
   document.documentElement.lang = next;
-  localStorage.setItem('paint-it-back.lang', next);
+  remember('lang', next);
   for (const element of document.querySelectorAll<HTMLElement>('[data-t]')) {
     if (!english.has(element)) english.set(element, element.textContent ?? '');
     element.textContent =
@@ -226,6 +228,6 @@ export function setLanguage(next: Lang): void {
   for (const listener of listeners) listener();
 }
 export function firstLanguage(): Lang {
-  const saved = localStorage.getItem('paint-it-back.lang');
+  const saved = recall('lang');
   return saved === 'en' || saved === 'de' ? saved : navigator.language.startsWith('de') ? 'de' : 'en';
 }

@@ -1,8 +1,11 @@
 //! Animated GIF encoding for the export.
+use std::iter::repeat_n;
+
 use pixelator_engine::color::rgb;
 use pixelator_engine::errors::{AppError, AppResult};
 
-/// One image of an animated GIF: palette indices (0 is transparent) and its display time in hundredths of a second.
+/// One image of an animated GIF before enlarging: palette indices (0 is transparent) and its display time in hundredths
+/// of a second.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GifFrame<'a> {
     pub indices: &'a [u8],
@@ -77,8 +80,20 @@ impl CodeTable {
     }
 }
 
+/// Every pixel of a frame enlarged by nearest neighbor, one after the other, so no enlarged frame has to fit in memory.
+fn enlarged(indices: &[u8], width: i64, scale: i64) -> impl Iterator<Item = u8> {
+    let (width, scale) = (width as usize, scale as usize);
+    indices.chunks(width).flat_map(move |row| {
+        (0..scale).flat_map(move |_| row.iter().flat_map(move |&index| repeat_n(index, scale)))
+    })
+}
+
 /// Variable-length LZW as GIF requires: codes grow up to 12 bits, then the table is cleared.
-fn lzw(indices: &[u8], min_code_size: u32, table: &mut CodeTable) -> Vec<u8> {
+fn lzw(
+    mut indices: impl Iterator<Item = u8>,
+    min_code_size: u32,
+    table: &mut CodeTable,
+) -> Vec<u8> {
     let clear = 1u32 << min_code_size;
     let end = clear + 1;
     let mut writer = BitWriter::new();
@@ -87,12 +102,13 @@ fn lzw(indices: &[u8], min_code_size: u32, table: &mut CodeTable) -> Vec<u8> {
     let mut next = end + 1;
     writer.write(clear, size);
     // An empty raster still writes one code, the one of index 0.
-    let mut prefix = indices.first().copied().unwrap_or(0) as u32;
-    for &symbol in indices.iter().skip(1) {
-        let key = ((prefix << 8) | symbol as u32) as usize;
+    let mut prefix = u32::from(indices.next().unwrap_or(0));
+    indices.for_each(|symbol| {
+        let symbol = u32::from(symbol);
+        let key = ((prefix << 8) | symbol) as usize;
         if let Some(known) = table.get(key) {
             prefix = known;
-            continue;
+            return;
         }
         writer.write(prefix, size);
         if next < 4096 {
@@ -107,8 +123,8 @@ fn lzw(indices: &[u8], min_code_size: u32, table: &mut CodeTable) -> Vec<u8> {
             size = min_code_size + 1;
             next = end + 1;
         }
-        prefix = symbol as u32;
-    }
+        prefix = symbol;
+    });
     writer.write(prefix, size);
     writer.write(end, size);
     writer.flush();
@@ -139,10 +155,12 @@ pub(crate) fn dimensions(width: i64, height: i64, scale: i64) -> AppResult<(i64,
     Ok((width * scale, height * scale))
 }
 
-/// GIF89a with one global palette, binary transparency at index 0 and full-frame redraws (disposal 2).
+/// GIF89a with one global palette, binary transparency at index 0 and full-frame redraws (disposal 2), enlarged by
+/// nearest neighbor.
 pub fn encode_gif(
     width: i64,
     height: i64,
+    scale: i64,
     palette: &[String],
     frames: &[GifFrame<'_>],
     looping: bool,
@@ -153,7 +171,7 @@ pub fn encode_gif(
             "At least one frame and at most 256 colors are required.",
         ));
     }
-    dimensions(width, height, 1)?;
+    let (full_width, full_height) = dimensions(width, height, scale)?;
     // The color table has a power of two entries: the smallest one, from two entries, that holds the palette.
     let mut bits = 1u32;
     while (1usize << bits) < palette.len() {
@@ -162,8 +180,8 @@ pub fn encode_gif(
     let min_code_size = bits.max(2);
     let mut out: Vec<u8> = Vec::new();
     out.extend_from_slice(b"GIF89a");
-    out.extend_from_slice(&word(width));
-    out.extend_from_slice(&word(height));
+    out.extend_from_slice(&word(full_width));
+    out.extend_from_slice(&word(full_height));
     out.extend_from_slice(&[(0x80 | ((bits - 1) << 4) | (bits - 1)) as u8, 0, 0]);
     for i in 0..1usize << bits {
         out.extend(palette.get(i).map_or([0; 3], |hex| rgb(hex)));
@@ -179,10 +197,11 @@ pub fn encode_gif(
         out.extend_from_slice(&word(frame.delay_cs));
         out.extend_from_slice(&[0, 0]);
         out.extend_from_slice(&[0x2c, 0, 0, 0, 0]);
-        out.extend_from_slice(&word(width));
-        out.extend_from_slice(&word(height));
+        out.extend_from_slice(&word(full_width));
+        out.extend_from_slice(&word(full_height));
         out.extend_from_slice(&[0, min_code_size as u8]);
-        let data = lzw(frame.indices, min_code_size, &mut table);
+        let pixels = enlarged(frame.indices, width, scale);
+        let data = lzw(pixels, min_code_size, &mut table);
         for block in data.chunks(255) {
             out.push(block.len() as u8);
             out.extend_from_slice(block);

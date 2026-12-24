@@ -1,3 +1,5 @@
+import { recall, remember } from '../memory';
+
 /** All sound is synthesized: a small step sequencer whose filter opens as color returns, and one-shot effects. */
 type Wave = 'pulse' | 'square' | 'triangle' | 'sine' | 'sawtooth';
 interface Song {
@@ -87,7 +89,7 @@ export class Audio {
   private color = 0;
   private combo = 0;
   private comboAt = 0;
-  muted = localStorage.getItem('paint-it-back.muted') === '1';
+  muted = recall('muted') === '1';
 
   /** Browsers only allow sound after a click or key press. */
   unlock(): void {
@@ -142,7 +144,7 @@ export class Audio {
 
   setMuted(muted: boolean): void {
     this.muted = muted;
-    localStorage.setItem('paint-it-back.muted', muted ? '1' : '0');
+    remember('muted', muted ? '1' : '0');
     if (this.context) this.master.gain.setTargetAtTime(muted ? 0 : 0.8, this.context.currentTime, 0.03);
   }
   pause(paused: boolean): void {

@@ -3,7 +3,7 @@ use pixelator_engine::AppError;
 use pixelator_engine::presets::style_presets;
 use pixelator_engine::raster_text::{MAX_COLORS, MAX_READ_CELLS, ROW_ALPHABET};
 use pixelator_engine::rules::{
-    MAX_FRAME_MS, MAX_FRAMES, MAX_LAYERS, MAX_OPERATIONS, MAX_TAGS, MIN_FRAME_MS,
+    MAX_CANVAS_PIXELS, MAX_FRAME_MS, MAX_FRAMES, MAX_LAYERS, MAX_OPERATIONS, MAX_TAGS, MIN_FRAME_MS,
 };
 use pixelator_engine::tiles::{MAX_TERRAINS, blob_masks, corner_masks, edge_masks};
 use pixelator_engine::types::{ArtistRun, RunQuality, RunStatus};
@@ -37,7 +37,7 @@ pub fn get_workflow(_: &ToolContext, _: Nothing) -> Result<Value, AppError> {
         "artistGuide": artist_guide(),
         "presets": presets,
         "limits": {
-            "canvas": "Positive integer dimensions; limited by available memory and runtime",
+            "canvas": format!("Positive integer dimensions, together at most {MAX_CANVAS_PIXELS} pixels (4096×4096 in any shape)"),
             "opaqueColors": MAX_COLORS,
             "layers": MAX_LAYERS,
             "operationsPerBatch": MAX_OPERATIONS,

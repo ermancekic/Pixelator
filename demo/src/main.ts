@@ -17,6 +17,7 @@ import { Renderer } from './gl/renderer';
 import { ICONS } from './icons';
 import { wireHorses } from './horses';
 import { firstLanguage, language, onLanguage, setLanguage, t } from './i18n';
+import { recall, remember } from './memory';
 import { Pictures, ditherStrip } from './scene';
 import { onSight } from './sight';
 import { Studio } from './studio';
@@ -142,9 +143,9 @@ let lastResults: Results | null = null;
 let record = false;
 function showResults(results: Results): void {
   lastResults = results;
-  const best = Number(localStorage.getItem('paint-it-back.best')) || Infinity;
+  const best = Number(recall('best')) || Infinity;
   record = results.seconds < best;
-  if (record) localStorage.setItem('paint-it-back.best', String(results.seconds));
+  if (record) remember('best', String(results.seconds));
   writeResults();
   setMode('win');
   byId('again').focus({ preventScroll: true });
@@ -159,9 +160,7 @@ function writeResults(): void {
   byId('score-slimes').textContent = `${slimes} / ${slimeTotal}`;
   byId('score-pigments').textContent = `${pigments} / ${pigmentTotal}`;
   byId('score-time').textContent = clock(seconds);
-  byId('best').textContent = record
-    ? t('record')
-    : t('best', { time: clock(Number(localStorage.getItem('paint-it-back.best'))) });
+  byId('best').textContent = record ? t('record') : t('best', { time: clock(Number(recall('best'))) });
 }
 function progress(): void {
   const label = byId('play').querySelector('span')!;

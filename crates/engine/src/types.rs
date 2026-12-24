@@ -510,6 +510,16 @@ pub enum RowEncoding {
     Hex,
 }
 
+impl RowEncoding {
+    /// Characters that spell one pixel.
+    pub fn symbol_length(self) -> usize {
+        match self {
+            RowEncoding::Char => 1,
+            RowEncoding::Hex => 2,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct LayerInput {
     pub id: String,

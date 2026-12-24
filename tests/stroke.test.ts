@@ -3,10 +3,17 @@ import { getFrame } from '../web/core/engine.js';
 import { NO_WRAP } from '../web/drawing-helpers.js';
 import { rectSelection } from '../web/selection-helpers.js';
 import type { Selection } from '../web/selection-helpers.js';
-import { drawingScope, extendPath, polygonOperations, rectBetween, strokeResult } from '../web/stroke.js';
+import {
+  clearOperations,
+  drawingScope,
+  extendPath,
+  polygonOperations,
+  rectBetween,
+  strokeResult,
+} from '../web/stroke.js';
 import type { DrawContext, Stroke } from '../web/stroke.js';
 import type { Tool } from '../web/view-helpers.js';
-import { make } from './helpers.js';
+import { make, run } from './helpers.js';
 
 const context = (changes: Partial<DrawContext> = {}): DrawContext => ({
   base: make(6, 6),
@@ -180,5 +187,32 @@ describe('moving', () => {
         ]),
       },
     ]);
+  });
+});
+
+describe('erasing a selection', () => {
+  const painted = run(make(6, 6), [{ op: 'rect', layerId: 'base', x: 1, y: 1, width: 2, height: 2, color: 1 }]);
+  const erase = (area: Selection) => clearOperations(painted, 'base', 'frame-1', area);
+
+  it('takes one operation for a rectangle, however many pixels it holds', () => {
+    const area = { x: 0, y: 0, width: 6, height: 6 };
+    const operations = erase(rectSelection(area));
+    expect(operations).toEqual([{ op: 'rect', ...at, ...area, color: 0 }]);
+    expect(getFrame(run(painted, operations), 'frame-1').cels.base.every(index => index === 0)).toBe(true);
+  });
+
+  it('lists the painted pixels of a shaped selection and does nothing where nothing is painted', () => {
+    const mask = Uint8Array.from([1, 0, 0, 1]);
+    expect(erase({ rect: { x: 1, y: 1, width: 2, height: 2 }, mask })).toEqual([
+      {
+        op: 'pixels',
+        ...at,
+        points: [
+          [1, 1, 0],
+          [2, 2, 0],
+        ],
+      },
+    ]);
+    expect(erase(rectSelection({ x: 4, y: 4, width: 2, height: 2 }))).toEqual([]);
   });
 });

@@ -9,7 +9,8 @@ export interface PaintStep {
   box: [number, number, number, number];
 }
 
-function changedBox(before: Uint8Array, after: Uint8Array, width: number): PaintStep['box'] | null {
+/** The box around the pixels that differ, or null if none does. */
+export function changedBox(before: Uint8Array, after: Uint8Array, width: number): PaintStep['box'] | null {
   let x0 = width;
   let y0 = Infinity;
   let x1 = -1;

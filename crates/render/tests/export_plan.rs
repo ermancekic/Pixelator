@@ -318,7 +318,7 @@ fn serves_one_file_per_route_key_named_and_described_as_in_its_full_export() {
     ] {
         let file = export_file(
             subject(document, "Hero Knight #1"),
-            ExportKey::parse(key).unwrap(),
+            serde_json::from_value(json!(key)).unwrap(),
             &ExportOptions::default(),
         )
         .unwrap();

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { stripFrames } from '../animation-helpers';
 import { api, newId } from '../api';
+import { previewOperations } from '../core/engine';
 import type {
   ApplyResult,
   Asset,
@@ -13,6 +14,7 @@ import type {
   RevisionSummary,
 } from '../core/types';
 import { t } from '../i18n';
+import { createSaveQueue } from '../save-queue';
 import { NO_STEPS, stepsAfter } from '../undo-steps';
 import type { Activity } from './useActivity';
 import type { Library } from './useLibrary';
@@ -23,7 +25,7 @@ import type { Messages } from './useMessages';
  * What happened to the asset on screen:
  * - opening: another asset is loading; the current one stays until it arrives
  * - opened: a chosen, created or imported asset is on screen
- * - saved: the same asset after an edit, or after a failed edit found a newer version
+ * - saved: the same asset after an edit, or after an edit that failed
  * - replaced: other content of the same asset, after undo, redo, a restored version or a change from outside
  * - viewed: a past version is on screen, or the current one again
  * - renamed: only the name changed, from outside
@@ -31,6 +33,12 @@ import type { Messages } from './useMessages';
  */
 export type DocumentChange = 'opening' | 'opened' | 'saved' | 'replaced' | 'viewed' | 'renamed' | 'closed';
 export type DocumentListener = (change: DocumentChange, document?: PixelDocument) => void;
+/** Operations that become one version. */
+interface Edit {
+  operations: Operation[];
+  label: string;
+  editScope?: EditScope;
+}
 export interface NewAsset {
   name: string;
   type: AssetType;
@@ -69,6 +77,9 @@ export function useAssetSession(
   const { busy, loading, setLoading, run, isBusy, isOccupied } = activity;
   const [detail, setDetail, detailNow] = useLiveState<AssetDetail | null>(null);
   const [preview, setPreview] = useState<PixelDocument | null>(null);
+  /** The saved document with every stroke the service does not have yet, or null when it has them all. */
+  const [unsaved, setUnsaved, unsavedNow] = useLiveState<PixelDocument | null>(null);
+  const [strokes] = useState(createSaveQueue<Edit>);
   const [viewRevision, setViewRevision] = useState<Revision | null>(null);
   const [revisions, setRevisions] = useState<RevisionSummary[]>([]);
   const [steps, setSteps] = useState(NO_STEPS);
@@ -76,19 +87,23 @@ export function useAssetSession(
   /** Counts what is on screen; an answer that finds another number than its request did comes too late. */
   const visit = useRef(0);
   const historyRequest = useRef(0);
+  const historyLoading = useRef(false);
   const openingId = useRef('');
   const autoOpened = useRef('');
 
-  const document = preview ?? viewRevision?.document ?? detail?.revision.document;
+  const base = unsaved ?? detail?.revision.document;
+  const document = preview ?? viewRevision?.document ?? base;
   const activeLayer = document?.layers.find(layer => layer.id === layerId);
   const viewingPast = !!viewRevision && viewRevision.id !== detail?.asset.headRevisionId;
   const editable = !!detail && !busy && !loading && !viewingPast;
+  const layerOpen = !!activeLayer && activeLayer.visible && !activeLayer.locked;
 
   const install = (next: AssetDetail, change: 'opened' | 'saved' | 'replaced') => {
     const { layers } = next.revision.document;
     changed(change, next.revision.document);
     setDetail(next);
     setPreview(null);
+    setUnsaved(null);
     setViewRevision(null);
     setLayerId(previous =>
       change !== 'opened' && layers.some(layer => layer.id === previous) ? previous : (layers.at(-1)?.id ?? ''),
@@ -100,9 +115,12 @@ export function useAssetSession(
     changed('closed');
     ++visit.current;
     ++historyRequest.current;
+    historyLoading.current = false;
     openingId.current = '';
+    strokes.clear();
     setDetail(null);
     setPreview(null);
+    setUnsaved(null);
     setViewRevision(null);
     setRevisions([]);
     setSteps(NO_STEPS);
@@ -112,14 +130,22 @@ export function useAssetSession(
   const loadHistory = async (id: string) => {
     const serial = ++historyRequest.current;
     const current = visit.current;
+    historyLoading.current = true;
     const relevant = () =>
       serial === historyRequest.current && current === visit.current && id === detailNow.current?.asset.id;
     try {
-      const next = await api<RevisionSummary[]>(`/assets/${id}/revisions?summary=true`);
+      const next = await api<RevisionSummary[]>(`/assets/${id}/revisions`);
       if (relevant()) setRevisions(next);
     } catch (e) {
       if (relevant()) setError((e as Error).message);
+    } finally {
+      if (serial === historyRequest.current) historyLoading.current = false;
     }
+  };
+  /** Puts a version this window just made on top of the list. While the list still loads, it is asked for again. */
+  const addToHistory = ({ id, assetId, parentId, label, actor, createdAt }: Revision) => {
+    if (historyLoading.current) void loadHistory(assetId);
+    else setRevisions(list => [{ id, assetId, parentId, label, actor, createdAt }, ...list]);
   };
 
   /** Loads what the user wants to see next. The next load or closing the asset makes its answer irrelevant. */
@@ -197,39 +223,74 @@ export function useAssetSession(
       /* Without the service the saved version stays on screen. */
     }
   };
+  /** Saves an edit of the given version and has `show` put the answer on screen. Undefined when nothing was saved. */
+  const send = async (
+    { asset, revision }: AssetDetail,
+    { operations, label, editScope }: Edit,
+    show: (result: ApplyResult) => void,
+  ) => {
+    const visited = visit.current;
+    try {
+      const result = await api<ApplyResult>(`/assets/${asset.id}/operations`, {
+        expectedRevision: asset.headRevisionId,
+        requestId: newId(),
+        actor: 'human',
+        label,
+        editScope: editScope ?? fullScope(revision.document),
+        operations,
+      });
+      if (visited !== visit.current) return;
+      setSteps(current => stepsAfter(current, asset.headRevisionId, 'edit'));
+      show(result);
+      addToHistory(result.revision);
+      void loadAssets();
+      return result;
+    } catch (e) {
+      if (visited === visit.current) {
+        // Everything drawn since builds on the edit that was lost.
+        strokes.clear();
+        changed('saved');
+        setPreview(null);
+        setUnsaved(null);
+      }
+      await recover(
+        e,
+        visited,
+        asset,
+        t(
+          'Das Asset wurde während der Anfrage geändert. Der aktuelle Stand ist geladen. Prüfe deine letzten Zeichenstriche, bevor du sie wiederholst.',
+        ),
+      );
+    }
+  };
   /** Saves operations as the next version. The answer is undefined when nothing was saved. */
   const apply = async (operations: Operation[], label: string, editScope?: EditScope) => {
     if (!detail || isOccupied() || viewingPast || !operations.length) return;
-    const { asset, revision } = detail;
-    const visited = visit.current;
-    return run(async () => {
-      try {
-        const result = await api<ApplyResult>(`/assets/${asset.id}/operations`, {
-          expectedRevision: asset.headRevisionId,
-          requestId: newId(),
-          actor: 'human',
-          label,
-          editScope: editScope ?? fullScope(revision.document),
-          operations,
+    return run(() => send(detail, { operations, label, editScope }, result => install(result, 'saved')));
+  };
+  /** Shows a stroke at once and saves it as the next version, after the strokes that are still being saved. */
+  const saveStroke = (operations: Operation[], label: string, editScope: EditScope) => {
+    const before = unsavedNow.current ?? detailNow.current?.revision.document;
+    setPreview(null);
+    if (!before || viewingPast || !operations.length || (isOccupied() && !strokes.running())) return;
+    try {
+      setUnsaved(previewOperations(before, operations, editScope));
+    } catch (e) {
+      setError((e as Error).message);
+      return;
+    }
+    strokes.add({ operations, label, editScope });
+    if (strokes.running()) return;
+    void run(() =>
+      strokes.drain(async edit => {
+        const result = await send(detailNow.current!, edit, saved => {
+          setDetail(saved);
+          // The next stroke may have begun, so only the document below it changes hands.
+          if (strokes.empty()) setUnsaved(null);
         });
-        if (visited !== visit.current) return;
-        setSteps(current => stepsAfter(current, asset.headRevisionId, 'edit'));
-        install(result, 'saved');
-        void loadAssets();
-        void loadHistory(asset.id);
-        return result;
-      } catch (e) {
-        if (visited === visit.current) setPreview(null);
-        await recover(
-          e,
-          visited,
-          asset,
-          t(
-            'Das Asset wurde während der Anfrage geändert. Der aktuelle Stand ist geladen. Prüfe den letzten Zeichenstrich, bevor du ihn wiederholst.',
-          ),
-        );
-      }
-    });
+        return !!result;
+      }),
+    );
   };
   const restore = async (revisionId: string, direction?: 'undo' | 'redo') => {
     if (!detail || isOccupied()) return;
@@ -253,7 +314,7 @@ export function useAssetSession(
           install(next, 'replaced');
           setSteps(stepsAfter(steps, asset.headRevisionId, direction ?? 'edit'));
           void loadAssets();
-          void loadHistory(next.asset.id);
+          addToHistory(next.revision);
         } catch (e) {
           await recover(
             e,
@@ -276,7 +337,7 @@ export function useAssetSession(
     if (visited !== visit.current || !library.isCurrentProject(next.asset.projectId)) return false;
     install(next, 'opened');
     void loadAssets();
-    void loadHistory(next.asset.id);
+    addToHistory(next.revision);
     return true;
   };
   const createAsset = async (asset: NewAsset) => {
@@ -364,7 +425,14 @@ export function useAssetSession(
     setLayerId,
     activeLayer,
     editable,
-    canDraw: editable && !!activeLayer && activeLayer.visible && !activeLayer.locked,
+    canDraw: editable && layerOpen,
+    /** What the next stroke is drawn on: the saved document with the strokes still on their way. */
+    base,
+    /** Whether the pointer may draw. Unlike other changes, a stroke need not wait until the last one is saved. */
+    drawable: !!detail && !loading && !viewingPast && (!busy || strokes.running()),
+    /** Whether the active layer takes pixels. */
+    layerOpen,
+    saveStroke,
     canUndo: steps.undo.length > 0 && !busy && !loading && !viewingPast,
     canRedo: steps.redo.length > 0 && !busy && !loading && !viewingPast,
     undo: () => {

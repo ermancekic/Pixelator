@@ -51,14 +51,10 @@ async fn delivers_the_same_current_artist_guide_through_workflow_resource_and_ne
         .await;
     assert_eq!(imported.status, 200);
     let imported_id = imported.json()["id"].clone();
-    let runs = app.get("/api/runs").await.json();
-    let interrupted = runs
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|run| run["projectId"] == imported_id)
-        .expect("the imported run")
-        .clone();
+    let runs = app
+        .call("list_runs", json!({ "projectId": imported_id }))
+        .await;
+    let interrupted = runs["structuredContent"]["runs"][0].clone();
     assert_eq!(interrupted["status"], "interrupted");
     let resumed = app
         .call("resume_run", json!({ "runId": interrupted["id"] }))

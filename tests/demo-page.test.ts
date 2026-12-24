@@ -4,6 +4,7 @@ import { ARTISTS } from '../demo/pack';
 import { FAQ, horsePrompt, horseRuns } from '../demo/prerender';
 import { takeScreen } from '../demo/src/fullscreen';
 import { DE } from '../demo/src/i18n';
+import { recall, remember } from '../demo/src/memory';
 import { onSight } from '../demo/src/sight';
 
 const docs = new URL('../docs/', import.meta.url);
@@ -88,4 +89,22 @@ it('has a German version of every text on the page, and none that is not on it',
   const questions = FAQ.flatMap((_, index) => [`faq${index + 1}q`, `faq${index + 1}a`]);
   const tabs = ARTISTS.map((_, index) => `artist${index + 1}`);
   expect(Object.keys(DE).sort()).toEqual([...new Set([...keys, ...questions, ...tabs])].sort());
+});
+
+it('works without the storage of the browser and uses it when there is one', () => {
+  const blocked = () => {
+    throw new DOMException('Access is denied for this document.', 'SecurityError');
+  };
+  vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked });
+  expect(() => remember('lang', 'de')).not.toThrow();
+  expect(recall('lang')).toBeNull();
+  const stored = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => stored.set(key, value),
+  });
+  remember('lang', 'de');
+  expect(recall('lang')).toBe('de');
+  expect([...stored.keys()]).toEqual(['paint-it-back.lang']);
+  vi.unstubAllGlobals();
 });
