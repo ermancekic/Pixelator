@@ -302,7 +302,7 @@ pub enum DrawOp {
 
 impl DrawOp {
     /// Every name of a drawing operation; any other name is one of a structure operation.
-    const NAMES: [&'static str; 19] = [
+    pub const NAMES: [&'static str; 19] = [
         "pixels", "patch", "rows", "line", "rect", "ellipse", "polygon", "curve", "fill",
         "gradient", "move", "copy", "flip", "rotate", "replace", "outline", "shift", "autotile",
         "stamp",
