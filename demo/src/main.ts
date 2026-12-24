@@ -19,6 +19,8 @@ import { firstLanguage, language, onLanguage, setLanguage, t } from './i18n';
 import { Pictures, ditherStrip } from './scene';
 import { Studio } from './studio';
 import { Terrain } from './terrain';
+import { PackSheet } from './world/sheet';
+import { World } from './world/world';
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const stage = byId('game');
@@ -32,6 +34,8 @@ const pictures = new Pictures(arts);
 const dab = new Dab(calm, rows => game?.renderer.uploadPalettes(rows));
 const terrain = new Terrain(pictures, calm);
 const closing = new Closing(pictures, () => dab.rows, calm);
+const world = new World(calm);
+const sheet = new PackSheet(world, calm);
 
 // ---- Game --------------------------------------------------------------------------------------------------------------
 
@@ -271,6 +275,7 @@ loadArt(calm ? [] : PAINT_ORDER.map(([key]) => key), 34, art => {
   loaded++;
   studio.add(art);
   if (art.key === 'dab') dab.add(art);
+  if (art.key === 'cursor') world.dress(art);
   terrain.refresh();
   closing.refresh();
   if (game) {
@@ -305,6 +310,8 @@ function frame(now: number): void {
     dab.update(now / 1000);
     terrain.update(dt);
     closing.update(dt);
+    world.update(dt);
+    sheet.update(dt);
   }
   if (!game || !seen) return;
   if (game.renderer.resize()) {
@@ -322,4 +329,4 @@ function frame(now: number): void {
 }
 requestAnimationFrame(frame);
 if (import.meta.env.DEV || location.hash === '#probe')
-  Object.assign(window, { probe: { game, audio, studio, PALETTE } });
+  Object.assign(window, { probe: { game, audio, studio, world, PALETTE } });

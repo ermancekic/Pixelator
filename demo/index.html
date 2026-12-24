@@ -22,6 +22,7 @@
       <a class="brand" href="#game" aria-label="Pixelator"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span>pixelator<span class="brand-dot">.</span></span></a>
       <nav class="bar-links" id="menu" popover aria-label="Pixelator">
         <a href="#about" data-t="navAbout">About</a>
+        <a href="#world" data-t="navWorld">Town</a>
         <a href="#studio" data-t="navStudio">Drawing</a>
         <a href="#horses" data-t="navHorses">Benchmark</a>
         <a href="#connect" data-t="navConnect">Download</a>
@@ -108,6 +109,38 @@
         </div>
         <div class="editor-shot">
           <img src="../docs/assets/editor.png" width="2160" height="1290" loading="lazy" alt="The Pixelator editor with an animated robot sprite: asset library on the left, drawing tools and canvas in the middle, frames below, palette and layers on the right" />
+        </div>
+      </section>
+
+      <section class="world" id="world">
+        <div class="block split-head">
+          <h2 data-t="worldTitle">Seven agents drew this town</h2>
+          <p data-t="worldText">Click anything to watch it being drawn again.</p>
+        </div>
+        <div class="world-view" id="world-view" data-mode="tour">
+          <canvas id="town" tabindex="0" role="application"></canvas>
+          <div class="world-cursors" id="world-cursors" aria-hidden="true"></div>
+          <p class="world-caption" id="world-caption" aria-live="polite"></p>
+          <button class="icon-button world-leave" id="world-leave" type="button" hidden></button>
+        </div>
+        <div class="block world-bar">
+          <button class="button primary" id="world-walk" type="button" data-t="walk">Walk around</button>
+          <div class="segmented" id="world-sights" role="group" aria-label="Places"><button type="button" data-sight="square" data-t="sightSquare">Square</button><button type="button" data-sight="harbor" data-t="sightHarbor">Harbor</button><button type="button" data-sight="lighthouse" data-t="sightLighthouse">Lighthouse</button><button type="button" data-sight="houses" data-t="sightHouses">Houses</button><button type="button" data-sight="slope" data-t="sightSlope">Slope</button><button type="button" data-sight="station" data-t="sightStation">Station</button><button type="button" data-sight="pond" data-t="sightPond">Pond</button></div>
+          <div class="world-time">
+            <button class="icon-button" id="world-run" type="button"></button>
+            <label><span data-t="worldTime">Time</span><input id="world-hour" type="range" min="0" max="24" step="0.1" value="14.4" /><output class="tabular" id="world-clock">14:15</output></label>
+          </div>
+          <button class="button" id="world-snow" type="button" aria-pressed="false" data-t="snow">Snow</button>
+        </div>
+        <div class="block pack">
+          <div class="pack-head">
+            <h3 id="pack-facts">%pack-assets% assets, %pack-frames% frames, one palette</h3>
+            <a class="button" href="./polar-harbor.zip" download data-t="packDownload">Download the pack</a>
+          </div>
+          <div class="pack-tabs" id="pack-tabs" role="tablist" aria-label="Agents"><!--pack-tabs--></div>
+          <div class="pack-body" id="pack-body"><div class="pack-sheet" id="pack-sheet" role="tabpanel" tabindex="-1"></div></div>
+          <div class="pack-more"><button class="button" id="pack-more" type="button" data-t="packMore">Show all</button></div>
+          <p class="pack-note"><output id="pack-name"></output><span data-t="packNote">An eighth agent reviewed every asset and improved what fell short. The download has PNG with Aseprite JSON, tilesets for Tiled and Godot and a project file for Pixelator. MIT License.</span></p>
         </div>
       </section>
 
