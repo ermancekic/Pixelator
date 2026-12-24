@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
-const name = `@ermanckc/pixelator-${process.platform}-${process.arch}`;
+const name = `pixelator-mcp-${process.platform}-${process.arch}`;
 let folder;
 try {
   folder = dirname(createRequire(import.meta.url).resolve(`${name}/package.json`));

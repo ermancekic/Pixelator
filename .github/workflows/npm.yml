@@ -40,10 +40,10 @@ jobs:
       - name: Install them elsewhere and try them
         run: |
           mkdir "$RUNNER_TEMP/try"
-          npm pack --silent --pack-destination "$RUNNER_TEMP/try" ./dist/npm/pixelator-mcp ./dist/npm/pixelator-linux-x64
+          npm pack --silent --pack-destination "$RUNNER_TEMP/try" ./dist/npm/pixelator-mcp ./dist/npm/pixelator-mcp-linux-x64
           npm install --prefix "$RUNNER_TEMP/try" --omit=optional "$RUNNER_TEMP"/try/*.tgz
           modules="$RUNNER_TEMP/try/node_modules"
-          node scripts/check-release.mjs "$modules/@ermanckc/pixelator-linux-x64" "$modules/pixelator-mcp/cli.mjs"
+          node scripts/check-release.mjs "$modules/pixelator-mcp-linux-x64" "$modules/pixelator-mcp/cli.mjs"
       - name: Publish what npm does not have yet
         if: github.event_name == 'release'
         run: node scripts/npm-publish.mjs
