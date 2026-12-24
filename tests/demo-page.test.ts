@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { ARTISTS } from '../demo/pack';
 import { FAQ, horsePrompt, horseRuns } from '../demo/prerender';
 import { DE } from '../demo/src/i18n';
 
@@ -38,5 +39,6 @@ it('has a German version of every text on the page, and none that is not on it',
   const page = readFileSync(new URL('../demo/index.html', import.meta.url), 'utf8');
   const keys = [...page.matchAll(/data-t="(\w+)"/g)].map(match => match[1]);
   const questions = FAQ.flatMap((_, index) => [`faq${index + 1}q`, `faq${index + 1}a`]);
-  expect(Object.keys(DE).sort()).toEqual([...new Set([...keys, ...questions])].sort());
+  const tabs = ARTISTS.map((_, index) => `artist${index + 1}`);
+  expect(Object.keys(DE).sort()).toEqual([...new Set([...keys, ...questions, ...tabs])].sort());
 });

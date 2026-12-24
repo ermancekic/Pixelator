@@ -7,6 +7,7 @@ export const ICONS = {
   sound: svg('<path d="M2.5 6v4h2.6L8.5 13V3L5.1 6zM11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.5a6.2 6.2 0 0 1 0 9"/>'),
   muted: svg('<path d="M2.5 6v4h2.6L8.5 13V3L5.1 6zM11 6l3.5 4M14.5 6L11 10"/>'),
   menu: svg('<path d="M2.5 4.500h11M2.5 8h11M2.5 11.500h11"/>'),
+  close: svg('<path d="M4 4l8 8M12 4l-8 8"/>'),
   left: svg('<path d="M10 3L5 8l5 5"/>'),
   right: svg('<path d="M6 3l5 5-5 5"/>'),
   up: svg('<path d="M8 13V3.5M3.5 8L8 3.5 12.500 8"/>'),

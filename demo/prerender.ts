@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
+import { ARTISTS, packFacts, packRecordings } from './pack';
 
 /** One row of docs/horse-benchmark-results.md. */
 export interface HorseRun {
@@ -64,6 +65,19 @@ export const FAQ: [question: string, answer: string][] = [
   ['What can it export?', 'PNG, GIF, sprite sheets with Aseprite JSON, tilesets for Tiled, Godot and Unity, palettes.'],
   ['Must the editor be open?', 'No. With "pixelator stdio" the agent draws without it.'],
 ];
+
+/** What each of the seven agents drew; the tabs start with the houses and end with the ground. */
+const ARTIST_NAMES: [artist: number, name: string][] = [
+  [2, 'Homes and shops'],
+  [3, 'Town and traffic'],
+  [4, 'Harbor and ships'],
+  [5, 'Station and mountain'],
+  [6, 'People'],
+  [7, 'Animals'],
+  [1, 'Ground and nature'],
+];
+const tab = ([artist, name]: (typeof ARTIST_NAMES)[number], index: number) =>
+  `<button type="button" role="tab" id="tab-${ARTISTS[artist - 1]}" aria-selected="${!index}" aria-controls="pack-sheet" data-artist="${artist}" data-t="artist${artist}">${name}</button>`;
 
 const SITE = 'https://ermancekic.github.io/Pixelator/';
 const REPOSITORY = 'https://github.com/ermancekic/Pixelator';
@@ -134,7 +148,11 @@ export function prerender(): Plugin {
       order: 'pre',
       handler(html, { server }) {
         const runs = horseRuns(doc('horse-benchmark-results.md'));
+        const facts = packFacts(packRecordings());
         const parts: Record<string, string> = {
+          'pack-assets': facts.assets.toLocaleString('en-US'),
+          'pack-frames': facts.frames.toLocaleString('en-US'),
+          'pack-tabs': ARTIST_NAMES.map(tab).join(''),
           'structured-data': structuredData(runs),
           'horse-count': String(runs.length),
           'horse-first': escape(runs[0].model),
