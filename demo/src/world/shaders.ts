@@ -30,7 +30,7 @@ export const SPRITE_VS =
 layout(location=0) in vec4 a_dest;   // x, y, width, height in view pixels
 layout(location=1) in vec4 a_src;    // atlas x, y, width, height; negative sizes mirror
 layout(location=2) in vec4 a_look;   // palette row, light 0..1, sway in pixels, mode (-1 lies on the ground)
-layout(location=3) in vec4 a_more;   // opacity, color of the mark or plan
+layout(location=3) in vec4 a_more;   // opacity, or how far a plan has grown; color of the mark or plan
 uniform vec2 u_view;
 out vec2 v_src; flat out vec4 v_atlas; flat out vec4 v_look; flat out vec4 v_more;
 void main(){
@@ -60,6 +60,8 @@ void main(){
     // A mark around the shape (1), or the plan of something not drawn yet (2).
     bool rim = index == 0u && (pick(p + ivec2(1, 0), size) | pick(p - ivec2(1, 0), size) | pick(p + ivec2(0, 1), size) | pick(p - ivec2(0, 1), size)) != 0u;
     if (v_look.w > 1.5) {
+      // A plan grows out of the ground.
+      if (float(size.y - p.y) > v_more.x * float(size.y + 1)) discard;
       if (!rim && (index == 0u || (p.x + p.y) % 6 != 0)) discard;
       if (rim && (p.x + p.y + int(u_time * 9.)) % 6 < 2) discard;
       o_color = vec4(v_more.yzw, .75); return;
@@ -230,15 +232,26 @@ void main(){ vec2 uv = gl_FragCoord.xy / u_size; vec3 c = texture(u_image, uv).r
   c += (texture(u_image, uv + u_step * 1.385).rgb + texture(u_image, uv - u_step * 1.385).rgb) * .316;
   c += (texture(u_image, uv + u_step * 3.231).rgb + texture(u_image, uv - u_step * 3.231).rgb) * .0705;
   o_color = vec4(c, 1.); }`;
-/** Whole art pixels on the screen; only the camera moves between them. */
+/** Whole art pixels on the screen; only the camera moves between them. Until frost has opened the picture, the page shows through. */
 export const SCREEN_FS =
   HEAD +
+  BAYER +
+  NOISE +
   `
-uniform sampler2D u_image, u_bloom; uniform vec2 u_view, u_screen, u_rest; uniform float u_scale, u_night; out vec4 o_color;
+uniform sampler2D u_image, u_bloom, u_palette; uniform vec2 u_view, u_screen, u_rest; uniform float u_scale, u_night, u_front; out vec4 o_color;
+const int FROST[4] = int[4](2, 3, 4, 7);
 void main(){
   vec2 p = vec2(gl_FragCoord.x, u_screen.y - gl_FragCoord.y) / u_scale + u_rest; vec2 at = vec2(p.x, u_view.y - p.y);
   vec3 c = texelFetch(u_image, ivec2(clamp(at, vec2(0.), u_view - 1.)), 0).rgb;
   c += texture(u_bloom, at / u_view).rgb * mix(.12, .5, u_night);
   vec2 q = gl_FragCoord.xy / u_screen - .5; c *= 1. - dot(q, q) * mix(.12, .5, u_night);
   o_color = vec4(c, 1.);
+  if (u_front >= 0.) {
+    // From outside in: nothing, four shades of ice, the town. EDGE in renderer.ts is how wide that gets.
+    vec2 v = floor(at); float crystals = noise(v * .05) * .6 + noise(v * .19) * .4;
+    float past = u_front - length((v - u_view * .5) * vec2(1., 1.3)) - crystals * 60.;
+    int shade = int(floor(past / 12. + bayer(ivec2(v))));
+    if (shade < 1) o_color = vec4(0.);
+    else if (shade < 5) o_color = vec4(texelFetch(u_palette, ivec2(FROST[shade - 1], 0), 0).rgb, 1.);
+  }
 }`;

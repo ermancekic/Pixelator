@@ -38,6 +38,8 @@ interface Job {
   length: number;
   ready: boolean;
 }
+/** Seconds the frost takes to open the picture. */
+const FROST = 1.5;
 /** Longest time an agent has for everything it draws while the town opens. */
 const OPENING = 8;
 /** The pointer of an agent with its name, moved over the canvas. */
@@ -100,6 +102,8 @@ export class World {
   private complete = false;
   private opened = false;
   private grounded = false;
+  /** How far the frost is, 0 to 1. With reduced motion there is none, and the style sheet fades the town in. */
+  private frost: number;
   private readonly keys = new Set<string>();
   private hovered: Thing | null = null;
   /** What the caption says; null has it written again. */
@@ -111,6 +115,7 @@ export class World {
 
   constructor(private readonly calm: boolean) {
     this.held = calm;
+    this.frost = calm ? 1 : 0;
     byId('world-cursors').append(...this.cursors.map(cursor => cursor.element));
     onSight(
       this.view,
@@ -148,6 +153,7 @@ export class World {
     try {
       this.renderer = new Renderer(this.canvas);
       this.town = new Town(this.renderer);
+      if (this.calm) this.town.strung = 1;
       this.life = new Life(this.town);
     } catch (error) {
       // Without WebGL 2 the sheet below still shows every asset.
@@ -161,8 +167,7 @@ export class World {
           if (!this.town) return;
           this.renderer!.uploadGround(WORLD.width, WORLD.height, ground);
           this.grounded = true;
-          this.view.dataset.mode = 'tour';
-          this.say(null);
+          if (!this.calm) this.view.dataset.mode = 'frost';
         },
         piece => {
           this.town?.add(piece);
@@ -191,8 +196,12 @@ export class World {
   private open(town: Town, renderer: Renderer): void {
     this.opened = true;
     town.planned = false;
+    this.say(null);
     // With reduced motion everything is simply there.
-    if (this.calm) return;
+    if (this.calm) {
+      this.view.dataset.mode = 'tour';
+      return;
+    }
     const { x: left, y: top } = renderer.camera;
     for (const item of town.fixed) {
       const piece = town.pieces.get(item.key);
@@ -217,6 +226,7 @@ export class World {
     const artist = this.town?.pieces.get(item.key)?.artist;
     if (!this.opened || !artist || item.sketch || item.pending) return;
     item.pending = true;
+    item.plan = 1;
     this.queues[artist - 1].unshift({ item, length: 0, ready: false });
   }
 
@@ -535,7 +545,10 @@ export class World {
     if (renderer.resize(Math.max(1, base + this.zoom * (phone ? 0.5 : 1)))) this.shown = null;
     if (!this.calm) this.time += dt;
     this.steer(renderer, dt);
-    if (this.complete && this.watched && !this.opened) this.open(town, renderer);
+    // It starts when the visitor can see it, and then does not stop halfway.
+    if (this.watched || this.frost) this.frost = Math.min(1, this.frost + dt / FROST);
+    renderer.frost = 1 - (1 - this.frost) ** 1.5;
+    if (this.complete && this.watched && !this.opened && this.frost === 1) this.open(town, renderer);
     const drawing = !this.opened || this.view.dataset.mode === 'drawing';
     if (!this.held && !drawing) {
       this.hour = (this.hour + (dt * 24) / DAY) % 24;
@@ -545,7 +558,8 @@ export class World {
     this.snow += ((this.snowing ? 1 : 0) - this.snow) * Math.min(1, dt * 0.8);
     if (!drawing) {
       if (!this.calm) {
-        // People and animals come out once their town stands; life.ts itself hides who is under water.
+        // Wires are pulled and people and animals come out once their town stands; life.ts itself hides who is under water.
+        town.strung = Math.min(1, town.strung + dt * 1.4);
         for (const item of town.moving) item.alpha = Math.min(1, item.alpha + dt * 1.4);
         life.update(dt);
       }
