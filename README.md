@@ -38,10 +38,6 @@ Pixelator gives Claude Code, Codex, Antigravity and other MCP clients a real pix
 
 An agent draws a tree, one MCP drawing operation after the other. [Watch any sprite being drawn](https://ermancekic.github.io/Pixelator/#studio)
 
-![The Pixelator editor with an animated robot sprite: asset library, drawing tools, canvas, frames, palette and layers](docs/assets/editor.png)
-
-The robot is Dab from [Paint It Back](https://ermancekic.github.io/Pixelator/), a browser game that AI agents drew with Pixelator. [How the demo works](docs/demo.md)
-
 ## Features
 
 **Draw**

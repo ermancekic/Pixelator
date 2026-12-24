@@ -29,6 +29,8 @@ const SLIMES = [
   [17, 18, 19, 20, 21],
   [2, 3, 4, 5, 6],
 ];
+/** Rosy cheeks, darker on the rose slime, where they would vanish. */
+const CHEEKS = [9, 8, 9, 9, 9];
 const swap = (from: readonly number[], to: readonly (number | string)[], row = [...PALETTE]) => {
   from.forEach((index, at) => {
     const color = to[at];
@@ -64,7 +66,7 @@ export function palettes(hero: HeroColors): string[][] {
   const rows: string[][] = [];
   for (const paint of PAINTS) rows.push(swap([7, ...PAINT_SHADES], [paint.dark, ...paint.shades]));
   for (const paint of PAINTS) rows.push(swap(PAINT_SHADES, paint.shades, [...base]));
-  for (const slime of SLIMES) rows.push(swap(SLIMES[0], slime));
+  SLIMES.forEach((slime, index) => rows.push(swap([...SLIMES[0], 9], [...slime, CHEEKS[index]])));
   rows.push(swap([7, 8, 9, 10, 11, 22, 23, 24, 29, 30, 31], [17, 18, 19, 20, 21, 12, 13, 14, 24, 25, 16]));
   for (const color of [15, 1, 9, 25, 29]) rows.push(swap([31], [color]));
   // Earth sinks into shadow the further it lies below the grass.

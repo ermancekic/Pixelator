@@ -206,7 +206,7 @@ export class Terrain {
     context.drawImage(this.back, 0, 0);
     drawTiles(context, sheet, this.tiles, this.columns);
     const robot = this.pictures.get('dab', frame);
-    if (robot) context.drawImage(robot, (HOME - this.left) * TILE + TILE / 2 - 28, Math.round(this.feet) - 47);
+    if (robot) context.drawImage(robot, (HOME - this.left) * TILE + TILE / 2 - 28, Math.round(this.feet) - 48);
     if (mark) {
       context.strokeStyle = this.accent;
       context.strokeRect((mark[0] - this.left) * TILE + 0.5, mark[1] * TILE + 0.5, TILE - 1, TILE - 1);

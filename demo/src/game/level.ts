@@ -220,8 +220,13 @@ export function buildLevel(): Level {
   for (const column of [23, 142]) prop('tubes', column, { flip: hash(column + 9) > 0.5 });
   for (const column of [12, 42, 104]) if (surface[column] > 0) prop('sign', column);
   prop('easel', 3, { behind: true });
+  const spikes = [109, 110, 111, 115, 116, 117, 118, 178];
+  const springs = [77, 126, 193];
+  const jars = [57, 124, 216];
+  // Behind a jar, a flower or spikes, grass would look like a part of them.
+  const kept = new Set([...spikes, ...[...springs, ...jars].flatMap(column => [column - 1, column, column + 1])]);
   for (let x = 1; x < columns - 1; x++) {
-    if (surface[x] < 0 || surface[x - 1] !== surface[x] || surface[x + 1] !== surface[x]) continue;
+    if (surface[x] < 0 || surface[x - 1] !== surface[x] || surface[x + 1] !== surface[x] || kept.has(x)) continue;
     const roll = hash(x * 3.7);
     if (roll < 0.42)
       prop('flora', x, {
@@ -247,9 +252,9 @@ export function buildLevel(): Level {
     surface,
     platforms,
     props,
-    spikes: [109, 110, 111, 115, 116, 117, 118, 178].map(column => ({ x: column * TILE, y: top(column) })),
-    springs: [77, 126, 193].map(column => ({ x: middle(column), y: top(column), open: 0, used: -9 })),
-    jars: [57, 124, 216].map(column => ({ x: middle(column), y: top(column), lit: 0 })),
+    spikes: spikes.map(column => ({ x: column * TILE, y: top(column) })),
+    springs: springs.map(column => ({ x: middle(column), y: top(column), open: 0, used: -9 })),
+    jars: jars.map(column => ({ x: middle(column), y: top(column), lit: 0 })),
     pigments,
     hearts: [
       { x: middle(143), y: at(11) - 10, taken: false },
