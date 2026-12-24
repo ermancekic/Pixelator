@@ -27,4 +27,11 @@ The horse gallery comes from the tables in [Horse Benchmark results](horse-bench
 
 To replace an asset, record the batches you send in the same format: `label`, optional `scope` and `ops`. All assets use the palette in `demo/src/art/palette.ts`. Sizes, frame ids and tag names are what the game looks them up by.
 
+The assets belong together, so all of them follow the same rules:
+
+- Light falls from the upper left.
+- Characters, pickups and spikes have a closed ink outline. Props and tiles are outlined in the darkest shade of their own material, paint in the dark of its color, backdrops not at all.
+- What stands on the ground stands on the last row of its canvas, and nothing is cut off at an edge.
+- The same thing looks the same everywhere: wood is cream, tan and rust, metal slate to white, and a hit squeezes both eyes shut.
+
 `.github/workflows/pages.yml` checks every push that touches the demo or the engine. The page changes only at a release or with `npm run demo:publish`, which needs the GitHub CLI.

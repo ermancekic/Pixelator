@@ -1,7 +1,8 @@
-{"key":"sign","checksum":"68601a7f",
+{"key":"sign","checksum":"66d4b741",
 "create":{"type":"prop","width":24,"height":28,"layers":[{"id":"post","name":"post"},{"id":"board","name":"board"},{"id":"stroke","name":"stroke"}]},
 "batches":[
 {"label":"Hammer in the post","ops":[{"op":"rect","layerId":"post","x":9,"y":14,"width":6,"height":14,"color":7},{"op":"rect","layerId":"post","x":10,"y":14,"width":4,"height":14,"color":32},{"op":"rect","layerId":"post","x":10,"y":14,"width":1,"height":14,"color":15},{"op":"rect","layerId":"post","x":13,"y":14,"width":1,"height":14,"color":12},{"op":"rect","layerId":"post","x":10,"y":18,"width":4,"height":1,"color":12},{"op":"rows","layerId":"post","x":5,"y":24,"mode":"over","rows":["...l........l.","l..k.......kk.",".k.jk....k.kj.",".jkji....jjki."]}]},
 {"label":"Saw an arrow-shaped board","ops":[{"op":"rows","layerId":"board","x":1,"y":3,"rows":[".777777777777777......","7ffffffffffffffg7.....","7fwwwwwwwwwwwwwwg7....","7fwwwwwwwwwwwwwwwg7...","7fwwwcwwwwwwwwwwwwg7..","7fwwwwwwwwwwwwwwwwwg7.","7fwwwwwwwwwwwwwwwwwwc7","7fwwwwwwwwwwcwwwwwwc7.","7fwwwwwwwwwwwwwwwwc7..","7fwwwwwwwwwwwwwwwc7...","7fwwcwwwwwwwwwwwc7....","7cccccccccccccccc7....",".777777777777777......"]}]},
-{"label":"Brush a rose arrow across it","ops":[{"op":"rows","layerId":"stroke","x":4,"y":5,"rows":[".......a9.....",".......a99....",".a.aaaaa999...","a999999999999.",".9999999999999","999999999998..",".8.88889998...",".......998....",".......88....."]}]}
+{"label":"Brush a rose arrow across it","ops":[{"op":"rows","layerId":"stroke","x":4,"y":5,"rows":[".......a9.....",".......a99....",".a.aaaaa999...","a999999999999.",".9999999999999","999999999998..",".8.88889998...",".......998....",".......88....."]}]},
+{"label":"Clear two stray specks from the board","ops":[{"op":"pixels","layerId":"board","points":[[6,7,10],[5,13,32]]}]}
 ]}

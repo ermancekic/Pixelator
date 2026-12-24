@@ -43,7 +43,8 @@ export class Closing {
     const middle = canvas.width / 2;
     stand('tree', middle - 128);
     stand('crayons', middle + 172);
-    [-222, -190, -84, 104, 132, 214, 236].forEach((x, index) => stand('flora', middle + x, index % 8));
+    // In the gaps between the others: half hidden, a plant looks like a part of whoever stands before it.
+    [-222, -190, -206, 141, 206, 222, 240].forEach((x, index) => stand('flora', middle + x, index));
     const sheet = pictures.get('ground');
     const columns = Math.ceil(canvas.width / TILE);
     if (sheet)
@@ -83,7 +84,7 @@ export class Closing {
     context.drawImage(this.back, 0, 0);
     const sleeper = pictures.get('sleeper');
     if (sleeper) context.drawImage(sleeper, middle - 56, ground - 95 + breath);
-    context.drawImage(picture(dab, frame, rgb(colors[ROW.hero])), Math.max(2, middle - 112), ground - 46);
+    context.drawImage(picture(dab, frame, rgb(colors[ROW.hero])), Math.max(2, middle - 112), ground - 47);
     hops.forEach((hop, index) => context.drawImage(this.slimes[index][hop], middle + 58 + index * 26, ground - 23));
   }
 }
