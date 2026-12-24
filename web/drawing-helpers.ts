@@ -5,6 +5,7 @@ import type { Pattern } from './core/paint';
 import type { Operation, PixelDocument, ShapeOperation } from './core/types';
 import { selectionContains } from './selection-helpers';
 import type { Selection } from './selection-helpers';
+import { wrapped } from './view-helpers';
 import type { Point } from './view-helpers';
 
 /** The service applies one replace to many frames. Skip untouched layers and frames entirely. */
@@ -82,7 +83,6 @@ export function brushOffsets(size: number, shape: BrushShape = 'square'): [numbe
 export type Wrap = { x: boolean; y: boolean };
 export const NO_WRAP: Wrap = { x: false, y: false };
 type Allow = (x: number, y: number) => boolean;
-const wrapped = (value: number, size: number) => ((value % size) + size) % size;
 /** Brush cells of a stroke; with wrap, cells beyond an edge continue on the opposite side like a seamless texture. */
 export function strokePixels(
   points: Point[],

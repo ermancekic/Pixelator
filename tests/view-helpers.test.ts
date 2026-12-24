@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   anchorOffset,
+  canvasPoint,
+  createFrameQueue,
   createPanPreview,
   fitCanvas,
   MAX_ZOOM,
@@ -9,6 +11,7 @@ import {
   resolveShortcut,
   zoomAt,
 } from '../web/view-helpers.js';
+import { TOOLS } from '../web/tools.js';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -91,7 +94,53 @@ describe('canvas navigation', () => {
   });
 });
 
+describe('pointer positions', () => {
+  // A canvas of 8 × 4 pixels, shown ten times as large.
+  const at = (x: number, y: number, seamless = { x: false, y: false }, free = false) =>
+    canvasPoint({ x, y }, { left: 100, top: 50, width: 80, height: 40 }, { width: 8, height: 4 }, seamless, free);
+
+  it('stops at the canvas edge', () => {
+    expect(at(125, 69)).toEqual({ x: 2, y: 1 });
+    expect(at(0, 500)).toEqual({ x: 0, y: 3 });
+  });
+
+  it('wraps along seamless axes, or reaches one canvas further while drawing', () => {
+    const seamless = { x: true, y: false };
+    expect(at(95, 0, seamless)).toEqual({ x: 7, y: 0 });
+    expect(at(95, 0, seamless, true)).toEqual({ x: -1, y: 0 });
+    expect(at(900, 0, seamless, true)).toEqual({ x: 15, y: 0 });
+    expect(at(-900, 0, seamless, true)).toEqual({ x: -8, y: 0 });
+  });
+
+  it('previews only the newest position once per frame and drops it when the stroke ends', () => {
+    let callback: FrameRequestCallback = () => {};
+    const requestAnimationFrame = vi.fn((next: FrameRequestCallback) => {
+      callback = next;
+      return 0;
+    });
+    const cancelAnimationFrame = vi.fn();
+    vi.stubGlobal('window', { requestAnimationFrame, cancelAnimationFrame });
+    const queue = createFrameQueue<number>();
+    const seen: number[] = [];
+    for (const value of [1, 2, 3]) queue.push(value, next => seen.push(next));
+    expect(queue.waiting()).toBe(3);
+    expect(requestAnimationFrame).toHaveBeenCalledTimes(1);
+    callback(0);
+    expect([seen, queue.waiting()]).toEqual([[3], undefined]);
+    queue.push(4, next => seen.push(next));
+    queue.cancel();
+    expect(cancelAnimationFrame).toHaveBeenCalledWith(0);
+    expect(queue.waiting()).toBeUndefined();
+    callback(16);
+    expect(seen).toEqual([3]);
+  });
+});
+
 describe('editor shortcuts', () => {
+  it('gives every tool the key its button shows', () => {
+    expect(TOOLS.map(tool => resolveShortcut({ key: tool.key }))).toEqual(TOOLS.map(tool => tool.id));
+  });
+
   it('keeps fill distinct from the raster shortcut and canvas pan distinct from pixel move', () => {
     expect(resolveShortcut({ key: 'g' })).toBe('fill');
     expect(resolveShortcut({ key: 'G', shiftKey: true })).toBe('grid');

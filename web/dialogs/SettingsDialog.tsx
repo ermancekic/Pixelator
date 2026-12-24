@@ -1,6 +1,8 @@
-import { LANGUAGES, msg, useT } from './i18n';
-import { IconButton } from './icons';
-import type { Settings } from './settings';
+import { LANGUAGES, msg, useT } from '../i18n';
+import { resetPanelSizes } from '../settings';
+import type { Settings } from '../settings';
+import { Dialog, DialogHeading } from './Dialog';
+import type { DialogControl } from './Dialog';
 
 const PANELS: { key: keyof Settings; label: string; hint: string }[] = [
   { key: 'showLibrary', label: msg('Assetbibliothek'), hint: msg('Projekte und Assets links') },
@@ -15,23 +17,20 @@ const PANELS: { key: keyof Settings; label: string; hint: string }[] = [
 ];
 
 export function SettingsDialog({
+  control,
   settings,
   onChange,
-  onResetLayout,
-  onClose,
 }: {
+  control: DialogControl;
   settings: Settings;
   onChange: (settings: Settings) => void;
-  onResetLayout: () => void;
-  onClose: () => void;
 }) {
   const t = useT();
   return (
-    <>
-      <div className="shortcuts-heading">
+    <Dialog name="settings" className="settings-modal" control={control}>
+      <DialogHeading closeLabel={t('Einstellungen schließen')} autoFocus>
         <h2 id="settings-title">{t('Einstellungen')}</h2>
-        <IconButton icon="close" label={t('Einstellungen schließen')} autoFocus onClick={onClose} />
-      </div>
+      </DialogHeading>
       <section className="settings-group" aria-labelledby="settings-language">
         <h3 id="settings-language">{t('Sprache')}</h3>
         <div className="segmented" role="radiogroup" aria-labelledby="settings-language">
@@ -64,13 +63,13 @@ export function SettingsDialog({
             />
           </label>
         ))}
-        <button className="button small" onClick={onResetLayout}>
+        <button className="button small" onClick={resetPanelSizes}>
           {t('Fensteraufteilung zurücksetzen')}
         </button>
       </section>
       <p className="settings-note">
         {t('Einstellungen gelten für diesen Browser. Projekte und Assets bleiben unverändert.')}
       </p>
-    </>
+    </Dialog>
   );
 }
