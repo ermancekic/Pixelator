@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
 import type { McpStatus } from '../core/types';
+import { whileVisible } from '../while-visible';
 import type { Activity } from './useActivity';
 import type { AssetSession } from './useAssetSession';
 import type { Library } from './useLibrary';
@@ -72,20 +73,25 @@ export function useServerEvents(
   });
 
   useEffect(() => {
-    const events = new EventSource('/api/events');
-    events.onopen = () => connected();
-    events.onerror = () => mcp.setConnected(false);
-    events.onmessage = event => {
-      try {
-        receive(JSON.parse(event.data) as ServerEvent);
-      } catch {
-        /* Ignore malformed events. */
-      }
-    };
+    // Browsers allow six connections per address, and a page keeps this one. So only pages in view have it; with more
+    // tabs open, nothing would load any more. Whoever comes back into view connects again and catches up.
+    const disconnect = whileVisible(() => {
+      const events = new EventSource('/api/events');
+      events.onopen = () => connected();
+      events.onerror = () => mcp.setConnected(false);
+      events.onmessage = event => {
+        try {
+          receive(JSON.parse(event.data) as ServerEvent);
+        } catch {
+          /* Ignore malformed events. */
+        }
+      };
+      return () => events.close();
+    });
     const retry = window.setInterval(() => void refresh(), RETRY_MS);
     return () => {
       window.clearInterval(retry);
-      events.close();
+      disconnect();
     };
   }, []);
 }
