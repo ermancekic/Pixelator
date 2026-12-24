@@ -1,8 +1,8 @@
 # Horse Benchmark results
 
-All runs of the [Horse Benchmark](horse-benchmark.md), on 2026-11-20, 2026-11-21, 2026-11-24, 2026-12-18 and 2026-12-21. Every model ran at the highest reasoning effort its client offered. All runs shared the normal data folder of one Pixelator instance, several at the same time; no model opened another model's project, and none computed pixels with code.
+All runs of the [Horse Benchmark](horse-benchmark.md), on 2026-11-20, 2026-11-21, 2026-11-24, 2026-12-18, 2026-12-21 and 2026-12-24. Every model ran at the highest reasoning effort its client offered. All runs shared the normal data folder of one Pixelator instance, several at the same time; no model opened another model's project, and none computed pixels with code.
 
-Time runs from the prompt to the model's last message. Batches and reviews are counted by Pixelator. API cost is what a run would have cost at the published API prices of 2026-11-21 (gemini-helium at those of 2026-12-18, claude-sonnet-5-6 and claude-opus-5-6 at those of 2026-12-21), computed from the token counts the client logged (Codex fast-mode runs at OpenAI's Fast rates, Antigravity helper calls at Gemini 3.8 Flash rates); the runs themselves used subscriptions.
+Time runs from the prompt to the model's last message. Batches and reviews are counted by Pixelator. API cost is what a run would have cost at the published API prices of 2026-11-21 (gemini-helium at those of 2026-12-18, claude-sonnet-5-6 and claude-opus-5-6 at those of 2026-12-21, gpt-6.3-astra at those of 2026-12-24), computed from the token counts the client logged (Codex fast-mode runs at OpenAI's Fast rates, Antigravity helper calls at Gemini 3.8 Flash rates); the runs themselves used subscriptions.
 
 ## OpenAI
 
@@ -20,13 +20,14 @@ Time runs from the prompt to the model's last message. Batches and reviews are c
 | gpt-6.2-sol | Codex Desktop 0.171.0-alpha.13 | max | 16 min (fast mode) | $2.56 | 15 | 3 | Listed the projects but opened none; named itself "GPT-6". |
 | gpt-6-astra | Codex Desktop 0.171.0-alpha.13 | max | 17 min | $5.98 | 11 | 4 | Finished as needs_review; named itself "GPT-6". |
 | gpt-6.2-astra | Codex Desktop 0.171.0-alpha.13 | max | 38 min | $8.03 | 23 | 8 | Listed the projects but opened none; named itself "GPT-6". |
+| gpt-6.3-astra | Codex CLI 0.180.0 | max | 31 min | $8.77 | 54 | 8 | Ran non-interactively (codex exec); listed the projects but opened none; finished as needs_review; named itself "GPT-6". |
 
-| | 5.6 | 6 | 6.1 | 6.2 |
-| --- | :---: | :---: | :---: | :---: |
-| **luna** | ![gpt-5.6-luna](assets/horse-benchmark/gpt-5.6-luna.png) | ![gpt-6-luna](assets/horse-benchmark/gpt-6-luna.png) | | |
-| **terra** | ![gpt-5.6-terra](assets/horse-benchmark/gpt-5.6-terra.png) | | ![gpt-6.1-terra](assets/horse-benchmark/gpt-6.1-terra.png) | |
-| **sol** | ![gpt-5.6-sol](assets/horse-benchmark/gpt-5.6-sol.png) | ![gpt-6-sol](assets/horse-benchmark/gpt-6-sol.png) | ![gpt-6.1-sol](assets/horse-benchmark/gpt-6.1-sol.png) | ![gpt-6.2-sol](assets/horse-benchmark/gpt-6.2-sol.png) |
-| **astra** | | ![gpt-6-astra](assets/horse-benchmark/gpt-6-astra.png) | | ![gpt-6.2-astra](assets/horse-benchmark/gpt-6.2-astra.png) |
+| | 5.6 | 6 | 6.1 | 6.2 | 6.3 |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| **luna** | ![gpt-5.6-luna](assets/horse-benchmark/gpt-5.6-luna.png) | ![gpt-6-luna](assets/horse-benchmark/gpt-6-luna.png) | | | |
+| **terra** | ![gpt-5.6-terra](assets/horse-benchmark/gpt-5.6-terra.png) | | ![gpt-6.1-terra](assets/horse-benchmark/gpt-6.1-terra.png) | | |
+| **sol** | ![gpt-5.6-sol](assets/horse-benchmark/gpt-5.6-sol.png) | ![gpt-6-sol](assets/horse-benchmark/gpt-6-sol.png) | ![gpt-6.1-sol](assets/horse-benchmark/gpt-6.1-sol.png) | ![gpt-6.2-sol](assets/horse-benchmark/gpt-6.2-sol.png) | |
+| **astra** | | ![gpt-6-astra](assets/horse-benchmark/gpt-6-astra.png) | | ![gpt-6.2-astra](assets/horse-benchmark/gpt-6.2-astra.png) | ![gpt-6.3-astra](assets/horse-benchmark/gpt-6.3-astra.png) |
 
 ## Anthropic
 
