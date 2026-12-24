@@ -1,3 +1,4 @@
+import { Batch, type Program, type Target, type Uniforms, compile, makeTarget, makeTexture } from './gl';
 import {
   BLUR_FS,
   BRIGHT_FS,
@@ -45,60 +46,6 @@ export interface Frame {
   haze: number;
 }
 
-interface Target {
-  fbo: WebGLFramebuffer;
-  tex: WebGLTexture;
-  width: number;
-  height: number;
-}
-type Uniforms = Record<string, WebGLUniformLocation>;
-interface Program {
-  program: WebGLProgram;
-  uniforms: Uniforms;
-}
-
-/** A growing list of instance floats and the buffer it is drawn from. */
-class Batch {
-  data = new Float32Array(16 * 512);
-  count = 0;
-  readonly vao: WebGLVertexArrayObject;
-  private readonly buffer: WebGLBuffer;
-  constructor(
-    private readonly gl: WebGL2RenderingContext,
-    private readonly stride: number,
-  ) {
-    this.vao = gl.createVertexArray()!;
-    this.buffer = gl.createBuffer()!;
-    gl.bindVertexArray(this.vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
-    for (let i = 0; i < stride / 4; i++) {
-      gl.enableVertexAttribArray(i);
-      gl.vertexAttribPointer(i, 4, gl.FLOAT, false, stride * 4, i * 16);
-      gl.vertexAttribDivisor(i, 1);
-    }
-    gl.bindVertexArray(null);
-  }
-  /** Offset of a fresh instance in data. */
-  next(): number {
-    const at = this.count++ * this.stride;
-    if (at + this.stride > this.data.length) {
-      const grown = new Float32Array(this.data.length * 2);
-      grown.set(this.data);
-      this.data = grown;
-    }
-    return at;
-  }
-  draw(): void {
-    if (!this.count) return;
-    const { gl } = this;
-    gl.bindVertexArray(this.vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, this.data.subarray(0, this.count * this.stride), gl.DYNAMIC_DRAW);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.count);
-    this.count = 0;
-  }
-}
-
 export class Renderer {
   readonly gl: WebGL2RenderingContext;
   /** Size of the pixel-art picture; the screen shows each of its pixels as a square of `scale` device pixels. */
@@ -137,13 +84,13 @@ export class Renderer {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.disable(gl.DEPTH_TEST);
     this.programs = {
-      sprite: this.compile(SPRITE_VS, SPRITE_FS),
-      disc: this.compile(DISC_VS, DISC_FS),
-      light: this.compile(LIGHT_VS, LIGHT_FS),
-      world: this.compile(FULL_VS, WORLD_FS),
-      bright: this.compile(FULL_VS, BRIGHT_FS),
-      blur: this.compile(FULL_VS, BLUR_FS),
-      screen: this.compile(FULL_VS, SCREEN_FS),
+      sprite: compile(gl, SPRITE_VS, SPRITE_FS),
+      disc: compile(gl, DISC_VS, DISC_FS),
+      light: compile(gl, LIGHT_VS, LIGHT_FS),
+      world: compile(gl, FULL_VS, WORLD_FS),
+      bright: compile(gl, FULL_VS, BRIGHT_FS),
+      blur: compile(gl, FULL_VS, BLUR_FS),
+      screen: compile(gl, FULL_VS, SCREEN_FS),
     };
     this.sprites = new Batch(gl, 16);
     this.hud = new Batch(gl, 16);
@@ -152,61 +99,13 @@ export class Renderer {
     this.rubber = new Batch(gl, 4);
     this.target = this.sprites;
     this.empty = gl.createVertexArray()!;
-    this.atlas = this.texture(gl.NEAREST);
+    this.atlas = makeTexture(gl, gl.NEAREST);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, ATLAS_SIZE, ATLAS_SIZE, 0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, null);
-    this.palette = this.texture(gl.NEAREST);
+    this.palette = makeTexture(gl, gl.NEAREST);
     const max = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
     const shrink = Math.max(2, Math.ceil(world.width / max));
-    this.mask = this.createTarget(Math.ceil(world.width / shrink), Math.ceil(world.height / shrink), gl.R8, gl.LINEAR);
+    this.mask = makeTarget(gl, Math.ceil(world.width / shrink), Math.ceil(world.height / shrink), gl.R8, gl.LINEAR);
     this.resize();
-  }
-
-  private compile(vertex: string, fragment: string): Program {
-    const { gl } = this;
-    const program = gl.createProgram()!;
-    for (const [type, source] of [
-      [gl.VERTEX_SHADER, vertex],
-      [gl.FRAGMENT_SHADER, fragment],
-    ] as const) {
-      const shader = gl.createShader(type)!;
-      gl.shaderSource(shader, source);
-      gl.compileShader(shader);
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
-        throw new Error(gl.getShaderInfoLog(shader) ?? 'Shader failed.');
-      gl.attachShader(program, shader);
-    }
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS))
-      throw new Error(gl.getProgramInfoLog(program) ?? 'Program failed.');
-    const uniforms: Uniforms = {};
-    for (let i = 0; i < (gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS) as number); i++) {
-      const { name } = gl.getActiveUniform(program, i)!;
-      uniforms[name] = gl.getUniformLocation(program, name)!;
-    }
-    return { program, uniforms };
-  }
-
-  private texture(filter: number): WebGLTexture {
-    const { gl } = this;
-    const texture = gl.createTexture()!;
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    return texture;
-  }
-
-  private createTarget(width: number, height: number, format: number, filter: number): Target {
-    const { gl } = this;
-    const tex = this.texture(filter);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, format, width, height);
-    const fbo = gl.createFramebuffer()!;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-    gl.clearColor(0, 0, 0, 1);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    return { fbo, tex, width, height };
   }
 
   /** Fits the picture to the element with whole-number scaling; returns whether anything changed. */
@@ -226,11 +125,11 @@ export class Renderer {
         gl.deleteTexture(old.tex);
         gl.deleteFramebuffer(old.fbo);
       }
-    this.scene = this.createTarget(this.width, this.height, gl.RGBA8, gl.NEAREST);
-    this.light = this.createTarget(this.width, this.height, gl.RGBA8, gl.NEAREST);
-    this.picture = this.createTarget(this.width, this.height, gl.RGBA8, gl.LINEAR);
-    this.glowA = this.createTarget(this.width >> 1, this.height >> 1, gl.RGBA8, gl.LINEAR);
-    this.glowB = this.createTarget(this.width >> 1, this.height >> 1, gl.RGBA8, gl.LINEAR);
+    this.scene = makeTarget(gl, this.width, this.height, gl.RGBA8, gl.NEAREST);
+    this.light = makeTarget(gl, this.width, this.height, gl.RGBA8, gl.NEAREST);
+    this.picture = makeTarget(gl, this.width, this.height, gl.RGBA8, gl.LINEAR);
+    this.glowA = makeTarget(gl, this.width >> 1, this.height >> 1, gl.RGBA8, gl.LINEAR);
+    this.glowB = makeTarget(gl, this.width >> 1, this.height >> 1, gl.RGBA8, gl.LINEAR);
     return true;
   }
 
