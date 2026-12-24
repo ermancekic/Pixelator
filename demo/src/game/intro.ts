@@ -4,22 +4,24 @@ import type { Game } from './game';
 import { ROW } from './looks';
 import { LAYERS, layerBottom } from './scenery';
 
-/** What gets drawn on stage, back to front, with the seconds each asset takes. */
+/** What gets drawn on stage, back to front, with the seconds each asset takes: slow enough for the eye to follow. */
 export const PAINT_ORDER: [string, number][] = [
-  ['sky', 0.55],
-  ['sun', 0.5],
-  ['clouds', 0.7],
-  ['mountains', 0.8],
-  ['hills', 0.7],
-  ['forest', 0.5],
-  ['ground', 0.8],
-  ['tree', 0.9],
-  ['crayons', 0.5],
-  ['flora', 0.25],
-  ['easel', 0.4],
-  ['dab', 1.1],
-  ['logo', 1.3],
+  ['sky', 0.8],
+  ['sun', 0.75],
+  ['clouds', 1],
+  ['mountains', 1.15],
+  ['hills', 1],
+  ['forest', 0.8],
+  ['ground', 1.15],
+  ['tree', 1.35],
+  ['crayons', 0.8],
+  ['flora', 0.5],
+  ['easel', 0.7],
+  ['dab', 1.6],
+  ['logo', 1.8],
 ];
+/** Seconds the finished scene stands before the title takes over and the Eraser comes. */
+const REST = 0.9;
 interface Track {
   key: string;
   steps: PaintStep[];
@@ -114,7 +116,7 @@ export class Intro {
     }
     if (finished === PAINT_ORDER.length && !this.cursors.length) {
       this.rest += dt;
-      if (this.rest > 0.55) {
+      if (this.rest > REST) {
         this.done = true;
         this.onDone();
       }

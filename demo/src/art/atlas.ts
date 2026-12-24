@@ -36,10 +36,10 @@ export class Atlas {
     return at;
   }
 
-  /** With `hidden` the first frame starts empty and is filled by show(). */
+  /** With `hidden` every frame starts empty until show() fills it. */
   add(art: Art, hidden = false): Sheet {
     const cells: Sheet['cells'] = {};
-    art.frames.forEach((frame, index) => {
+    art.frames.forEach(frame => {
       for (const [group, pixels] of Object.entries(frame.groups)) {
         const [u, v] = this.place(art.width, art.height);
         (cells[group] ??= []).push({ u, v, ms: frame.ms });
@@ -48,7 +48,7 @@ export class Atlas {
           v,
           art.width,
           art.height,
-          hidden && index === 0 && group === 'all' ? new Uint8Array(pixels.length) : pixels,
+          hidden && group === 'all' ? new Uint8Array(pixels.length) : pixels,
         );
       }
     });
@@ -63,12 +63,15 @@ export class Atlas {
     return sheet;
   }
 
-  /** Shows an unfinished stage of the first frame, or the finished one. */
+  /** Shows an unfinished stage of the first frame, or all frames finished. */
   show(key: string, pixels?: Uint8Array): void {
     const sheet = this.sheets.get(key);
     if (!sheet) return;
-    const { u, v } = sheet.cells.all[0];
-    this.renderer.uploadIndices(u, v, sheet.width, sheet.height, pixels ?? sheet.art.frames[0].groups.all);
+    const rasters = pixels ? [pixels] : sheet.art.frames.map(frame => frame.groups.all);
+    rasters.forEach((raster, index) => {
+      const { u, v } = sheet.cells.all[index];
+      this.renderer.uploadIndices(u, v, sheet.width, sheet.height, raster);
+    });
   }
 
   has(key: string): boolean {
