@@ -112,62 +112,28 @@ export function drawBackdrop(game: Game, cx: number, cy: number): void {
   }
 }
 
-const HINTS: Record<
-  HintId,
-  { en: Record<'keys' | 'touch' | 'pad', string>; de: Record<'keys' | 'touch' | 'pad', string> }
-> = {
+type Hint = Record<'en' | 'de', Record<'keys' | 'touch' | 'pad', string>>;
+/** A hint that names no key and so reads the same on every device. */
+const everywhere = (en: string, de: string): Hint => ({
+  en: { keys: en, touch: en, pad: en },
+  de: { keys: de, touch: de, pad: de },
+});
+const HINTS: Record<HintId, Hint> = {
   move: {
-    en: { keys: '< > OR A D: RUN', touch: '< >: RUN', pad: 'STICK: RUN' },
-    de: { keys: '< > ODER A D: LAUFEN', touch: '< >: LAUFEN', pad: 'STICK: LAUFEN' },
+    en: { keys: '< >: RUN', touch: '< >: RUN', pad: 'STICK: RUN' },
+    de: { keys: '< >: LAUFEN', touch: '< >: LAUFEN', pad: 'STICK: LAUFEN' },
   },
   jump: {
-    en: {
-      keys: 'SPACE: JUMP. TWICE: PAINT SPIN!',
-      touch: '^: JUMP. TWICE: PAINT SPIN!',
-      pad: 'A: JUMP. TWICE: PAINT SPIN!',
-    },
-    de: {
-      keys: 'LEERTASTE: SPRUNG. 2x: FARBWIRBEL!',
-      touch: '^: SPRUNG. 2x: FARBWIRBEL!',
-      pad: 'A: SPRUNG. 2x: FARBWIRBEL!',
-    },
+    en: { keys: 'SPACE: JUMP. 2×: SPIN', touch: '^: JUMP. 2×: SPIN', pad: 'A: JUMP. 2×: SPIN' },
+    de: { keys: 'LEERTASTE: SPRUNG. 2×: WIRBEL', touch: '^: SPRUNG. 2×: WIRBEL', pad: 'A: SPRUNG. 2×: WIRBEL' },
   },
   paint: {
-    en: { keys: 'X OR CLICK: THROW PAINT', touch: 'BRUSH: THROW PAINT', pad: 'X: THROW PAINT' },
-    de: { keys: 'X ODER KLICK: FARBE WERFEN', touch: 'PINSEL: FARBE WERFEN', pad: 'X: FARBE WERFEN' },
+    en: { keys: 'X: PAINT', touch: 'BRUSH: PAINT', pad: 'X: PAINT' },
+    de: { keys: 'X: MALEN', touch: 'PINSEL: MALEN', pad: 'X: MALEN' },
   },
-  sketch: {
-    en: {
-      keys: 'PAINT THE SKETCHES TO STAND ON THEM',
-      touch: 'PAINT THE SKETCHES TO STAND ON THEM',
-      pad: 'PAINT THE SKETCHES TO STAND ON THEM',
-    },
-    de: {
-      keys: 'MALE SKIZZEN AUS, DANN TRAGEN SIE DICH',
-      touch: 'MALE SKIZZEN AUS, DANN TRAGEN SIE DICH',
-      pad: 'MALE SKIZZEN AUS, DANN TRAGEN SIE DICH',
-    },
-  },
-  bounce: {
-    en: {
-      keys: 'PAINT THE BUD, THEN JUMP ON IT',
-      touch: 'PAINT THE BUD, THEN JUMP ON IT',
-      pad: 'PAINT THE BUD, THEN JUMP ON IT',
-    },
-    de: {
-      keys: 'BEMALE DIE KNOSPE UND SPRING DRAUF',
-      touch: 'BEMALE DIE KNOSPE UND SPRING DRAUF',
-      pad: 'BEMALE DIE KNOSPE UND SPRING DRAUF',
-    },
-  },
-  boss: {
-    en: { keys: 'HE IS AHEAD. FULL COLOR!', touch: 'HE IS AHEAD. FULL COLOR!', pad: 'HE IS AHEAD. FULL COLOR!' },
-    de: {
-      keys: 'DA VORN IST ER. VOLLE FARBE!',
-      touch: 'DA VORN IST ER. VOLLE FARBE!',
-      pad: 'DA VORN IST ER. VOLLE FARBE!',
-    },
-  },
+  sketch: everywhere('PAINTED SKETCHES HOLD YOU', 'BEMALTE SKIZZEN TRAGEN DICH'),
+  bounce: everywhere('PAINT THE BUD, JUMP ON IT', 'KNOSPE BEMALEN, DRAUFSPRINGEN'),
+  boss: everywhere('BOSS AHEAD!', 'BOSS VORAUS!'),
 };
 
 /** Greedy lines no wider than the space. */
