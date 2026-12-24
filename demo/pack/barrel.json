@@ -1,0 +1,10 @@
+{"key":"barrel","title":["Barrel","Fass"],"group":"harbor","artist":4,"revised":true,"palette":"harbor","foot":[1,16,8],"checksum":"c25ae130","create":{"type":"prop","width":18,"height":22,"layers":[{"id":"barrel","name":"barrel"},{"id":"snow","name":"snow"}]},
+"batches":[
+{"label":"Bend the staves of an oak barrel","ops":[{"op":"rows","layerId":"barrel","x":0,"y":4,"rows":["..nnnnnnnnnnnnnn..",".nooppoponononnnn.","nooopopponoonnnnnn","nooopopponoonnnnnn","nooopopponoonnnnnn","nooopopponoonnnnnn","nopopopponoonnnnnn","nopopopponoonnnnnn","nopopopponoonnnnnn","nopopopponoonnnnnn","nooopopponoonnnnnn","nooopopponoonnnnnn","nooopopponoonnnnnn","nooopopponoonnnnnn",".nooppoponononnnn.",".nooppoponononnnn.",".nooppoponononnnn.",".nopopoponononnnn."],"mode":"over"}]},
+{"label":"Bend the staves of an oak barrel","ops":[{"op":"rows","layerId":"barrel","x":2,"y":1,"rows":[".....nnnn.....","..nnnqqppnnn..",".nqqqoooopppn.",".qqoooooooopp.","qqoo.o.o.o.opp","nqq.oo.o..opp.",".nqqqo.o.ppp..","..nnnqqppn....",".....nn.n....."],"mode":"over"}]},
+{"label":"Drive on the iron hoops","ops":[{"op":"rows","layerId":"barrel","x":1,"y":9,"rows":["t..............2","sttttt....ss2222",".sssssssss22222.","......2222......","................","................","................","................","tt............22",".stttt....ss222.","..ssssssss2222..","......2222......"],"mode":"over"}]},
+{"label":"Stencil a fish on the staves","ops":[{"op":"pixels","layerId":"barrel","points":[[6,12,27],[7,12,27],[8,12,27],[11,12,27],[5,13,27],[6,13,27],[7,13,27],[8,13,27],[9,13,27],[10,13,27],[11,13,27],[6,14,27],[7,14,27],[8,14,27],[11,14,27]]}]},
+{"label":"Snow on the lid","ops":[{"op":"rows","layerId":"snow","x":3,"y":1,"rows":["..33333333..",".3777776653.","377777766653","357777766653",".4555555554.","..44444444.."],"mode":"over"}]},
+{"label":"Snow on the lid","ops":[{"op":"rows","layerId":"snow","x":0,"y":20,"rows":[".7777.","755557"],"mode":"over"}]},
+{"label":"Snow on the lid","ops":[{"op":"rows","layerId":"snow","x":12,"y":20,"rows":[".7777.","755557"],"mode":"over"}]}
+]}

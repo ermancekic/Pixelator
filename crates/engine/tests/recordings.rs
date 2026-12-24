@@ -1,5 +1,6 @@
-//! Replays the recordings behind the demo game's art (demo/art) and compares the checksum stored in each. The demo and
-//! its tests replay the same files with the editor's TypeScript engine, so both engines must draw the same pixels.
+//! Replays the recordings behind the art of the demo's game (demo/art) and town (demo/pack) and compares the checksum
+//! stored in each. The demo and its tests replay the same files with the editor's TypeScript engine, so both engines must
+//! draw the same pixels.
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -42,7 +43,7 @@ struct Batch {
     ops: Vec<Operation>,
 }
 
-/// The palette every recording draws with.
+/// The palette every recording of a folder draws with.
 struct Palette {
     colors: Vec<String>,
     names: Vec<String>,
@@ -85,6 +86,44 @@ fn read_palette() -> Palette {
         colors: quoted(list("PALETTE =")),
         names: quoted(list("PALETTE_NAMES")),
         ramps: ramps.collect(),
+    }
+}
+
+/// The palette of the town: one color per line with its name first, and ramps that list names.
+fn read_town_palette() -> Palette {
+    let source = fs::read_to_string(demo("src/world/palette.ts")).expect("palette.ts");
+    let start = source.find("const COLORS = [").expect("COLORS");
+    let end = start + source[start..].find("\n]").expect("the end of COLORS");
+    let (names, colors): (Vec<String>, Vec<String>) = source[start..end]
+        .lines()
+        .skip(1)
+        .map(|line| {
+            let mut texts = quoted(line).into_iter();
+            (
+                texts.next().expect("a name"),
+                texts.next().expect("a color"),
+            )
+        })
+        .unzip();
+    let index_of = |name: &String| names.iter().position(|other| other == name).expect(name);
+    let ramps = source
+        .lines()
+        .filter(|line| line.trim_start().starts_with("ramp('"))
+        .map(|line| {
+            let texts = quoted(line);
+            ColorRamp {
+                name: texts[0].clone(),
+                indices: texts[1..]
+                    .iter()
+                    .map(|name| index_of(name).try_into().expect("a palette index"))
+                    .collect(),
+            }
+        })
+        .collect();
+    Palette {
+        ramps,
+        names,
+        colors,
     }
 }
 
@@ -142,13 +181,10 @@ fn checksum(doc: &PixelDocument) -> String {
     format!("{hash:08x}")
 }
 
-#[test]
-fn replays_every_recording_of_the_demo_to_its_stored_checksum() {
-    let palette = read_palette();
-    assert_eq!((palette.colors.len(), palette.names.len()), (33, 33));
-    assert_eq!(palette.ramps.len(), 7);
+/// Replays a folder of recordings; returns how many there were.
+fn replay_folder(folder: &str, palette: &Palette) -> usize {
     let mut replayed = 0;
-    for entry in fs::read_dir(demo("art")).expect("demo/art") {
+    for entry in fs::read_dir(demo(folder)).expect(folder) {
         let path = entry.expect("a folder entry").path();
         if path.extension().is_none_or(|extension| extension != "json") {
             continue;
@@ -157,8 +193,30 @@ fn replays_every_recording_of_the_demo_to_its_stored_checksum() {
         let recording: Recording = serde_json::from_str(&text)
             .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
         let (key, expected) = (recording.key.clone(), recording.checksum.clone());
-        assert_eq!(checksum(&replay(recording, &palette)), expected, "{key}");
+        assert_eq!(checksum(&replay(recording, palette)), expected, "{key}");
         replayed += 1;
     }
-    assert!(replayed > 0, "no recordings in demo/art");
+    replayed
+}
+
+#[test]
+fn replays_every_recording_of_the_game_to_its_stored_checksum() {
+    let palette = read_palette();
+    assert_eq!((palette.colors.len(), palette.names.len()), (33, 33));
+    assert_eq!(palette.ramps.len(), 7);
+    assert!(
+        replay_folder("art", &palette) > 0,
+        "no recordings in demo/art"
+    );
+}
+
+#[test]
+fn replays_every_recording_of_the_town_to_its_stored_checksum() {
+    let palette = read_town_palette();
+    assert_eq!((palette.colors.len(), palette.names.len()), (33, 33));
+    assert_eq!(palette.ramps.len(), 9);
+    assert!(
+        replay_folder("pack", &palette) > 0,
+        "no recordings in demo/pack"
+    );
 }

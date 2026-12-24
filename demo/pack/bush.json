@@ -1,0 +1,7 @@
+{"key":"bush","title":["Snowy bush","Verschneiter Busch"],"group":"nature","artist":1,"palette":"harbor","foot":[3,20,6],"checksum":"41886f83","create":{"type":"prop","width":26,"height":18,"layers":[{"id":"leaves","name":"leaves"},{"id":"snow","name":"snow"}]},
+"batches":[
+{"label":"Dark leaves in a low mound","ops":[{"op":"rows","layerId":"leaves","x":1,"y":3,"rows":["........jjjj....jj......",".....jjjkkkkjj.jkkj.....","...jjkklkkkkkkjkkkkjj...","..jkklmkkjkkllkkkjkkkj..",".jklllkkjjkllmkkjjkkkj..","jkklkkkjjkkklkkjjkkjkkj.","jklkkjjkkklkkkjkklkkkjj.","jkkkjkklllkkjjjklmlkjjj.",".jkjkklmlkjjkkjkllkkjj..",".jjjkkklkjjkkkjjkkkjjj..","..jj1jkkjj1jkkj1jkj1j...","...1jj1jj1jjj11jjj11....","....1..11..111..11......"],"mode":"over"}]},
+{"label":"Bare twigs poking through","ops":[{"op":"rows","layerId":"leaves","x":0,"y":0,"rows":["..........n...............","..o.......on..............","...o.......n..........o...","....n...................o.","........................n."],"mode":"over"}]},
+{"label":"Snow settled on the crown","ops":[{"op":"rows","layerId":"snow","x":2,"y":1,"rows":["......3333...........","....33777733....33...","...3777776663.337733.","..377766666553776663.","..37666555554.3665554","...4455..44....4554..",".....4..........4...."],"mode":"over"}]},
+{"label":"A skirt of snow at the roots","ops":[{"op":"rows","layerId":"snow","x":1,"y":14,"rows":["..77.................7..",".7766.....77......776665","776665..7766655..7766555","555555555555555555555555"],"mode":"over"}]}
+]}

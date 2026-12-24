@@ -1,0 +1,6 @@
+{"key":"dry-grass","title":["Dry grass","Trockenes Gras"],"group":"nature","artist":1,"palette":"harbor","foot":[2,12,4],"checksum":"4f9b2ee3","create":{"type":"prop","width":16,"height":14,"layers":[{"id":"blades","name":"blades"},{"id":"snow","name":"snow"}]},
+"batches":[
+{"label":"Straw-colored blades","ops":[{"op":"rows","layerId":"blades","x":0,"y":0,"rows":[".......q........","..q....p...q....","...q...pq..p..q.","q..p..qp...p.q..",".p..q.pp..qp.p..",".qp.p.pq..p.qp.q","..pqp.pp.qp.p.q.","..opp.pq.p.qpqp.","...opqppqp.pqp..","...oopopppqppo..","....ooopoopoo..."],"mode":"over"}]},
+{"label":"Seed heads","ops":[{"op":"pixels","layerId":"blades","points":[[7,0,24],[2,1,24],[11,1,16],[14,2,24],[0,3,16]]}]},
+{"label":"A cushion of snow at the base","ops":[{"op":"rows","layerId":"snow","x":0,"y":9,"rows":[".......77.......","...77.7666..77..","..7666666667766.",".76666666666666.","5555555555555555"],"mode":"over"}]}
+]}
