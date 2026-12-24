@@ -21,14 +21,14 @@
     <header class="bar">
       <a class="brand" href="#game" aria-label="Pixelator"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span>pixelator<span class="brand-dot">.</span></span></a>
       <nav class="bar-links" id="menu" popover aria-label="Pixelator">
-        <a href="#about" data-t="navAbout">What it is</a>
-        <a href="#studio" data-t="navStudio">How it was drawn</a>
-        <a href="#horses" data-t="navHorses">Horse Benchmark</a>
-        <a href="#connect" data-t="navConnect">Get Pixelator</a>
+        <a href="#about" data-t="navAbout">About</a>
+        <a href="#studio" data-t="navStudio">Drawing</a>
+        <a href="#horses" data-t="navHorses">Benchmark</a>
+        <a href="#connect" data-t="navConnect">Download</a>
         <a class="menu-only" href="https://github.com/ermancekic/Pixelator">GitHub</a>
       </nav>
       <div class="bar-actions">
-        <button class="icon-button" id="sound" type="button" aria-pressed="false" aria-label="Mute sound"></button>
+        <button class="icon-button" id="sound" type="button" aria-pressed="false" aria-label="Mute"></button>
         <div class="segmented" id="language" role="group" aria-label="Language">
           <button type="button" data-lang="en" aria-pressed="true">EN</button>
           <button type="button" data-lang="de" aria-pressed="false">DE</button>
@@ -44,12 +44,12 @@
         <h2 class="visually-hidden">Paint It Back</h2>
 
         <div class="title-panel" id="title-panel">
-          <h1 data-t="offer">A pixel art editor your AI agents can draw with</h1>
+          <h1 data-t="offer">Pixel art editor for AI agents</h1>
           <div class="title-side">
-            <p data-t="tagline">AI agents drew every pixel of this game through Pixelator. Your browser redraws it from their recorded strokes.</p>
+            <p data-t="tagline">AI agents drew this whole game.</p>
             <div class="panel-actions">
-              <button class="button primary large" id="play" type="button"><span data-t="play">Play the game</span></button>
-              <a class="button large" href="#connect" data-t="navConnect">Get Pixelator</a>
+              <button class="button primary large" id="play" type="button"><span data-t="play">Play</span></button>
+              <a class="button large" href="#connect" data-t="navConnect">Download</a>
             </div>
             <div class="title-note">
               <p class="keys"></p>
@@ -61,28 +61,28 @@
         <div class="panel center-panel" id="pause" hidden>
           <h2 data-t="paused">Paused</h2>
           <div class="panel-actions">
-            <button class="button primary large" id="resume" type="button" data-t="resume">Keep painting</button>
-            <button class="button large" id="restart" type="button" data-t="restart">Start over</button>
+            <button class="button primary large" id="resume" type="button" data-t="resume">Resume</button>
+            <button class="button large" id="restart" type="button" data-t="restart">Restart</button>
           </div>
         </div>
 
         <div class="panel center-panel" id="results" hidden>
-          <h2 data-t="won">The world has its color back</h2>
+          <h2 data-t="won">All in color again!</h2>
           <ul class="stars">
-            <li id="star-boss"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.7.9-4.9 4.6 1.2 6.6-5.9-3.2-5.9 3.2 1.2-6.6L2.4 9.5l6.7-.9z"/></svg><span data-t="starBoss">Eraser at peace</span></li>
-            <li id="star-slimes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.7.9-4.9 4.6 1.2 6.6-5.9-3.2-5.9 3.2 1.2-6.6L2.4 9.5l6.7-.9z"/></svg><span data-t="starSlimes">All slimes freed</span></li>
+            <li id="star-boss"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.7.9-4.9 4.6 1.2 6.6-5.9-3.2-5.9 3.2 1.2-6.6L2.4 9.5l6.7-.9z"/></svg><span data-t="starBoss">Eraser</span></li>
+            <li id="star-slimes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.7.9-4.9 4.6 1.2 6.6-5.9-3.2-5.9 3.2 1.2-6.6L2.4 9.5l6.7-.9z"/></svg><span data-t="starSlimes">All slimes</span></li>
             <li id="star-painted"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.7.9-4.9 4.6 1.2 6.6-5.9-3.2-5.9 3.2 1.2-6.6L2.4 9.5l6.7-.9z"/></svg><span data-t="starPainted">60 % painted</span></li>
           </ul>
           <dl class="scores">
-            <div><dt data-t="scorePainted">Painted by you</dt><dd id="score-painted"></dd></div>
-            <div><dt data-t="scoreSlimes">Slimes freed</dt><dd id="score-slimes"></dd></div>
+            <div><dt data-t="scorePainted">Painted</dt><dd id="score-painted"></dd></div>
+            <div><dt data-t="scoreSlimes">Slimes</dt><dd id="score-slimes"></dd></div>
             <div><dt data-t="scorePigments">Pigments</dt><dd id="score-pigments"></dd></div>
             <div><dt data-t="scoreTime">Time</dt><dd id="score-time"></dd></div>
           </dl>
           <p id="best"></p>
           <div class="panel-actions">
-            <button class="button primary large" id="again" type="button" data-t="again">Play again</button>
-            <a class="button large" href="#studio" data-t="seeDrawing">See how it was drawn</a>
+            <button class="button primary large" id="again" type="button" data-t="again">Again</button>
+            <a class="button large" href="#studio" data-t="navStudio">Drawing</a>
           </div>
         </div>
 
@@ -103,19 +103,18 @@
 
       <section class="wide about" id="about">
         <div class="split-head">
-          <h2 data-t="aboutTitle">Your agent draws, you edit the same project</h2>
-          <p data-t="aboutText">Pixelator is free and open source. Claude Code, Codex, Antigravity and other clients connect to its built-in MCP server and draw sprites, tilesets and animations. It runs on your computer, without Aseprite, an account or an API key.</p>
+          <h2 data-t="aboutTitle">Your agent draws, you edit</h2>
+          <p data-t="aboutText">Sprites, tilesets and animations with Claude Code, Codex or any MCP client. Free and open source, runs locally.</p>
         </div>
-        <figure class="editor-shot">
-          <div><img src="../docs/assets/editor.png" width="2160" height="1290" loading="lazy" alt="The Pixelator editor with an animated robot sprite: asset library on the left, drawing tools and canvas in the middle, frames below, palette and layers on the right" /></div>
-          <figcaption data-t="aboutNote">In the editor you draw with layers, selections, dithering, symmetry and shading along the ramps of a palette.</figcaption>
-        </figure>
+        <div class="editor-shot">
+          <img src="../docs/assets/editor.png" width="2160" height="1290" loading="lazy" alt="The Pixelator editor with an animated robot sprite: asset library on the left, drawing tools and canvas in the middle, frames below, palette and layers on the right" />
+        </div>
       </section>
 
       <section class="wide" id="studio">
         <div class="block-head">
-          <h2 data-t="studioTitle">Watch any sprite being drawn</h2>
-          <p data-t="studioText">These are the agents' recorded MCP calls. The engine that powers the editor replays them here, so the game ships without a single image file.</p>
+          <h2 data-t="studioTitle">Watch it being drawn</h2>
+          <p data-t="studioText">Replayed from real MCP calls.</p>
         </div>
         <div class="studio">
           <div class="shelf" id="shelf" role="listbox" aria-label="Assets"></div>
@@ -133,51 +132,47 @@
             <pre class="log-code" id="log-code" role="region" tabindex="0" aria-label="MCP call"></pre>
           </div>
         </div>
-        <div class="studio-notes">
-          <p class="tabular" id="facts"></p>
-          <p data-t="studioNote">An agent has 25 MCP tools to draw, look at the result with zoom and grid, correct it and export it.</p>
-        </div>
+        <p class="tabular studio-facts" id="facts"></p>
       </section>
 
       <section class="block recolor" id="recolor">
         <div class="recolor-view"><canvas id="mirror"></canvas></div>
         <div class="recolor-side">
-          <h2 data-t="recolorTitle">Recolor Dab in all 24 frames</h2>
-          <p data-t="recolorText">Every sprite stores palette indices, not colors. Change a color here and the robot in the game wears it too.</p>
+          <h2 data-t="recolorTitle">Recolor Dab</h2>
+          <p data-t="recolorText">One color changes all 24 frames, in the game too.</p>
           <div class="pots" id="pots"></div>
           <div class="panel-actions">
-            <button class="button primary" id="play-recolored" type="button" data-t="playRecolored">Play with this Dab</button>
-            <button class="button ghost" id="reset-colors" type="button" data-t="resetColors">Reset colors</button>
+            <button class="button primary" id="play-recolored" type="button" data-t="play">Play</button>
+            <button class="button ghost" id="reset-colors" type="button" data-t="reset">Reset</button>
           </div>
         </div>
         <div class="motions" id="motions" role="group" aria-label="Animation"></div>
-        <p class="motions-note" data-t="motionsNote">Pick a motion to play it. Every frame has its own duration, and the editor exports them as GIF or as a sprite sheet with Aseprite JSON.</p>
       </section>
 
       <section class="tiles" id="tiles">
         <div class="block tiles-head">
-          <h2 data-t="tilesTitle">Paint terrain, the matching tiles follow</h2>
-          <p data-t="tilesText">Drag across the scene to add ground, start on ground to remove it.</p>
-          <button class="button" id="terrain-reset" type="button" data-t="tilesReset">Reset terrain</button>
+          <h2 data-t="tilesTitle">Paint terrain, tiles follow</h2>
+          <p data-t="tilesText">Drag to add or remove ground.</p>
+          <button class="button" id="terrain-reset" type="button" data-t="reset">Reset</button>
         </div>
         <div class="terrain"><canvas id="terrain" tabindex="0" role="application"></canvas></div>
         <div class="block tiles-set">
           <figure>
             <div class="tiles-drawn" id="tiles-drawn" aria-hidden="true"></div>
-            <figcaption data-t="tilesDrawn">The agent drew five key tiles.</figcaption>
+            <figcaption data-t="tilesDrawn">5 tiles drawn by the agent.</figcaption>
           </figure>
           <figure>
             <div class="tiles-completed" id="tiles-completed" aria-hidden="true"></div>
-            <figcaption><span data-t="tilesCompleted">Pixelator completed the other 42.</span> <output class="tabular" id="tiles-used"></output></figcaption>
+            <figcaption><span data-t="tilesCompleted">42 added by Pixelator.</span> <output class="tabular" id="tiles-used"></output></figcaption>
           </figure>
-          <p data-t="tilesNote">Tilesets carry collision and terrain, and export to Tiled, Godot and Unity.</p>
+          <p data-t="tilesNote">Exports to Tiled, Godot and Unity.</p>
         </div>
       </section>
 
       <section class="block" id="horses">
         <div class="block-head">
-          <h2 data-t="horsesTitle" data-n="%horse-count%">%horse-count% language models draw the same horse</h2>
-          <p data-t="horsesText">Every model gets the same prompt and draws one 300×300 picture with Pixelator over MCP, at the highest reasoning effort its client offers. No image generator, no imported picture, no code that computes pixels.</p>
+          <h2 data-t="horsesTitle" data-n="%horse-count%">%horse-count% models draw the same horse</h2>
+          <p data-t="horsesText">Same prompt, same canvas, every pixel drawn over MCP.</p>
         </div>
         <div class="horse-room">
           <figure class="horse-stage">
@@ -195,8 +190,8 @@
           <div class="horse-choice">
             <div class="horse-bar">
               <div class="segmented" id="horse-filter" role="group" aria-label="Vendor"><button type="button" data-vendor="" aria-pressed="true" data-t="horsesAll">All</button><!--horse-vendors--></div>
-              <label class="horse-sort"><span data-t="horsesSort">Sort by</span>
-                <select id="horse-sort"><option value="" data-t="horsesFamily">Model family</option><option value="dollars" data-t="horsesCost">API cost</option><option value="minutes" data-t="horsesTime">Time</option></select>
+              <label class="horse-sort"><span data-t="horsesSort">Sort</span>
+                <select id="horse-sort"><option value="" data-t="horsesFamily">Model</option><option value="dollars" data-t="horsesCost">API cost</option><option value="minutes" data-t="horsesTime">Time</option></select>
               </label>
             </div>
             <ul class="horses" id="horse-list">
@@ -204,8 +199,8 @@
             </ul>
           </div>
         </div>
-        <p class="horse-note" data-t="horsesNote">One run per model. API cost is what the run would have cost at the published API prices of its day; the runs themselves used subscriptions.</p>
-        <details class="fold"><summary data-t="horsesTable">All runs as a table</summary>
+        <p class="horse-note" data-t="horsesNote">One run per model. Cost at API list prices.</p>
+        <details class="fold"><summary data-t="horsesTable">All runs</summary>
           <div class="horse-table">
             <table>
               <thead><tr><th>Model</th><th>Vendor</th><th>Client</th><th>Effort</th><th>Time</th><th>API cost</th><th>Batches</th><th>Reviews</th><th>Notes</th></tr></thead>
@@ -215,14 +210,14 @@
             </table>
           </div>
         </details>
-        <details class="fold"><summary data-t="horsesPrompt">The prompt</summary><pre class="horse-prompt"><!--horse-prompt--></pre></details>
-        <p class="horse-note"><a href="https://github.com/ermancekic/Pixelator/blob/main/docs/horse-benchmark.md" data-t="horsesRules">Rules and how to run it yourself</a></p>
+        <details class="fold"><summary data-t="horsesPrompt">Prompt</summary><pre class="horse-prompt"><!--horse-prompt--></pre></details>
+        <p class="horse-note"><a href="https://github.com/ermancekic/Pixelator/blob/main/docs/horse-benchmark.md" data-t="horsesRules">Rules</a></p>
       </section>
 
       <section class="wide connect" id="connect">
         <div class="connect-get">
-          <h2 data-t="connectTitle">Let your own agent draw</h2>
-          <p data-t="connectText">Download Pixelator, unpack it, run "pixelator" and open http://127.0.0.1:4317. Nothing else needs to be installed.</p>
+          <h2 data-t="connectTitle">Let your agent draw</h2>
+          <p data-t="connectText">Unpack, run "pixelator", open http://127.0.0.1:4317.</p>
           <div class="downloads" id="downloads">
             <a class="button" href="https://github.com/ermancekic/Pixelator/releases/latest/download/pixelator-windows-x64.zip">Windows</a>
             <a class="button" href="https://github.com/ermancekic/Pixelator/releases/latest/download/pixelator-macos-arm64.tar.gz">macOS, Apple silicon</a>
@@ -230,25 +225,25 @@
             <a class="button" href="https://github.com/ermancekic/Pixelator/releases/latest/download/pixelator-linux-x64.tar.gz">Linux x64</a>
             <a class="button" href="https://github.com/ermancekic/Pixelator/releases/latest/download/pixelator-linux-arm64.tar.gz">Linux ARM</a>
           </div>
-          <p class="needs" data-t="needs">macOS blocks the unsigned program at first; the README.txt inside says how to allow it.</p>
-          <p class="needs"><a href="https://github.com/ermancekic/Pixelator#start" data-t="fromSource">Build it from source</a></p>
+          <p class="needs" data-t="needs">macOS blocks it at first: see README.txt.</p>
+          <p class="needs"><a href="https://github.com/ermancekic/Pixelator#start" data-t="fromSource">Build from source</a></p>
         </div>
         <div class="connect-use">
           <div class="connect-client">
-            <h3 data-t="step2">Connect your agent</h3>
+            <h3 data-t="step2">Connect</h3>
             <div class="segmented" id="clients" role="group" aria-label="MCP client"><button type="button" data-client="claude" aria-pressed="true">Claude Code</button><button type="button" data-client="codex" aria-pressed="false">Codex</button><button type="button" data-client="antigravity" aria-pressed="false">Antigravity</button></div>
           </div>
           <div data-client-panel="claude"><div class="code"><pre>claude mcp add <span>--transport http</span> pixelator <span>http://127.0.0.1:4317/mcp</span> <span>--scope user</span></pre><button class="button small" type="button" data-copy data-t="copy">Copy</button></div></div>
           <div data-client-panel="codex" hidden><div class="code"><pre>codex mcp add pixelator <span>--url http://127.0.0.1:4317/mcp</span></pre><button class="button small" type="button" data-copy data-t="copy">Copy</button></div></div>
-          <div data-client-panel="antigravity" hidden><div class="code"><pre>{ "mcpServers": { "pixelator": { "serverUrl": "http://127.0.0.1:4317/mcp" } } }</pre><button class="button small" type="button" data-copy data-t="copy">Copy</button></div><p class="needs" data-t="antigravity">Add it under MCP Servers → Manage MCP Servers → View raw config and keep your existing servers.</p></div>
-          <h3 data-t="step3">Ask for art</h3>
-          <div class="code"><pre data-t="prompt">Use Pixelator to draw a 32×32 fox knight with a four-frame idle animation.</pre><button class="button small" type="button" data-copy data-t="copy">Copy</button></div>
-          <p class="needs"><a href="https://github.com/ermancekic/Pixelator/blob/main/docs/mcp.md" data-t="docs">MCP documentation</a></p>
+          <div data-client-panel="antigravity" hidden><div class="code"><pre>{ "mcpServers": { "pixelator": { "serverUrl": "http://127.0.0.1:4317/mcp" } } }</pre><button class="button small" type="button" data-copy data-t="copy">Copy</button></div><p class="needs" data-t="antigravity">MCP Servers → Manage MCP Servers → View raw config. Keep your existing servers.</p></div>
+          <h3 data-t="step3">Draw</h3>
+          <div class="code"><pre data-t="prompt">Use Pixelator to draw a 32×32 fox knight with an idle animation.</pre><button class="button small" type="button" data-copy data-t="copy">Copy</button></div>
+          <p class="needs"><a href="https://github.com/ermancekic/Pixelator/blob/main/docs/mcp.md" data-t="docs">MCP docs</a></p>
         </div>
       </section>
 
       <section class="block faq" id="faq">
-        <h2 data-t="faqTitle">Questions</h2>
+        <h2 data-t="faqTitle">FAQ</h2>
         <div>
           <!--faq-->
         </div>
@@ -259,10 +254,10 @@
       <div class="closing"><canvas id="closing" aria-hidden="true"></canvas></div>
       <div class="foot">
         <span class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span>pixelator<span class="brand-dot">.</span></span></span>
-        <span data-t="license">Open source under the MIT License</span>
-        <a href="https://github.com/ermancekic/Pixelator/tree/main/demo" data-t="source">Source of this page</a>
-        <a href="https://github.com/ermancekic/Pixelator/blob/main/docs/mcp.md" data-t="docs">MCP documentation</a>
-        <a href="#game" data-t="backToGame">Back to the game</a>
+        <span data-t="license">MIT License</span>
+        <a href="https://github.com/ermancekic/Pixelator/tree/main/demo" data-t="source">Source</a>
+        <a href="https://github.com/ermancekic/Pixelator/blob/main/docs/mcp.md" data-t="docs">MCP docs</a>
+        <a href="#game" data-t="backToGame">Game</a>
       </div>
     </footer>
     <script type="module" src="./src/main.ts"></script>

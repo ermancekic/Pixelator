@@ -57,36 +57,12 @@ export function horseRuns(markdown: string): HorseRun[] {
 /** The prompt every model got. */
 export const horsePrompt = (markdown: string) => /```text\n([\s\S]*?)\n```/.exec(markdown)![1];
 
-/** Questions people and agents ask before they pick a tool. The page shows them and the structured data repeats them. */
+/** Questions the rest of the page leaves open. The page shows them and the structured data repeats them. */
 export const FAQ: [question: string, answer: string][] = [
-  [
-    'What is Pixelator?',
-    'Pixelator is an open-source pixel art editor with a built-in MCP server. AI agents and people draw in the same projects: sprites, tilesets, animations and backgrounds.',
-  ],
-  [
-    'Which AI agents can use it?',
-    'Any client that speaks the Model Context Protocol over HTTP or stdio. There are setup guides for Claude Code, Codex and Antigravity.',
-  ],
-  [
-    'Is it an image generator?',
-    'No. Pixelator contains no image model. The agent places pixels with drawing operations such as rows, shapes, curves, fills and gradients, looks at the result and corrects it. Every step is a revision you can restore.',
-  ],
-  [
-    'Do I need Aseprite, an account or an API key?',
-    'No. Pixelator is an editor of its own, runs on your computer and is free under the MIT license. You only need an AI agent if you want one to draw.',
-  ],
-  [
-    'What can it export?',
-    'PNG, animated GIF, sprite sheets with Aseprite-compatible JSON, tilesets for Tiled, Godot and Unity, and palettes as GPL, PAL or HEX.',
-  ],
-  [
-    'Does an agent need the editor open?',
-    'No. Started with "stdio", Pixelator works headless: the agent draws without the editor, an open port or Node.js, and you can open the result in the editor later.',
-  ],
-  [
-    'How do I install Pixelator?',
-    'Download the release for Windows, macOS or Linux from GitHub, unpack it and run "pixelator". You need Rust and Node.js only to build it yourself.',
-  ],
+  ['Is it an image generator?', 'No. The agent draws with tools, looks at the result and corrects it.'],
+  ['Do I need an account or API key?', 'No, and no Aseprite either.'],
+  ['What can it export?', 'PNG, GIF, sprite sheets with Aseprite JSON, tilesets for Tiled, Godot and Unity, palettes.'],
+  ['Must the editor be open?', 'No. With "pixelator stdio" the agent draws without it.'],
 ];
 
 const SITE = 'https://ermancekic.github.io/Pixelator/';
