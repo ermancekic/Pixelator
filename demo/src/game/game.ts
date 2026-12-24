@@ -84,6 +84,8 @@ interface Note {
 export const CHARGE = 24;
 export const RAINBOW = 6;
 /** Paint that matches each slime's own color. */
+/** Rows of earth that stay visible above the offer on the title. */
+const CRUST = 24;
 const SLIME_PAINT = [3, 0, 1, 2, 4];
 const RUN = 138;
 const GRAVITY = 900;
@@ -162,6 +164,8 @@ export class Game {
   private wipe = -1;
   banner = { text: '', time: 9 };
   lang: 'en' | 'de' = 'en';
+  /** CSS pixels at the lower edge of the title that the page covers with its offer. */
+  titleRoom = 200;
   onWin: (results: Results) => void = () => {};
   /** False while the intro still paints the scene that small props belong to. */
   dressed = false;
@@ -262,16 +266,13 @@ export class Game {
     this.say(this.lang === 'de' ? 'MAL ALLES BUNT!' : 'PAINT IT BACK!');
   }
 
-  /** Earth below the horizon. Upright phones show more of it: the title panel and later the buttons lie there, not over Dab. */
+  /** Earth below the horizon. On the title it reaches down to the offer of the page; on upright phones the buttons lie on it later, not over Dab. */
   get below(): number {
-    const { width, height } = this.renderer;
-    return height < width
-      ? BELOW
-      : this.mode === 'title' || this.mode === 'intro'
-        ? Math.round((208 * Math.min(devicePixelRatio || 1, 3)) / this.renderer.scale)
-        : this.mode === 'win'
-          ? 96
-          : clamp(Math.round(height * 0.36), BELOW, 230);
+    const { width, height, scale } = this.renderer;
+    if (this.mode === 'title' || this.mode === 'intro')
+      return Math.round((this.titleRoom * Math.min(devicePixelRatio || 1, 3)) / scale) + CRUST;
+    if (height < width) return BELOW;
+    return this.mode === 'win' ? 96 : clamp(Math.round(height * 0.36), BELOW, 230);
   }
 
   title(): void {

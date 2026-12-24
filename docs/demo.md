@@ -15,6 +15,9 @@ npm run demo:publish   # puts main online
 | `demo/src/gl/` | WebGL 2 renderer: palette lookup, paint mask, water, light |
 | `demo/src/game/` | Level, physics, enemies, boss, intro and sound |
 | `demo/src/studio.ts` | The drawing replay below the game |
+| `demo/src/dab.ts` | Recoloring and the strip of all frames |
+| `demo/src/terrain.ts` | The scene where visitors paint ground and `web/core/tiles.ts` picks the tiles |
+| `demo/src/scene.ts`, `demo/src/closing.ts` | Scenes on a 2D canvas outside the game, and the one at the end of the page |
 | `demo/prerender.ts` | Writes the horse gallery, the questions and the structured data into the HTML, so search engines and agents read them without running scripts |
 | `demo/public/llms.txt` | Short description of Pixelator for language models |
 

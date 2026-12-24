@@ -8,13 +8,17 @@ import { Game, type Results } from './game/game';
 import { Input } from './game/input';
 import { Intro, PAINT_ORDER } from './game/intro';
 import { ROWS, TILE, WATER_Y, autotile, buildLevel } from './game/level';
-import { HERO_DEFAULT, type HeroColors, ROW, palettes } from './game/looks';
 import { Type } from './game/scenery';
+import { Closing } from './closing';
+import { wireConnect } from './connect';
+import { Dab } from './dab';
 import { Renderer } from './gl/renderer';
 import { ICONS } from './icons';
 import { wireHorses } from './horses';
 import { firstLanguage, language, onLanguage, setLanguage, t } from './i18n';
-import { Studio, paintImage, toImage } from './studio';
+import { Pictures, ditherStrip } from './scene';
+import { Studio } from './studio';
+import { Terrain } from './terrain';
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const stage = byId('game');
@@ -24,24 +28,10 @@ const studio = new Studio();
 const arts = new Map<string, Art>();
 const total = Object.keys(RECORDINGS).length;
 
-// ---- Hero colors -------------------------------------------------------------------------------------------------------
-
-const saved = (() => {
-  try {
-    return JSON.parse(localStorage.getItem('paint-it-back.dab') ?? '{}') as Partial<HeroColors>;
-  } catch {
-    return {};
-  }
-})();
-const hero: HeroColors = { ...HERO_DEFAULT, ...saved };
-const SWATCHES: Record<keyof HeroColors, string[]> = {
-  shell: [HERO_DEFAULT.shell, '#e0b04a', '#58b8a0', '#d9708f', '#5a5f86'],
-  boots: [HERO_DEFAULT.boots, '#c23a63', '#3a93e0', '#2ea35f', '#8a55c8'],
-  screen: [HERO_DEFAULT.screen, '#3a1640', '#123f45', '#4a1f1a', '#1c1c2c'],
-  eyes: [HERO_DEFAULT.eyes, '#ffc94f', '#7ed04f', '#ff8fa8', '#f3f6ff'],
-};
-let rows = palettes(hero);
-const rgb = (row: string[]) => row.map(hex => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16)));
+const pictures = new Pictures(arts);
+const dab = new Dab(calm, rows => game?.renderer.uploadPalettes(rows));
+const terrain = new Terrain(pictures, calm);
+const closing = new Closing(pictures, () => dab.rows, calm);
 
 // ---- Game --------------------------------------------------------------------------------------------------------------
 
@@ -58,7 +48,7 @@ try {
     height: ROWS * TILE,
     water: WATER_Y,
   });
-  renderer.uploadPalettes(rows);
+  renderer.uploadPalettes(dab.rows);
   renderer.fillMask(1);
   const input = new Input(renderer.canvas, stage.querySelector('.touch')!);
   game = new Game(renderer, new Atlas(renderer), audio, input, blankLevel, calm);
@@ -104,8 +94,9 @@ function play(): void {
   intro?.skip();
   game.start(buildLevel());
   game.ready();
+  // Before the mode: on a phone the running game leaves the flow of the page, and the page would stay where it was.
+  scrollTo({ top: 0, behavior: 'instant' });
   setMode('play');
-  stage.scrollIntoView({ behavior: 'instant' });
   byId('screen').focus({ preventScroll: true });
 }
 function pause(): void {
@@ -166,7 +157,7 @@ function logCall(key: string, step: { label: string; op: string }): void {
   line.append(tool, ' ', asset, ' ', step.label);
   const list = byId('calls');
   list.append(line);
-  while (list.children.length > 5) list.firstElementChild!.remove();
+  while (list.children.length > 2) list.firstElementChild!.remove();
 }
 
 byId('play').addEventListener('click', play);
@@ -225,108 +216,32 @@ for (const button of document.querySelectorAll<HTMLElement>('#language [data-lan
     setLanguage(button.dataset.lang as 'en' | 'de');
     if (wantsPlay) progress();
   });
-for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]'))
-  button.addEventListener('click', async () => {
-    const text = button.parentElement!.querySelector('pre')!.textContent!;
-    try {
-      await navigator.clipboard.writeText(text);
-      button.textContent = t('copied');
-      setTimeout(() => setLanguage(language()), 1400);
-    } catch {
-      getSelection()?.selectAllChildren(button.parentElement!.querySelector('pre')!);
-    }
-  });
 
-// ---- Recoloring --------------------------------------------------------------------------------------------------------
+// ---- Page --------------------------------------------------------------------------------------------------------------
 
-const PARTS = ['shell', 'boots', 'screen', 'eyes'] as const;
-const pots = byId('pots');
-function recolor(part: keyof HeroColors, color: string): void {
-  hero[part] = color;
-  localStorage.setItem('paint-it-back.dab', JSON.stringify(hero));
-  rows = palettes(hero);
-  game?.renderer.uploadPalettes(rows);
-  showPots();
-}
-function showPots(): void {
-  for (const input of pots.querySelectorAll<HTMLInputElement>('input'))
-    input.value = hero[input.dataset.part as keyof HeroColors];
-  for (const swatch of pots.querySelectorAll<HTMLElement>('.swatch'))
-    swatch.setAttribute('aria-pressed', String(hero[swatch.dataset.part as keyof HeroColors] === swatch.dataset.color));
-}
-for (const part of PARTS) {
-  const row = document.createElement('div');
-  row.className = 'pot';
-  const label = document.createElement('label');
-  label.htmlFor = 'pot-' + part;
-  onLanguage(() => {
-    label.textContent = t(part);
-  });
-  const swatches = document.createElement('div');
-  swatches.className = 'swatches';
-  for (const color of SWATCHES[part]) {
-    const swatch = document.createElement('button');
-    swatch.type = 'button';
-    swatch.className = 'swatch';
-    swatch.dataset.part = part;
-    swatch.dataset.color = color;
-    swatch.style.setProperty('--swatch', color);
-    swatch.setAttribute('aria-label', color);
-    swatch.addEventListener('click', () => recolor(part, color));
-    swatches.append(swatch);
-  }
-  const input = document.createElement('input');
-  input.type = 'color';
-  input.id = 'pot-' + part;
-  input.dataset.part = part;
-  input.addEventListener('input', () => recolor(part, input.value));
-  swatches.append(input);
-  row.append(label, swatches);
-  pots.append(row);
-}
-byId('reset-colors').addEventListener('click', () => {
-  Object.assign(hero, HERO_DEFAULT);
-  recolor('shell', HERO_DEFAULT.shell);
+const menu = byId('menu');
+byId('menu-button').innerHTML = ICONS.menu;
+menu.addEventListener('click', event => {
+  if ((event.target as HTMLElement).closest('a') && menu.matches(':popover-open')) menu.hidePopover();
 });
-let mirrorSeen = false;
-new IntersectionObserver(([entry]) => {
-  mirrorSeen = entry.isIntersecting;
-}).observe(byId('recolor'));
-function drawMirror(time: number): void {
-  const art = arts.get('dab');
-  if (!mirrorSeen || !art) return;
-  const canvas = byId<HTMLCanvasElement>('mirror');
-  const ratio = Math.min(devicePixelRatio || 1, 2);
-  const width = Math.round(canvas.clientWidth * ratio);
-  const height = Math.round(canvas.clientHeight * ratio);
-  if (!width) return;
-  if (canvas.width !== width || canvas.height !== height) {
-    canvas.width = width;
-    canvas.height = height;
-  }
-  const context = canvas.getContext('2d')!;
-  context.clearRect(0, 0, width, height);
-  const scale = Math.max(1, Math.floor(Math.min(width / 60, height / 52)));
-  const tag = ['idle', 'run', 'swing', 'cheer'][Math.floor(time / 2.4) % 4];
-  const range = art.tags.find(item => item.name === tag)!;
-  let length = 0;
-  for (let i = range.from; i <= range.to; i++) length += art.frames[i].ms;
-  let at = (time * 1000) % length;
-  let frame = range.from;
-  while (frame < range.to && at >= art.frames[frame].ms) {
-    at -= art.frames[frame].ms;
-    frame++;
-  }
-  paintImage(
-    context,
-    toImage(art.frames[frame].groups.all, art.width, art.height, rgb(rows[ROW.hero + (Math.floor(time / 2.4) % 5)])),
-    Math.round((width - 56 * scale) / 2),
-    Math.round((height - 48 * scale) / 2),
-    scale,
-  );
-}
-
+const root = document.documentElement.style;
+root.setProperty(
+  '--dither',
+  ditherStrip(getComputedStyle(document.documentElement).getPropertyValue('--surface-base')),
+);
+/** The dither below the scene uses squares as large as the scene's own pixels. */
+const showPixel = () => {
+  if (game) root.setProperty('--pixel', `${game.renderer.scale / Math.min(devicePixelRatio || 1, 3)}px`);
+};
+showPixel();
+// The scene keeps its ground above the offer, however tall the words get.
+new ResizeObserver(([entry]) => {
+  if (!game) return;
+  game.titleRoom = (entry.target as HTMLElement).offsetHeight;
+  if (game.mode === 'title' || game.mode === 'intro') game.snapCamera();
+}).observe(byId('title-panel'));
 wireHorses();
+wireConnect();
 
 // ---- Start -------------------------------------------------------------------------------------------------------------
 
@@ -335,6 +250,7 @@ onLanguage(() => {
   showSound();
   writeResults();
   byId('pause-button').setAttribute('aria-label', t('pause'));
+  byId('menu-button').setAttribute('aria-label', t('menu'));
   facts();
 });
 function facts(): void {
@@ -349,12 +265,14 @@ function facts(): void {
   });
 }
 setLanguage(firstLanguage());
-showPots();
 
 loadArt(calm ? [] : PAINT_ORDER.map(([key]) => key), 34, art => {
   arts.set(art.key, art);
   loaded++;
   studio.add(art);
+  if (art.key === 'dab') dab.add(art);
+  terrain.refresh();
+  closing.refresh();
   if (game) {
     const hidden = intro!.offer(art);
     game.atlas.add(art, hidden);
@@ -384,16 +302,15 @@ function frame(now: number): void {
   // The rest of the page rests while the game runs, on phones it even lies unseen behind it.
   if (game?.mode !== 'play') {
     studio.update(dt);
-    drawMirror(now / 1000);
+    dab.update(now / 1000);
+    terrain.update(dt);
+    closing.update(dt);
   }
   if (!game || !seen) return;
   if (game.renderer.resize()) {
     game.snapCamera();
+    showPixel();
   }
-  stage.style.setProperty(
-    '--ground',
-    `${((game.renderer.height - game.below) * game.renderer.scale) / Math.min(devicePixelRatio || 1, 3)}px`,
-  );
   intro!.update(dt);
   game.input.poll();
   if (game.mode === 'title' && !wiped && game.atlas.has('eraser')) {

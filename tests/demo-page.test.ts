@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { horsePrompt, horseRuns } from '../demo/prerender';
+import { FAQ, horsePrompt, horseRuns } from '../demo/prerender';
+import { DE } from '../demo/src/i18n';
 
 const docs = new URL('../docs/', import.meta.url);
 const runs = horseRuns(readFileSync(new URL('horse-benchmark-results.md', docs), 'utf8').replace(/\r\n/g, '\n'));
@@ -31,4 +32,11 @@ it('llms.txt only links to files that exist', () => {
   );
   expect(paths.length).toBeGreaterThan(5);
   for (const path of paths) expect(existsSync(new URL(`../${path}`, import.meta.url)), path).toBe(true);
+});
+
+it('has a German version of every text on the page, and none that is not on it', () => {
+  const page = readFileSync(new URL('../demo/index.html', import.meta.url), 'utf8');
+  const keys = [...page.matchAll(/data-t="(\w+)"/g)].map(match => match[1]);
+  const questions = FAQ.flatMap((_, index) => [`faq${index + 1}q`, `faq${index + 1}a`]);
+  expect(Object.keys(DE).sort()).toEqual([...new Set([...keys, ...questions])].sort());
 });

@@ -146,7 +146,7 @@ function structuredData(runs: HorseRun[]): string {
 }
 
 const card = (run: HorseRun) =>
-  `<li class="horse" data-vendor="${escape(run.vendor)}" data-minutes="${run.minutes}" data-dollars="${run.dollars}"><button type="button"><img src="../docs/assets/horse-benchmark/${run.model}.png" width="300" height="300" loading="lazy" alt="Pixel art horse drawn by ${escape(run.model)}" /><strong>${escape(run.model)}</strong><span>${run.minutes} min, ${escape(run.cost)}</span></button></li>`;
+  `<li class="horse" data-vendor="${escape(run.vendor)}" data-minutes="${run.minutes}" data-dollars="${run.dollars}"><button type="button"><img src="../docs/assets/horse-benchmark/${run.model}.png" width="300" height="300" loading="lazy" alt="Pixel art horse drawn by ${escape(run.model)}" /><strong>${escape(run.model)}</strong><span class="cost">${escape(run.cost)}</span><span class="time">${run.minutes} min</span></button></li>`;
 const row = (run: HorseRun) =>
   `<tr>${[run.model, run.vendor, run.client, run.effort, run.time, run.cost, run.batches, run.reviews, run.notes].map(cell => `<td>${escape(cell)}</td>`).join('')}</tr>`;
 
@@ -161,6 +161,7 @@ export function prerender(): Plugin {
         const parts: Record<string, string> = {
           'structured-data': structuredData(runs),
           'horse-count': String(runs.length),
+          'horse-first': escape(runs[0].model),
           'horse-cards': runs.map(card).join('\n            '),
           'horse-rows': runs.map(row).join('\n                '),
           'horse-prompt': escape(horsePrompt(doc('horse-benchmark.md'))),
