@@ -12,6 +12,7 @@ import { Type } from './game/scenery';
 import { Closing } from './closing';
 import { wireConnect } from './connect';
 import { Dab } from './dab';
+import { takeScreen } from './fullscreen';
 import { Renderer } from './gl/renderer';
 import { ICONS } from './icons';
 import { wireHorses } from './horses';
@@ -90,12 +91,16 @@ function fail(reason: 'noWebgl' | 'lost' | 'failed'): void {
   });
 }
 
+/** Gives back the screen that the running game takes on a phone. */
+let giveBack = () => {};
 function setMode(mode: 'intro' | 'title' | 'play' | 'pause' | 'win' | 'failed'): void {
   stage.dataset.mode = mode;
   byId('pause').hidden = mode !== 'pause';
   byId('results').hidden = mode !== 'win';
   if (game) game.input.active = mode === 'play';
   document.body.classList.toggle('playing', mode === 'play');
+  giveBack();
+  if (mode === 'play') giveBack = takeScreen(stage);
 }
 
 function play(): void {
