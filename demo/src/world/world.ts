@@ -1,5 +1,6 @@
 import type { Art } from '../art/worker';
 import { paintImage, rgb, toImage } from '../art/picture';
+import { takeScreen } from '../fullscreen';
 import { language, onLanguage, t } from '../i18n';
 import { ICONS } from '../icons';
 import { onSight } from '../sight';
@@ -104,6 +105,8 @@ export class World {
   private grounded = false;
   /** How far the frost is, 0 to 1. With reduced motion there is none, and the style sheet fades the town in. */
   private frost: number;
+  /** Gives back the screen that walking takes on a phone. */
+  private giveBack = () => {};
   private readonly keys = new Set<string>();
   private hovered: Thing | null = null;
   /** What the caption says; null has it written again. */
@@ -425,6 +428,7 @@ export class World {
     town.moving.push(...town.guests);
     this.view.dataset.mode = 'walk';
     document.body.classList.add('walking');
+    this.giveBack = takeScreen(this.view);
     byId('world-leave').hidden = false;
     this.canvas.focus({ preventScroll: true });
     this.view.scrollIntoView({ block: 'center', behavior: this.calm ? 'instant' : 'smooth' });
@@ -439,6 +443,7 @@ export class World {
     this.walker = null;
     this.view.dataset.mode = 'tour';
     document.body.classList.remove('walking');
+    this.giveBack();
     byId('world-leave').hidden = true;
   }
 
@@ -446,7 +451,8 @@ export class World {
   private point(event: PointerEvent): [number, number] {
     const { camera, renderer } = this;
     const box = this.canvas.getBoundingClientRect();
-    const unit = renderer?.unit ?? 1;
+    // On a zoomed page a full screen is smaller than its own pixels say.
+    const unit = ((renderer?.unit ?? 1) * box.width) / this.canvas.clientWidth;
     return [camera.left + (event.clientX - box.left) / unit, camera.top + (event.clientY - box.top) / unit];
   }
   private wirePointer(): void {

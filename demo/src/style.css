@@ -69,7 +69,7 @@ body { background: var(--surface-base); overflow-x: clip; }
 @media (pointer: coarse) {
   /* On a phone the running game takes the whole screen, and the thumbs rest on the earth below the action. */
   .playing { overflow: hidden; }
-  .playing .stage { position: fixed; inset: 0; z-index: 30; height: 100dvh; min-height: 0; touch-action: none; overscroll-behavior: none; }
+  .playing .stage { position: fixed; inset: 0; z-index: 30; height: 100dvh; min-height: 0; touch-action: none; overscroll-behavior: none; transform-origin: 0 0; }
   .stage[data-mode='play'] .touch { position: absolute; inset: auto 0 0; display: flex; justify-content: space-between; align-items: end; padding: 0 max(18px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); pointer-events: none; }
   .touch-move, .touch-act { display: flex; gap: 12px; }
   .touch-act { align-items: end; }
@@ -210,7 +210,7 @@ figcaption, .tiles-set > p, .studio-facts { font-size: var(--text-md); line-heig
 @media (pointer: coarse) {
   /* Walking takes the whole screen; a finger anywhere on it leads the way. */
   .walking { overflow: hidden; }
-  .walking .world-view { position: fixed; inset: 0; z-index: 30; height: 100dvh; }
+  .walking .world-view { position: fixed; inset: 0; z-index: 30; height: 100dvh; transform-origin: 0 0; }
   .walking #town { touch-action: none; }
 }
 

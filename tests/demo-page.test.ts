@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { ARTISTS } from '../demo/pack';
 import { FAQ, horsePrompt, horseRuns } from '../demo/prerender';
+import { takeScreen } from '../demo/src/fullscreen';
 import { DE } from '../demo/src/i18n';
 import { onSight } from '../demo/src/sight';
 
@@ -41,6 +42,35 @@ it('believes the last of several reports about what is in view', () => {
   report([{ isIntersecting: false }, { isIntersecting: true }]);
   vi.unstubAllGlobals();
   expect(visible).toBe(true);
+});
+
+it('lets no tap zoom into a full screen, and fits it into a page that is zoomed in already', () => {
+  let button = false;
+  const scene = Object.assign(new EventTarget(), {
+    style: { transform: '' },
+    closest: () => (button ? {} : null),
+  });
+  const view = Object.assign(new EventTarget(), { scale: 2, offsetLeft: 30, offsetTop: 40 });
+  vi.stubGlobal('visualViewport', view);
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  const giveBack = takeScreen(scene as unknown as HTMLElement);
+  vi.unstubAllGlobals();
+  /** Whether the browser may still do something with a touch. */
+  const free = () => scene.dispatchEvent(new Event('touchstart', { cancelable: true }));
+  expect(free()).toBe(false);
+  button = true;
+  expect(free()).toBe(true);
+  button = false;
+  expect(scene.style.transform).toBe('translate(30px, 40px) scale(0.5)');
+  view.scale = 1;
+  view.dispatchEvent(new Event('resize'));
+  expect(scene.style.transform).toBe('');
+  view.scale = 4;
+  view.dispatchEvent(new Event('scroll'));
+  expect(scene.style.transform).toBe('translate(30px, 40px) scale(0.25)');
+  giveBack();
+  expect(scene.style.transform).toBe('');
+  expect(free()).toBe(true);
 });
 
 it('llms.txt only links to files that exist', () => {
