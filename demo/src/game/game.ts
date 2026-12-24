@@ -5,7 +5,7 @@ import type { Audio } from './audio';
 import { Boss } from './boss';
 import { type Enemy, spawnEnemy, stepEnemy } from './enemies';
 import type { Input } from './input';
-import { logoPlace } from './intro';
+import { PAINT_ORDER, logoPlace } from './intro';
 import { BASE, BELOW, type Level, ROWS, TILE, WATER_Y, autotile, hash } from './level';
 import { ROW } from './looks';
 import { drawBackdrop, drawBubble, drawHud, Type } from './scenery';
@@ -1174,6 +1174,11 @@ export class Game {
     const cx = Math.round(this.camX) + shakeX;
     const cy = Math.round(this.camY) + shakeY;
     const seen = (x: number, margin = 80) => x > cx - margin && x < cx + width + margin;
+    // Until the title takes over, only what the intro paints is there.
+    const staged = (key: string, x: number, margin?: number) =>
+      seen(x, margin) && (this.dressed || PAINT_ORDER.some(([painted]) => painted === key));
+    // It paints the first frame of each.
+    const still = this.mode === 'intro';
     for (const disc of this.discs) {
       const t = Math.min(1, disc.time / disc.length);
       renderer.disc(disc.x, disc.y, disc.radius * (1 - (1 - t) ** 3), disc.seed, disc.erase);
@@ -1184,7 +1189,7 @@ export class Game {
     if (this.dressed || this.grounded) renderer.rect(0, WATER_Y - cy, width, height, 23, { paint: Paint.Water });
     const props = (behind: boolean) => {
       for (const item of level.props)
-        if (item.behind === behind && seen(item.x) && (this.dressed || STAGE_PROPS.has(item.key))) {
+        if (item.behind === behind && staged(item.key, item.x)) {
           const frame = item.key === 'easel' ? (this.mode === 'win' || this.boss?.beaten ? 1 : 0) : item.frame;
           atlas.stand(item.key, frame, item.x - cx, item.y - cy + (item.key === 'flora' ? 0 : 1), item.flip, {
             sway: item.sway
@@ -1197,14 +1202,14 @@ export class Game {
     // A sparkle now and then marks what waits for paint or a visit.
     const beckon = (x: number, y: number) => {
       const t = (this.time * 0.9 + x * 0.013) % 1.5;
-      if (t < 0.3)
+      if (this.dressed && t < 0.3)
         atlas.draw('spark', atlas.frameAt('spark', 'twinkle', t, false), x - 8 - cx, y - 8 - cy, false, {
           paint: Paint.Always,
         });
     };
     props(true);
     for (const jar of level.jars)
-      if (seen(jar.x)) {
+      if (staged('jar', jar.x)) {
         const since = this.time - jar.lit;
         const frame = !jar.lit
           ? 0
@@ -1217,7 +1222,7 @@ export class Game {
           renderer.glow(jar.x - cx, jar.y - 22 - cy, 62 + Math.sin(this.time * 5) * 2, [0.9, 0.35, 0.45], 0.5);
       }
     for (const spring of level.springs)
-      if (seen(spring.x)) {
+      if (staged('bounce', spring.x)) {
         const used = this.time - spring.used;
         const since = this.time - spring.open;
         const [tag, time, loop] = !spring.open
@@ -1261,11 +1266,11 @@ export class Game {
           if (depth === 2 || depth === 4) tile({ row: depth === 2 ? ROW.deep : ROW.deep + 1, alpha: 0.5 });
         }
     for (const spike of level.spikes)
-      if (seen(spike.x))
+      if (staged('spikes', spike.x))
         atlas.draw('spikes', 0, spike.x - cx, spike.y - 16 - cy, false, { paint: Paint.Always, sway: DANGER });
     this.drawDecals(cx, cy, seen);
     for (const platform of level.platforms)
-      if (seen(platform.x + platform.width / 2, 120)) {
+      if (staged(platform.kind, platform.x + platform.width / 2, 120)) {
         const since = this.time - platform.since;
         const frame =
           platform.kind === 'pencil'
@@ -1294,7 +1299,7 @@ export class Game {
           );
       }
     for (const slime of level.slimes)
-      if (seen(slime.x)) {
+      if (staged('slime', slime.x)) {
         const tag = !slime.free
           ? 'sad'
           : this.mode === 'win' || this.time - slime.free < 1.1 || slime.still > 1.5
@@ -1302,7 +1307,7 @@ export class Game {
             : 'bounce';
         atlas.stand(
           'slime',
-          atlas.frameAt('slime', tag, this.time - slime.free + slime.look * 0.1),
+          still ? 0 : atlas.frameAt('slime', tag, this.time - slime.free + slime.look * 0.1),
           slime.x - cx,
           slime.y - cy,
           slime.x > player.x,
@@ -1311,7 +1316,7 @@ export class Game {
         if (!slime.free) beckon(slime.x + 7, slime.y - 20);
       }
     for (const item of level.pigments)
-      if (this.dressed && !item.taken && seen(item.x)) {
+      if (!item.taken && staged('pigment', item.x)) {
         atlas.draw(
           'pigment',
           atlas.frameAt('pigment', 'spin', this.time + item.x * 0.01),
@@ -1331,13 +1336,13 @@ export class Game {
         { row: ROW.paint + item.paint, paint: Paint.Always },
       );
     for (const heart of level.hearts)
-      if (!heart.taken && seen(heart.x))
+      if (!heart.taken && staged('heart', heart.x))
         atlas.draw('heart', 0, heart.x - 8 - cx, heart.y - 8 - cy + Math.sin(this.time * 3) * 2, false, {
           paint: Paint.Always,
         });
     for (const enemy of this.enemies)
-      if (seen(enemy.x))
-        atlas.stand(enemy.kind, enemy.frame(atlas, this.time), enemy.x - cx, enemy.y - cy, enemy.dir < 0, {
+      if (staged(enemy.kind, enemy.x))
+        atlas.stand(enemy.kind, still ? 0 : enemy.frame(atlas, this.time), enemy.x - cx, enemy.y - cy, enemy.dir < 0, {
           paint: Paint.Always,
           flash: Math.max(0, 1 - enemy.hurt * 9),
           sway: DANGER,
@@ -1534,7 +1539,6 @@ export class Game {
   }
 }
 
-const STAGE_PROPS = new Set(['tree', 'crayons', 'flora', 'easel']);
 export const GLOW: readonly (readonly [number, number, number])[] = [
   [1, 0.3, 0.5],
   [1, 0.72, 0.25],

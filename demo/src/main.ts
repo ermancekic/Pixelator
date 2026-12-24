@@ -108,7 +108,7 @@ function play(): void {
     return;
   }
   wantsPlay = false;
-  intro?.skip();
+  intro?.finish();
   game.start(buildLevel());
   game.ready();
   // Before the mode: on a phone the running game leaves the flow of the page, and the page would stay where it was.
@@ -302,7 +302,7 @@ loadArt(calm ? [] : PAINT_ORDER.map(([key]) => key), 34, art => {
   if (wantsPlay) progress();
   if (loaded === total) {
     facts();
-    if (calm) intro?.skip();
+    if (calm) intro?.finish();
     if (wantsPlay) play();
   }
 }).catch((error: unknown) => {
