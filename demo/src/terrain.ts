@@ -3,6 +3,7 @@ import { chooseTiles, drawBackdrop, drawTiles, fitArt } from './scene';
 import { frameAt } from './art/picture';
 import { TILE } from './game/level';
 import { onLanguage, t } from './i18n';
+import { onSight } from './sight';
 
 /** The terrain the visitor starts with. Beyond its edges the outer columns continue. */
 const PLAN = [
@@ -59,9 +60,7 @@ export class Terrain {
     private readonly calm: boolean,
   ) {
     const { canvas } = this;
-    new IntersectionObserver(([entry]) => {
-      this.visible = entry.isIntersecting;
-    }).observe(canvas);
+    onSight(canvas, ({ isIntersecting }) => (this.visible = isIntersecting));
     canvas.addEventListener('pointerdown', event => {
       if (event.button) return;
       const cell = this.cellAt(event);

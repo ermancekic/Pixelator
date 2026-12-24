@@ -54,12 +54,14 @@ export interface Sky {
 
 /** Draws the town in art pixels: ground, shadows, sprites, lamps, sea and sky, then enlarged to the screen. */
 export class Renderer {
-  readonly gl: WebGL2RenderingContext;
+  private readonly gl: WebGL2RenderingContext;
   /** The picture in art pixels, one more than fits so the camera can stand between two pixels. */
   width = 2;
   height = 2;
   /** Device pixels per art pixel. */
-  scale = 1;
+  private scale = 1;
+  /** CSS pixels per art pixel. */
+  unit = 1;
   readonly camera = { x: 0, y: 0 };
   /** Where the 64×64 waves of the current moment lie in the atlas. */
   sea: [number, number] = [0, 0];
@@ -110,11 +112,14 @@ export class Renderer {
     const ratio = Math.min(devicePixelRatio || 1, 3);
     const width = Math.max(2, Math.round(canvas.clientWidth * ratio));
     const height = Math.max(2, Math.round(canvas.clientHeight * ratio));
-    const scale = Math.max(1, Math.round(pixel * ratio));
+    // The picture never shows more than there is of the world.
+    const least = Math.ceil(Math.max(width / this.world.width, height / this.world.height));
+    const scale = Math.max(least, Math.round(pixel * ratio));
     if (this.targets && canvas.width === width && canvas.height === height && this.scale === scale) return false;
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
     this.scale = scale;
+    this.unit = scale / ratio;
     this.width = Math.ceil(width / scale) + 1;
     this.height = Math.ceil(height / scale) + 1;
     for (const old of Object.values(this.targets ?? {})) {
@@ -185,7 +190,7 @@ export class Renderer {
     d[at + 15] = color?.[2] ?? 0;
   }
   /** The leaning shadow of a sprite whose lowest row stands on the ground. */
-  shadow(x: number, y: number, spot: Spot, flip = false, strength = 1): void {
+  shadow(x: number, y: number, spot: Spot, flip = false): void {
     const at = this.shades.next();
     this.shades.data.set(
       [
@@ -197,7 +202,7 @@ export class Renderer {
         spot.v,
         flip ? -spot.width : spot.width,
         spot.height,
-        strength,
+        0,
         0,
         0,
         0,

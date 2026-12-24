@@ -2,6 +2,7 @@ import { bounds, frameAt, paintImage, rgb, toImage } from './art/picture';
 import type { Art } from './art/worker';
 import { HERO_DEFAULT, type HeroColors, ROW, palettes } from './game/looks';
 import { onLanguage, t } from './i18n';
+import { onSight } from './sight';
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const PARTS = ['shell', 'boots', 'screen', 'eyes'] as const;
@@ -61,9 +62,7 @@ export class Dab {
       Object.assign(this.colors, HERO_DEFAULT);
       this.recolor('shell', HERO_DEFAULT.shell);
     });
-    new IntersectionObserver(([entry]) => {
-      this.visible = entry.isIntersecting;
-    }).observe(byId('recolor'));
+    onSight(byId('recolor'), ({ isIntersecting }) => (this.visible = isIntersecting));
   }
 
   private pot(part: keyof HeroColors): HTMLElement {

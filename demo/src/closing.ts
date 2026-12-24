@@ -3,6 +3,7 @@ import { TILE } from './game/level';
 import { ROW } from './game/looks';
 import type { Pictures } from './scene';
 import { chooseTiles, drawBackdrop, drawTiles, fitArt } from './scene';
+import { onSight } from './sight';
 
 /** The end of the page: the Eraser sleeps, the world has its color, and Dab wears what the visitor chose. */
 export class Closing {
@@ -19,10 +20,10 @@ export class Closing {
     private readonly rows: () => string[][],
     private readonly calm: boolean,
   ) {
-    new IntersectionObserver(([entry]) => {
-      this.visible = entry.isIntersecting;
+    onSight(this.canvas, ({ isIntersecting }) => {
+      this.visible = isIntersecting;
       this.shown = '';
-    }).observe(this.canvas);
+    });
   }
   /** Draws again once more art arrived. */
   refresh(): void {

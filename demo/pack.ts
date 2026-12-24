@@ -155,7 +155,7 @@ function projectFile(pieces: { recording: PieceRecording; doc: PixelDocument }[]
 }
 
 /** A ZIP archive; every file is deflated. */
-export function zip(files: [name: string, content: Buffer | string][]): Buffer {
+function zip(files: [name: string, content: Buffer | string][]): Buffer {
   const parts: Buffer[] = [];
   const index: Buffer[] = [];
   let offset = 0;

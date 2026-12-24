@@ -16,7 +16,7 @@ export function toImage(pixels: Uint8Array, width: number, height: number, color
   return image;
 }
 
-const scratch = document.createElement('canvas');
+let scratch: HTMLCanvasElement | null = null;
 export function paintImage(
   context: CanvasRenderingContext2D,
   image: ImageData,
@@ -24,6 +24,7 @@ export function paintImage(
   y: number,
   scale: number,
 ): void {
+  scratch ??= document.createElement('canvas');
   scratch.width = image.width;
   scratch.height = image.height;
   scratch.getContext('2d')!.putImageData(image, 0, 0);
@@ -59,7 +60,12 @@ export function bounds(pixels: Uint8Array, width: number, height: number): [numb
 }
 
 /** Frame index of an animation tag at a time; the last frame stays when it does not loop. */
-export function frameAt(art: Art, tag: string, seconds: number, loop = true): number {
+export function frameAt(
+  art: Pick<Art, 'tags'> & { frames: readonly { ms: number }[] },
+  tag: string,
+  seconds: number,
+  loop = true,
+): number {
   const range = art.tags.find(item => item.name === tag);
   if (!range) return 0;
   let length = 0;

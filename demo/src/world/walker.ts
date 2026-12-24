@@ -1,4 +1,4 @@
-import { standable } from './plan';
+import { TILE, type Terrain, has, standable } from './plan';
 import { type Print, type Thing, type Town, thing } from './town';
 
 const KEYS: Record<string, [x: number, y: number]> = {
@@ -14,6 +14,8 @@ const KEYS: Record<string, [x: number, y: number]> = {
 const SPEED = 62;
 /** Steps the dog stays behind. */
 const LEASH = 26;
+/** Where boots leave no prints. */
+const HARD: Terrain[] = ['quay', 'ice', 'plaza', 'road'];
 
 /** The visitor's explorer and the husky that follows; keys or a finger on the picture lead the way. */
 export class Walker {
@@ -40,9 +42,16 @@ export class Walker {
 
   /** Takes a key if it leads somewhere. */
   key(event: KeyboardEvent, down: boolean): boolean {
-    if (!KEYS[event.code] || event.ctrlKey || event.metaKey || event.altKey) return false;
-    if (down) this.held.add(event.code);
-    else this.held.delete(event.code);
+    // A shortcut ends the walk, as not every system tells when the other key is let go.
+    if (event.ctrlKey || event.metaKey || event.altKey) {
+      this.held.clear();
+      return false;
+    }
+    if (!KEYS[event.code]) return false;
+    if (!down) return this.held.delete(event.code);
+    // The slider of the clock and the tabs need their arrow keys themselves.
+    if (event.defaultPrevented || (event.target as Element | null)?.tagName === 'INPUT') return false;
+    this.held.add(event.code);
     return true;
   }
   rest(): void {
@@ -81,7 +90,9 @@ export class Walker {
       if (this.steps > 9) {
         this.steps = 0;
         const tile = explorer.tag === 'up' ? 0 : explorer.tag === 'down' ? 1 : explorer.flip ? 2 : 3;
-        this.prints.push({ x: explorer.x, y: explorer.y, age: 0, tile });
+        const [column, row] = [Math.floor(explorer.x / TILE), Math.floor((explorer.y - 1) / TILE)];
+        if (!HARD.some(terrain => has(terrain, column, row)))
+          this.prints.push({ x: explorer.x, y: explorer.y, age: 0, tile });
         if (this.prints.length > 90) this.prints.shift();
       }
     } else if (explorer.tag !== 'idle') explorer.tag = 'idle';

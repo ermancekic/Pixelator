@@ -1,8 +1,9 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ARTISTS } from '../demo/pack';
 import { FAQ, horsePrompt, horseRuns } from '../demo/prerender';
 import { DE } from '../demo/src/i18n';
+import { onSight } from '../demo/src/sight';
 
 const docs = new URL('../docs/', import.meta.url);
 const runs = horseRuns(readFileSync(new URL('horse-benchmark-results.md', docs), 'utf8').replace(/\r\n/g, '\n'));
@@ -24,6 +25,22 @@ describe('horse gallery of the demo page', () => {
       /^Draw the best pixel art horse/,
     );
   });
+});
+
+it('believes the last of several reports about what is in view', () => {
+  let report: (entries: object[]) => void = () => {};
+  class Observer {
+    constructor(callback: typeof report) {
+      report = callback;
+    }
+    observe() {}
+  }
+  vi.stubGlobal('IntersectionObserver', Observer);
+  let visible = false;
+  onSight({} as Element, ({ isIntersecting }) => (visible = isIntersecting));
+  report([{ isIntersecting: false }, { isIntersecting: true }]);
+  vi.unstubAllGlobals();
+  expect(visible).toBe(true);
 });
 
 it('llms.txt only links to files that exist', () => {

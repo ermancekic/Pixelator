@@ -2,9 +2,11 @@ import type { Art } from '../art/worker';
 import { paintImage, rgb, toImage } from '../art/picture';
 import { language, onLanguage, t } from '../i18n';
 import { ICONS } from '../icons';
+import { onSight } from '../sight';
+import { Camera } from './camera';
 import { Life } from './life';
 import { Pack } from './load';
-import { START as DOORSTEP, SIGHTS, type Sight, TILE, WORLD } from './plan';
+import { START as DOORSTEP, type Sight, TILE, WORLD } from './plan';
 import { Renderer } from './renderer';
 import { skyAt } from './sky';
 import { type Thing, Town } from './town';
@@ -17,10 +19,6 @@ const AGENT_COLORS = ['#8fd3ff', '#ffb27a', '#f7d774', '#ff8f9c', '#c2e79b', '#d
 /** Seconds a whole day takes while nobody holds the clock. */
 const DAY = 150;
 const START = 14.4;
-/** Speed of the tour in art pixels per second, and how long it rests after the visitor moved the picture. */
-const DRIFT = 20;
-const REST = 25;
-const TOUR: Sight[] = ['square', 'harbor', 'lighthouse', 'houses', 'slope', 'station', 'pond'];
 
 /** What some of the people and animals say; the others smile. */
 const WORDS: Record<string, string> = {
@@ -80,6 +78,7 @@ export class World {
   private renderer: Renderer | null = null;
   private life: Life | null = null;
   private walker: Walker | null = null;
+  private readonly camera = new Camera();
   private readonly view = byId('world-view');
   private readonly canvas = byId<HTMLCanvasElement>('town');
   private readonly caption = byId('world-caption');
@@ -88,12 +87,6 @@ export class World {
   private readonly queues = AGENT_COLORS.map((): Job[] => []);
   /** The visitor wants to walk before everything is there. */
   private eager = false;
-  /** Middle of the picture in world pixels. */
-  private readonly camera = { x: SIGHTS.square[0] * TILE, y: SIGHTS.square[1] * TILE };
-  private goal: { x: number; y: number } | null = null;
-  private readonly push = { x: 0, y: 0 };
-  private tour = 0;
-  private quiet = REST;
   private hour = START;
   /** The clock stands still. */
   private held: boolean;
@@ -102,7 +95,8 @@ export class World {
   private time = 0;
   private zoom = 0;
   private visible = false;
-  private started = false;
+  /** Enough of the town is on screen to watch it being drawn. */
+  private watched = false;
   private complete = false;
   private opened = false;
   private grounded = false;
@@ -118,26 +112,39 @@ export class World {
   constructor(private readonly calm: boolean) {
     this.held = calm;
     byId('world-cursors').append(...this.cursors.map(cursor => cursor.element));
-    new IntersectionObserver(([entry]) => {
-      this.visible = entry.isIntersecting;
-      if (!this.visible) this.keys.clear();
-    }).observe(this.view);
-    new IntersectionObserver(
-      ([entry], observer) => {
-        if (!entry.isIntersecting) return;
+    onSight(
+      this.view,
+      ({ intersectionRatio, isIntersecting }) => {
+        this.visible = isIntersecting;
+        this.watched = intersectionRatio >= 0.4;
+        if (!this.visible) this.keys.clear();
+      },
+      { threshold: [0, 0.4] },
+    );
+    onSight(
+      this.view,
+      ({ isIntersecting }, observer) => {
+        if (!isIntersecting) return;
         observer.disconnect();
         this.load();
       },
-      { rootMargin: '900px' },
-    ).observe(this.view);
+      // Half a screen ahead: on a phone the whole town is only one screen below the game.
+      { rootMargin: '50%' },
+    );
+    // A browser can take the graphics memory back, for example from a page in the background.
+    this.canvas.addEventListener('webglcontextlost', () => {
+      this.leave();
+      this.town = null;
+      byId('world-cursors').hidden = true;
+      this.blank('lost');
+    });
     this.wirePointer();
     this.wireControls();
   }
 
   /** Starts when the town comes near: until then it costs nothing. */
   private load(): void {
-    if (this.started) return;
-    this.started = true;
+    this.blank('loading');
     try {
       this.renderer = new Renderer(this.canvas);
       this.town = new Town(this.renderer);
@@ -146,13 +153,16 @@ export class World {
       // Without WebGL 2 the sheet below still shows every asset.
       console.error(error);
       this.view.dataset.mode = 'failed';
+      onLanguage(() => (byId('world-text').textContent = t('noWebgl')));
     }
     this.pack
       .load(
         ground => {
-          this.renderer?.uploadGround(WORLD.width, WORLD.height, ground);
+          if (!this.town) return;
+          this.renderer!.uploadGround(WORLD.width, WORLD.height, ground);
           this.grounded = true;
-          this.shown = null;
+          this.view.dataset.mode = 'tour';
+          this.say(null);
         },
         piece => {
           this.town?.add(piece);
@@ -168,7 +178,7 @@ export class World {
       })
       .catch((error: unknown) => {
         console.error(error);
-        this.caption.textContent = t('failed');
+        this.blank('failed');
       });
   }
   dress(art: Art): void {
@@ -177,12 +187,12 @@ export class World {
 
   // ---- Drawing in front of the visitor -------------------------------------------------------------------------------
 
-  /** The first time the town comes into view, each agent draws what it once drew of the things on screen. */
-  private open(): void {
+  /** The first time the visitor sees the town, each agent draws what it once drew of the things on screen. */
+  private open(town: Town, renderer: Renderer): void {
     this.opened = true;
-    const { town, renderer } = this;
-    if (!town || !renderer || this.calm || this.walker) return;
-    this.place();
+    town.planned = false;
+    // With reduced motion everything is simply there.
+    if (this.calm) return;
     const { x: left, y: top } = renderer.camera;
     for (const item of town.fixed) {
       const piece = town.pieces.get(item.key);
@@ -202,12 +212,12 @@ export class World {
     for (const item of town.moving) item.alpha = 0;
     this.view.dataset.mode = 'drawing';
   }
-  /** Draws one thing again, by the agent who drew it. */
+  /** Draws one thing again, by the agent who drew it. Its plan shows at once that it is next. */
   private redraw(item: Thing): void {
     const artist = this.town?.pieces.get(item.key)?.artist;
-    if (!artist || item.sketch || item.pending) return;
-    const queue = this.queues[artist - 1];
-    if (!queue.some(job => job.item === item)) queue.unshift({ item, length: 0, ready: false });
+    if (!this.opened || !artist || item.sketch || item.pending) return;
+    item.pending = true;
+    this.queues[artist - 1].unshift({ item, length: 0, ready: false });
   }
 
   private start(cursor: Cursor, job: Job): void {
@@ -231,7 +241,7 @@ export class World {
     const { town, renderer } = this;
     if (!town || !renderer) return;
     const opening = this.view.dataset.mode === 'drawing';
-    const unit = renderer.scale / Math.min(devicePixelRatio || 1, 3);
+    const { unit } = renderer;
     let busy = false;
     for (const cursor of this.cursors) {
       const next = cursor.job ? null : this.queues[cursor.agent - 1].shift();
@@ -279,45 +289,51 @@ export class World {
     this.caption.replaceChildren(name, who, what);
   }
 
-  /** How to walk, until the visitor does. */
-  private hint(): void {
-    const text = t(matchMedia('(pointer: coarse)').matches ? 'walkTouch' : 'walkKeys');
+  /** Says a plain sentence in the same place. */
+  private note(text: string): void {
     if (this.shown === text) return;
     this.shown = text;
     this.caption.textContent = text;
   }
+  /** There is no picture, and the words in its middle say why. */
+  private blank(reason: 'loading' | 'failed' | 'lost'): void {
+    this.view.dataset.mode = 'empty';
+    this.note(t(reason));
+  }
 
   // ---- Controls --------------------------------------------------------------------------------------------------------
 
-  /** Flies to a part of the town, or to a thing. */
-  private visit(x: number, y: number): void {
-    this.goal = { x, y };
-    this.quiet = 0;
-    this.push.x = this.push.y = 0;
-    if (this.calm) Object.assign(this.camera, this.goal);
+  /** With reduced motion the picture does not fly, and before the opening nobody would see it. */
+  private get jumps(): boolean {
+    return this.calm || !this.opened;
+  }
+  /** Everything in the town that shows an asset, apart from the explorer and the dog of the visitor. */
+  private things(key: string): Thing[] {
+    const { town } = this;
+    if (!town) return [];
+    return [...town.fixed, ...town.moving].filter(item => item.key === key && !town.guests.includes(item));
+  }
+  /** Whether there is something to show of an asset. */
+  has(key: string): boolean {
+    return this.things(key).length > 0;
   }
   /** Shows an asset of the pack in the town and draws it again; false if it stands nowhere. */
   show(key: string): boolean {
-    const { town } = this;
-    if (!town) return false;
-    const spots = [...town.fixed, ...town.moving].filter(item => item.key === key && item.alpha > 0);
-    const near = (item: Thing) => Math.hypot(item.x - this.camera.x, item.y - this.camera.y);
-    const [item] = spots.sort((a, b) => near(a) - near(b));
+    const { camera } = this;
+    const near = (item: Thing) => Math.hypot(item.x - camera.x, item.y - camera.y);
+    const [item] = this.things(key).sort((a, b) => near(a) - near(b));
     if (!item) return false;
-    const piece = town.pieces.get(key)!;
-    this.visit(item.x, item.y - piece.height / 2);
+    this.leave();
+    camera.visit(item.x, item.y - this.town!.pieces.get(key)!.height / 2, this.jumps);
     this.redraw(item);
     return true;
   }
 
   private wireControls(): void {
-    const sights = [...byId('world-sights').querySelectorAll<HTMLButtonElement>('[data-sight]')];
-    for (const button of sights)
+    for (const button of byId('world-sights').querySelectorAll<HTMLButtonElement>('[data-sight]'))
       button.addEventListener('click', () => {
-        const [x, y] = SIGHTS[button.dataset.sight as Sight];
         this.leave();
-        this.visit(x * TILE, y * TILE);
-        this.tour = TOUR.indexOf(button.dataset.sight as Sight);
+        this.camera.look(button.dataset.sight as Sight, this.jumps);
       });
     const run = byId<HTMLButtonElement>('world-run');
     const hold = (held: boolean) => {
@@ -366,7 +382,7 @@ export class World {
         const item = this.middle();
         if (item) this.redraw(item);
       } else return;
-      this.quiet = 0;
+      this.camera.rest();
       event.preventDefault();
     });
     this.canvas.addEventListener('keyup', event => this.keys.delete(event.key));
@@ -385,63 +401,58 @@ export class World {
 
   /** The visitor walks through the town; on a phone the picture takes the whole screen. */
   private enter(): void {
+    const { town } = this;
     this.eager = !this.complete;
-    if (!this.town || !this.complete || this.walker) return;
-    for (const item of this.town.fixed) item.pending = false;
+    if (!town || !this.complete || this.walker) return;
+    // Nobody has to wait for the agents before they can walk.
+    this.opened = true;
+    town.planned = false;
+    for (const item of [...town.fixed, ...town.moving]) item.pending = false;
     for (const queue of this.queues) queue.length = 0;
-    this.walker = new Walker(this.town, DOORSTEP[0] * TILE, DOORSTEP[1] * TILE);
-    this.town.prints = this.walker.prints;
-    this.town.moving.push(this.walker.explorer, this.walker.husky);
+    this.walker = new Walker(town, DOORSTEP[0] * TILE, DOORSTEP[1] * TILE);
+    town.guests = [this.walker.explorer, this.walker.husky];
+    town.prints = this.walker.prints;
+    town.moving.push(...town.guests);
     this.view.dataset.mode = 'walk';
     document.body.classList.add('walking');
     byId('world-leave').hidden = false;
-    this.goal = null;
     this.canvas.focus({ preventScroll: true });
     this.view.scrollIntoView({ block: 'center', behavior: this.calm ? 'instant' : 'smooth' });
   }
   private leave(): void {
     const { walker, town } = this;
     if (!walker || !town) return;
-    town.moving = town.moving.filter(item => item !== walker.explorer && item !== walker.husky);
+    town.moving = town.moving.filter(item => !town.guests.includes(item));
+    town.guests = [];
     town.prints = [];
     town.bubble = null;
     this.walker = null;
     this.view.dataset.mode = 'tour';
     document.body.classList.remove('walking');
     byId('world-leave').hidden = true;
-    this.quiet = 0;
   }
 
   /** World position of a pointer. */
   private point(event: PointerEvent): [number, number] {
-    const { renderer } = this;
+    const { camera, renderer } = this;
     const box = this.canvas.getBoundingClientRect();
-    const unit = (renderer?.scale ?? 1) / Math.min(devicePixelRatio || 1, 3);
-    return [
-      (renderer?.camera.x ?? 0) + (event.clientX - box.left) / unit,
-      (renderer?.camera.y ?? 0) + (event.clientY - box.top) / unit,
-    ];
+    const unit = renderer?.unit ?? 1;
+    return [camera.left + (event.clientX - box.left) / unit, camera.top + (event.clientY - box.top) / unit];
   }
   private wirePointer(): void {
-    const { canvas } = this;
-    let down: { x: number; y: number; at: number; cx: number; cy: number; moved: boolean } | null = null;
+    const { camera, canvas } = this;
+    let down: { x: number; y: number; cx: number; cy: number; moved: boolean } | null = null;
     let last = { x: 0, y: 0, at: 0 };
+    let speed: [number, number] = [0, 0];
     canvas.addEventListener('pointerdown', event => {
       if (event.button) return;
-      down = {
-        x: event.clientX,
-        y: event.clientY,
-        at: event.timeStamp,
-        cx: this.camera.x,
-        cy: this.camera.y,
-        moved: false,
-      };
+      down = { x: event.clientX, y: event.clientY, cx: camera.x, cy: camera.y, moved: false };
       last = { x: event.clientX, y: event.clientY, at: event.timeStamp };
+      speed = [0, 0];
       canvas.setPointerCapture(event.pointerId);
-      this.push.x = this.push.y = 0;
+      camera.grab();
     });
     canvas.addEventListener('pointermove', event => {
-      const unit = (this.renderer?.scale ?? 1) / Math.min(devicePixelRatio || 1, 3);
       if (!down) {
         if (event.pointerType === 'mouse') this.hovered = this.town?.at(...this.point(event)) ?? null;
         return;
@@ -454,27 +465,24 @@ export class World {
         this.walker.stick = [dx / 44 / far, dy / 44 / far];
         return;
       }
-      this.goal = null;
-      this.quiet = 0;
-      this.camera.x = down.cx - dx / unit;
-      this.camera.y = down.cy - dy / unit;
-      const passed = Math.max(8, event.timeStamp - last.at) / 1000;
-      this.push.x = (last.x - event.clientX) / unit / passed;
-      this.push.y = (last.y - event.clientY) / unit / passed;
+      const unit = this.renderer?.unit ?? 1;
+      const passed = (Math.max(8, event.timeStamp - last.at) / 1000) * unit;
+      speed = [(last.x - event.clientX) / passed, (last.y - event.clientY) / passed];
       last = { x: event.clientX, y: event.clientY, at: event.timeStamp };
+      camera.drag(down.cx - dx / unit, down.cy - dy / unit);
     });
     const up = (event: PointerEvent, chosen: boolean) => {
       if (!down) return;
       const { moved } = down;
       down = null;
       this.walker?.rest();
-      if (event.timeStamp - last.at > 90) this.push.x = this.push.y = 0;
+      // Whoever rests the finger before lifting it does not push.
+      camera.release(event.timeStamp - last.at > 90 ? [0, 0] : speed);
       if (moved || !chosen) return;
       const item = this.town?.at(...this.point(event));
-      if (item && this.complete) {
-        this.quiet = 0;
-        this.redraw(item);
-      }
+      if (!item) return;
+      camera.rest();
+      this.redraw(item);
     };
     canvas.addEventListener('pointerup', event => up(event, true));
     canvas.addEventListener('pointercancel', event => up(event, false));
@@ -483,58 +491,18 @@ export class World {
 
   // ---- Every frame -----------------------------------------------------------------------------------------------------
 
-  /** Sets the picture around the camera, inside the world. */
-  private place(): void {
-    const { renderer, camera } = this;
-    if (!renderer) return;
-    const [halfX, halfY] = [(renderer.width - 1) / 2, (renderer.height - 1) / 2];
-    camera.x = Math.max(halfX, Math.min(WORLD.width - halfX, camera.x));
-    camera.y = Math.max(halfY, Math.min(WORLD.height - halfY, camera.y));
-    renderer.camera.x = camera.x - halfX;
-    renderer.camera.y = camera.y - halfY;
-  }
-  private steer(dt: number): void {
-    const { camera, push } = this;
-    if (this.walker) {
-      const { explorer } = this.walker;
-      const pull = 1 - Math.exp(-dt * 5);
-      camera.x += (explorer.x - camera.x) * pull;
-      camera.y += (explorer.y - 16 - camera.y) * pull;
-      return;
-    }
-    const step = (key: string) => (this.keys.has(key) ? 170 * dt : 0);
-    const [kx, ky] = [step('ArrowRight') - step('ArrowLeft'), step('ArrowDown') - step('ArrowUp')];
-    if (kx || ky) {
-      this.goal = null;
-      camera.x += kx;
-      camera.y += ky;
-    }
-    if (this.goal) {
-      const pull = 1 - Math.exp(-dt * 3.2);
-      camera.x += (this.goal.x - camera.x) * pull;
-      camera.y += (this.goal.y - camera.y) * pull;
-      if (Math.hypot(this.goal.x - camera.x, this.goal.y - camera.y) < 0.6) this.goal = null;
-      return;
-    }
-    if (push.x || push.y) {
-      camera.x += push.x * dt;
-      camera.y += push.y * dt;
-      const slow = Math.exp(-dt * 4.5);
-      push.x *= slow;
-      push.y *= slow;
-      if (Math.hypot(push.x, push.y) < 4) push.x = push.y = 0;
-      return;
-    }
-    // Nobody steers: the picture drifts from one sight to the next.
-    if (this.calm || this.view.dataset.mode !== 'tour' || this.quiet < REST) return;
-    const [x, y] = SIGHTS[TOUR[(this.tour + 1) % TOUR.length]];
-    const [dx, dy] = [x * TILE - camera.x, y * TILE - camera.y];
-    const far = Math.hypot(dx, dy);
-    if (far < 4) this.tour = (this.tour + 1) % TOUR.length;
+  /** Brings the picture to whoever walks, or to where the arrow keys and the camera want it. */
+  private steer(renderer: Renderer, dt: number): void {
+    const { camera, keys, walker } = this;
+    camera.resize(renderer.width - 1, renderer.height - 1);
+    if (walker) camera.follow(walker.explorer.x, walker.explorer.y - 16, dt);
     else {
-      camera.x += (dx / far) * DRIFT * dt;
-      camera.y += (dy / far) * DRIFT * dt;
+      const step = (key: string) => (keys.has(key) ? 170 * dt : 0);
+      camera.move(step('ArrowRight') - step('ArrowLeft'), step('ArrowDown') - step('ArrowUp'));
+      camera.update(dt, !this.calm && this.opened && this.view.dataset.mode === 'tour');
     }
+    renderer.camera.x = camera.left;
+    renderer.camera.y = camera.top;
   }
 
   /** Whoever the visitor comes close to says something. */
@@ -566,17 +534,15 @@ export class World {
     const base = phone ? (this.walker ? 2 : 1.5) : this.walker ? 3 : 2;
     if (renderer.resize(Math.max(1, base + this.zoom * (phone ? 0.5 : 1)))) this.shown = null;
     if (!this.calm) this.time += dt;
-    this.quiet += dt;
-    if (this.complete && !this.opened) this.open();
-    const drawing = this.view.dataset.mode === 'drawing';
+    this.steer(renderer, dt);
+    if (this.complete && this.watched && !this.opened) this.open(town, renderer);
+    const drawing = !this.opened || this.view.dataset.mode === 'drawing';
     if (!this.held && !drawing) {
       this.hour = (this.hour + (dt * 24) / DAY) % 24;
       this.hourInput.value = this.hour.toFixed(1);
     }
     this.clock();
     this.snow += ((this.snowing ? 1 : 0) - this.snow) * Math.min(1, dt * 0.8);
-    this.steer(dt);
-    this.place();
     if (!drawing) {
       if (!this.calm) {
         // People and animals come out once their town stands; life.ts itself hides who is under water.
@@ -597,7 +563,9 @@ export class World {
     town.draw(sky, this.time, this.calm ? 0 : dt);
     this.work(dt);
     if (!this.cursors.some(cursor => cursor.job) && !drawing) {
-      if (!pointed && this.walker && this.walker.walked < 60) this.hint();
+      // How to walk, until the visitor does.
+      if (!pointed && this.walker && this.walker.walked < 60)
+        this.note(t(matchMedia('(pointer: coarse)').matches ? 'walkTouch' : 'walkKeys'));
       else this.say(pointed);
     }
     renderer.render(sky, this.time);

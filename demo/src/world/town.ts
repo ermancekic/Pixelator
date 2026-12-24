@@ -1,3 +1,4 @@
+import { frameAt } from '../art/picture';
 import type { PaintStep } from '../art/steps';
 import { Atlas, type Cell, type Slot } from './atlas';
 import { coats } from './coats';
@@ -41,7 +42,7 @@ export interface Print {
   tile: number;
 }
 /** A drawing in progress: the picture so far lies in a slot of the atlas. */
-export interface Sketch {
+interface Sketch {
   slot: Slot;
   steps: PaintStep[];
   at: number;
@@ -83,8 +84,8 @@ export const thing = (key: string, x: number, y: number, more: Partial<Thing> = 
   alpha: 1,
   ...more,
 });
-const fromPlace = ({ x, y, tag, ...more }: Place, index: number): Thing =>
-  thing(more.key, Math.round(x * TILE), Math.round(y * TILE), { ...more, tag: tag ?? '', time: (index * 0.37) % 5 });
+const fromPlace = ({ key, x, y, ...more }: Place, index: number): Thing =>
+  thing(key, Math.round(x * TILE), Math.round(y * TILE), { ...more, time: (index * 0.37) % 5 });
 
 /** Everything in the town, and how it is drawn. */
 export class Town {
@@ -96,6 +97,10 @@ export class Town {
   feet: Foot[] = [];
   /** What life.ts moves. */
   moving: Thing[] = [];
+  /** The visitor's explorer and dog, which traffic waits for. */
+  guests: Thing[] = [];
+  /** Nothing is drawn yet: whatever has loaded shows as its plan. */
+  planned = true;
   /** The things on screen from back to front, as last drawn. */
   visible: Thing[] = [];
   marked: Thing | null = null;
@@ -146,18 +151,8 @@ export class Town {
 
   /** The frame a thing shows now. */
   frame(item: Thing, piece = this.pieces.get(item.key)): number {
-    if (!piece || piece.frames.length === 1) return 0;
-    const range = piece.tags.find(tag => tag.name === item.tag) ?? piece.tags[0];
-    if (!range) return 0;
-    let length = 0;
-    for (let i = range.from; i <= range.to; i++) length += piece.frames[i].ms;
-    let at = item.time * 1000;
-    if (range.loop) at %= length;
-    for (let i = range.from; i <= range.to; i++) {
-      at -= piece.frames[i].ms;
-      if (at < 0) return i;
-    }
-    return range.to;
+    const range = piece?.tags.find(tag => tag.name === item.tag) ?? piece?.tags[0];
+    return piece && range ? frameAt(piece, range.name, item.time, range.loop) : 0;
   }
   /** Seconds one round of an animation takes. */
   duration(key: string, tag: string): number {
@@ -179,9 +174,10 @@ export class Town {
     const { left, top, width, height } = renderer;
     this.beam = (this.beam + dt * 0.7) % (Math.PI * 2);
     const seen: Thing[] = [];
-    for (const list of [this.fixed, this.moving])
+    for (const list of this.planned ? [this.fixed] : [this.fixed, this.moving])
       for (const item of list) {
-        item.time += dt;
+        // What is not drawn yet stands still.
+        if (!item.pending && !item.sketch) item.time += dt;
         const piece = pieces.get(item.key);
         if (!piece) continue;
         const [x, y] = this.corner(item, piece);
@@ -212,7 +208,7 @@ export class Town {
       }
       this.show(item, sky, time);
     }
-    this.strings();
+    if (!this.planned) this.strings();
     if (this.bubble) {
       const { item, tag, time: age } = this.bubble;
       const piece = pieces.get(item.key);
@@ -248,7 +244,7 @@ export class Town {
     const piece = this.pieces.get(item.key)!;
     const [x, y] = this.corner(item, piece);
     const base = y + piece.height;
-    if (item.pending) {
+    if (item.pending || this.planned) {
       const [cell] = this.atlas.cells.get(item.key)!;
       renderer.sprite(this.across(item, piece, cell, x), y + cell.y, cell, { flip: item.flip, plan: PLAN });
       return;
@@ -377,6 +373,7 @@ export class Town {
 
   /** The thing under a point of the world, the frontmost first. */
   at(x: number, y: number): Thing | null {
+    if (this.planned) return null;
     for (let i = this.visible.length - 1; i >= 0; i--) {
       const item = this.visible[i];
       if (item.ghost || item.pending || item.alpha < 0.5) continue;
@@ -416,6 +413,7 @@ export class Town {
       this.atlas.release(sketch.slot);
       item.sketch = undefined;
       item.time = 0;
+      item.alpha = 1;
       return null;
     }
     return sketch.steps[at];

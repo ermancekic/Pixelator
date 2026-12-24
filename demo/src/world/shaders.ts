@@ -80,7 +80,7 @@ export const SHADE_VS =
   `
 layout(location=0) in vec4 a_dest;   // x, y, width, height
 layout(location=1) in vec4 a_src;    // atlas area; width 0: a building
-layout(location=2) in vec4 a_more;   // for a building: how far its shadow reaches (x, y); else strength
+layout(location=2) in vec4 a_more;   // for a building: how far its shadow reaches (x, y)
 uniform vec2 u_view, u_sun; out vec2 v_src; flat out vec4 v_atlas; flat out vec4 v_dest; flat out vec4 v_more; out vec2 v_p;
 void main(){
   vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1); vec2 p;
@@ -111,7 +111,7 @@ void main(){
   if (p.x < 0 || p.y < 0 || p.x >= size.x || p.y >= size.y) discard;
   if (v_atlas.z < 0.) p.x = size.x - 1 - p.x;
   if (texelFetch(u_atlas, ivec2(v_atlas.xy) + p, 0).r == 0u) discard;
-  o_color = vec4(v_more.x);
+  o_color = vec4(1.);
 }`;
 
 /** Light on the ground and around lamps in dithered steps; a negative squeeze is the turning beam of the lighthouse. */
