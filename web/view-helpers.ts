@@ -50,6 +50,28 @@ export function panFromDrag(pan: Point, start: Point, end: Point): Point {
   return { x: pan.x + end.x - start.x, y: pan.y + end.y - start.y };
 }
 
+/** A coordinate beyond an edge continues on the opposite side. */
+export const wrapped = (value: number, size: number) => ((value % size) + size) % size;
+
+/**
+ * Canvas pixel under the pointer, measured on the main canvas so the copies around it in seamless mode map to it as well.
+ * A coordinate stops at the canvas edge. Along a seamless axis it wraps, or with `free` reaches into the copies next to it.
+ */
+export function canvasPoint(
+  pointer: Point,
+  box: { left: number; top: number; width: number; height: number },
+  canvas: { width: number; height: number },
+  seamless: { x: boolean; y: boolean },
+  free: boolean,
+): Point {
+  const axis = (value: number, size: number, wraps: boolean) =>
+    wraps && !free ? wrapped(value, size) : Math.max(wraps ? -size : 0, Math.min((wraps ? 2 * size : size) - 1, value));
+  return {
+    x: axis(Math.floor(((pointer.x - box.left) / box.width) * canvas.width), canvas.width, seamless.x),
+    y: axis(Math.floor(((pointer.y - box.top) / box.height) * canvas.height), canvas.height, seamless.y),
+  };
+}
+
 /** Offset of the old canvas inside a resized one for an anchor column/row: 0 start, 1 center, 2 end. */
 export const anchorOffset = (anchor: number, oldSize: number, newSize: number) =>
   anchor === 0 ? 0 : anchor === 1 ? Math.floor((newSize - oldSize) / 2) : newSize - oldSize;
@@ -77,6 +99,35 @@ export function createPanPreview(artboard: HTMLElement, initialPan: Point) {
   };
 }
 
+/** Runs a task at most once per animation frame, with the newest value it was given. */
+export function createFrameQueue<T>() {
+  let frame: number | null = null;
+  let next: { value: T; run: (value: T) => void } | null = null;
+  return {
+    /** The value that waits for the next frame. */
+    waiting: () => next?.value,
+    push(value: T, run: (value: T) => void) {
+      next = { value, run };
+      frame ??= window.requestAnimationFrame(() => {
+        frame = null;
+        const task = next;
+        next = null;
+        task?.run(task.value);
+      });
+    },
+    cancel() {
+      if (frame !== null) window.cancelAnimationFrame(frame);
+      frame = null;
+      next = null;
+    },
+  };
+}
+
+/** Whether an event comes from a field the user types in, where keys and pasting belong to the text. */
+export const isField = (target: EventTarget | null) =>
+  target instanceof HTMLElement &&
+  !!target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
+
 type ShortcutEvent = {
   key: string;
   ctrlKey?: boolean;
@@ -85,8 +136,8 @@ type ShortcutEvent = {
   shiftKey?: boolean;
   isComposing?: boolean;
 };
-type Shortcut =
-  | Tool
+/** What a key does that a menu or button does as well. */
+export type Command =
   | 'undo'
   | 'redo'
   | 'export'
@@ -96,9 +147,7 @@ type Shortcut =
   | 'actual-size'
   | 'grid'
   | 'help'
-  | 'cancel'
   | 'delete'
-  | 'pan-start'
   | 'previous-frame'
   | 'next-frame'
   | 'play'
@@ -108,15 +157,13 @@ type Shortcut =
   | 'copy'
   | 'copy-merged'
   | 'cut'
-  | 'paste'
-  | 'paste-layer'
   | 'swap-colors'
   | 'brush-smaller'
   | 'brush-larger'
-  | 'commit'
   | 'settings'
   | 'toggle-library'
   | 'toggle-timeline';
+type Shortcut = Tool | Command | 'pan-start' | 'cancel' | 'commit' | 'paste' | 'paste-layer';
 const toolKeys: Record<string, Tool> = {
   p: 'pencil',
   e: 'eraser',

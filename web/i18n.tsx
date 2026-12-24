@@ -46,6 +46,8 @@ export function serverMessage(message: string) {
   }
   return message;
 }
+/** Revision labels come from this editor in either language, from the server in English, or from agents as written. */
+export const revisionLabel = (label: string) => serverMessage(t(label));
 export const localeOf = (language: Language) => (language === 'en' ? 'en-US' : 'de-DE');
 
 export const I18nContext = createContext<Language>('en');

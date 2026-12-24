@@ -1,3 +1,4 @@
+import { MAX_FRAMES } from './core/limits';
 import type { AnimationTag, PixelFrame } from './core/types';
 
 export type LoopMode = 'once' | 'cycle' | 'pingpong';
@@ -24,7 +25,7 @@ export function stripFrames(base64: string) {
     height = view.getUint32(20);
   const size = Math.min(width, height),
     frameCount = Math.max(width, height) / size;
-  if (!Number.isInteger(frameCount) || frameCount < 2 || frameCount > 64) return null;
+  if (!Number.isInteger(frameCount) || frameCount < 2 || frameCount > MAX_FRAMES) return null;
   return { frameWidth: size, frameHeight: size, frameCount };
 }
 

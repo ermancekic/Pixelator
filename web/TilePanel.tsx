@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, MouseEvent as ReactMouseEvent } from 'react';
 import { readIndices } from './core/engine';
+import { MAX_NAME, MAX_TERRAINS, MAX_TILE_PROBABILITY, MAX_TILE_TEXT, TEMPLATE_COLUMNS } from './core/limits';
 import {
   activeSlots,
   blobMasks,
@@ -8,11 +9,9 @@ import {
   cornerMasks,
   edgeMasks,
   KEY_TILES,
-  MAX_TERRAINS,
   missingCombinations,
   PREVIEW_SHAPE,
   renderTerrainMap,
-  TEMPLATE_COLUMNS,
   templateRows,
   TERRAIN_COLORS,
   terrainMap,
@@ -110,6 +109,9 @@ export function collisionPatch(
   return { collision: rect ? [rect] : null };
 }
 
+/** Large tilesets are relabeled in several operations of one batch. */
+const TILES_PER_OPERATION = 4096;
+
 type TerrainDraft = TerrainType & { source: number };
 const terrainDrafts = (list: TerrainType[]) => list.map((item, index) => ({ ...item, source: index + 1 }));
 
@@ -128,8 +130,8 @@ export function terrainOperations(tileset: Tileset, mode: TerrainMode, drafts: T
     if (terrain.some((value, slot) => value !== tile.terrain![slot]))
       patches.push({ id: tile.id, terrain: terrain.some(Boolean) ? terrain : null });
   }
-  for (let i = 0; i < patches.length; i += 4096)
-    operations.push({ op: 'tile_properties', tiles: patches.slice(i, i + 4096) });
+  for (let i = 0; i < patches.length; i += TILES_PER_OPERATION)
+    operations.push({ op: 'tile_properties', tiles: patches.slice(i, i + TILES_PER_OPERATION) });
   return operations;
 }
 
@@ -317,7 +319,7 @@ export function TilePanel({
             <input
               aria-label={t('Name von Terrain {number}', { number: i + 1 })}
               value={item.name}
-              maxLength={160}
+              maxLength={MAX_NAME}
               disabled={!editable}
               onChange={event =>
                 setTerrains(list => list.map((entry, j) => (j === i ? { ...entry, name: event.target.value } : entry)))
@@ -571,7 +573,7 @@ function TileEditor({
         {t('Name')}
         <input
           value={name}
-          maxLength={80}
+          maxLength={MAX_TILE_TEXT}
           placeholder={t('z. B. Gras')}
           disabled={!editable}
           onChange={event => setName(event.target.value)}
@@ -581,7 +583,7 @@ function TileEditor({
         {t('Klasse')}
         <input
           value={type}
-          maxLength={80}
+          maxLength={MAX_TILE_TEXT}
           placeholder={t('z. B. ground')}
           disabled={!editable}
           onChange={event => setType(event.target.value)}
@@ -592,7 +594,7 @@ function TileEditor({
         <input
           type="number"
           min="0"
-          max="1000"
+          max={MAX_TILE_PROBABILITY}
           step="0.1"
           value={probability}
           disabled={!editable}

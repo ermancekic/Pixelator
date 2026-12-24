@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import type { Project, ProjectOverview } from './core/types';
-import { localeOf, useLanguage, useT } from './i18n';
-import type { Translate } from './i18n';
-import { Icon, IconButton } from './icons';
+import type { Project, ProjectOverview } from '../core/types';
+import { localeOf, useLanguage, useT } from '../i18n';
+import type { Translate } from '../i18n';
+import { Icon } from '../icons';
+import { Dialog, DialogHeading } from './Dialog';
+import type { DialogControl } from './Dialog';
 
 const changedAt = (iso: string, t: Translate, locale: string) => {
   const date = new Date(iso);
@@ -17,22 +19,22 @@ const changedAt = (iso: string, t: Translate, locale: string) => {
 };
 
 /** Project switcher: cards with a preview of the latest assets, the style palette and recent activity. */
-export function ProjectBrowser({
+export function ProjectsDialog({
+  control,
   projects,
   currentId,
   busy,
   onSelect,
   onCreate,
   onImport,
-  onClose,
 }: {
+  control: DialogControl;
   projects: Project[];
   currentId: string;
   busy: boolean;
   onSelect: (id: string) => void;
   onCreate: () => void;
   onImport: () => void;
-  onClose: () => void;
 }) {
   const t = useT();
   const locale = localeOf(useLanguage());
@@ -79,8 +81,8 @@ export function ProjectBrowser({
     next.focus();
   };
   return (
-    <>
-      <div className="projects-heading">
+    <Dialog name="projects" className="projects-modal" control={control}>
+      <DialogHeading className="projects-heading" closeLabel={t('Projektfenster schließen')}>
         <div>
           <h2 id="projects-title">{t('Projekte')}</h2>
           <p>
@@ -91,8 +93,7 @@ export function ProjectBrowser({
               : t('Wird geladen …')}
           </p>
         </div>
-        <IconButton icon="close" label={t('Projektfenster schließen')} onClick={onClose} />
-      </div>
+      </DialogHeading>
       <div className="projects-toolbar">
         <label className="search-field">
           <Icon name="search" size={16} />
@@ -199,6 +200,6 @@ export function ProjectBrowser({
           );
         })}
       </div>
-    </>
+    </Dialog>
   );
 }

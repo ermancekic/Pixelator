@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { getFrame, renderUnchecked } from './core/engine';
-import { framesFor } from './core/export-layout';
-import { exportUrl, gifDelayMs, gifScaleFits, planExport } from './core/export-plan';
+import { getFrame, renderUnchecked } from '../core/engine';
+import { framesFor } from '../core/export-layout';
+import { exportUrl, gifDelayMs, gifScaleFits, planExport } from '../core/export-plan';
 import type {
   ExportFile,
   ExportFormat,
@@ -11,15 +11,16 @@ import type {
   GifContent,
   ImageContent,
   TilesetTarget,
-} from './core/export-plan';
-import { PALETTE_FORMATS } from './core/palette-formats';
-import type { PaletteFormat } from './core/palette-formats';
-import type { AssetDetail, PixelDocument } from './core/types';
-import { msg, useT } from './i18n';
-import { Icon, IconButton } from './icons';
-import { fitScale } from './view-helpers';
+} from '../core/export-plan';
+import { PALETTE_FORMATS } from '../core/palette-formats';
+import type { PaletteFormat } from '../core/palette-formats';
+import type { AssetDetail, PixelDocument } from '../core/types';
+import { msg, useT } from '../i18n';
+import { Icon } from '../icons';
+import { fitScale } from '../view-helpers';
+import { Dialog, DialogHeading } from './Dialog';
+import type { DialogControl } from './Dialog';
 
-export type { ExportFormat } from './core/export-plan';
 interface Options {
   scale: number;
   frameId: string;
@@ -101,17 +102,17 @@ interface ListedFile {
 
 /** Export window: choose a format, adjust it while watching the exact result, then download its files. */
 export function ExportDialog({
+  control,
   detail,
   frameId,
   revisions,
   initialFormat,
-  onClose,
 }: {
+  control: DialogControl;
   detail: AssetDetail;
   frameId: string;
   revisions: number;
   initialFormat?: ExportFormat;
-  onClose: () => void;
 }) {
   const t = useT();
   const { asset } = detail;
@@ -232,265 +233,266 @@ export function ExportDialog({
       await new Promise(resolve => setTimeout(resolve, 250));
     }
     setDownloading(false);
-    onClose();
+    control.close();
   };
   const outputPixels = plan.image ? plan.image.width * plan.image.height * plan.image.scale ** 2 : 0;
   const showText = !!plan.text && (view === 'file' || !plan.image);
   return (
-    <form
-      className="export-dialog"
-      onSubmit={event => {
-        event.preventDefault();
-        if (!downloading && plan.files.length) void download();
-      }}
-    >
-      <div className="shortcuts-heading">
-        <div>
-          <h2 id="export-title">{t('Exportieren')}</h2>
-          <p className="export-subtitle">{name}</p>
-        </div>
-        <IconButton type="button" icon="close" label={t('Export schließen')} onClick={onClose} />
-      </div>
-      <div className="export-layout">
-        <nav className="export-formats" aria-label={t('Format')}>
-          {FORMATS.map(item => {
-            const enabled = available(item.id);
-            const reason =
-              item.id === 'gif' && gifTooLarge
-                ? t('GIF erlaubt höchstens 65535 Pixel pro Seite.')
-                : item.id === 'tileset'
-                  ? t('Kein Kachelraster')
-                  : item.id === 'unity'
-                    ? t('Im Tileset-Export enthalten')
-                    : t('Nur für Animationen');
-            return (
-              <button
-                type="button"
-                key={item.id}
-                className={`export-format${format === item.id ? ' selected' : ''}`}
-                aria-pressed={format === item.id}
-                disabled={!enabled}
-                title={enabled ? undefined : reason}
-                onClick={() => {
-                  setFormat(item.id);
-                  setView('image');
-                }}
-              >
-                <Icon name={item.icon} size={18} />
-                <span>
-                  <strong>{t(item.title)}</strong>
-                  <small>{enabled ? t(item.description) : reason}</small>
-                </span>
-              </button>
-            );
-          })}
-        </nav>
-        <div className="export-main">
-          <div className="export-options">
-            {(format === 'png' || format === 'sheet' || format === 'gif') && (
-              <Field label={t('Größe')}>
-                <Segments
-                  value={scale}
-                  options={scales.map(value => ({ value, label: `${value}×` }))}
-                  onChange={scale => set({ scale })}
-                />
-              </Field>
-            )}
-            {format === 'png' && animated && (
-              <Field label={t('Frame')}>
-                <Segments
-                  value={frame.id}
-                  options={doc.frames.map((item, i) => ({ value: item.id, label: String(i + 1) }))}
-                  onChange={id => set({ frameId: id })}
-                />
-              </Field>
-            )}
-            {(format === 'sheet' || format === 'gif' || (format === 'unity' && animated)) && doc.tags.length > 0 && (
-              <Field label={t('Frames')}>
-                <Segments
-                  value={tag}
-                  options={[
-                    { value: '', label: t('Alle') },
-                    ...doc.tags.map(item => ({ value: item.name, label: item.name })),
-                  ]}
-                  onChange={value => set({ tag: value })}
-                />
-              </Field>
-            )}
-            {(format === 'sheet' || (format === 'unity' && animated)) && frameIds.length > 1 && (
-              <Field label={t('Spalten')}>
-                <input
-                  type="number"
-                  min="1"
-                  max={frameIds.length}
-                  step={1}
-                  value={columns}
-                  onChange={event => {
-                    const value = Number(event.target.value);
-                    if (Number.isInteger(value) && value >= 1 && value <= frameIds.length) set({ columns: value });
-                  }}
-                />
-                <span className="export-hint">
-                  {t(Math.ceil(frameIds.length / columns) === 1 ? '1 Zeile' : '{rows} Zeilen', {
-                    rows: Math.ceil(frameIds.length / columns),
-                  })}
-                </span>
-              </Field>
-            )}
-            {format === 'sheet' && (
-              <Field label={t('Dateien')}>
-                <label className="export-check">
-                  <input
-                    type="checkbox"
-                    checked={options.sheetJson}
-                    onChange={event => set({ sheetJson: event.target.checked })}
-                  />{' '}
-                  {t('Aseprite-JSON mit Frames und Tags')}
-                </label>
-              </Field>
-            )}
-            {format === 'tileset' && (
-              <>
-                <Field label={t('Ziele')}>
-                  {TILE_TARGETS.map(target => (
-                    <label key={target.id} className="export-check">
-                      <input
-                        type="checkbox"
-                        checked={options.targets.includes(target.id)}
-                        onChange={event =>
-                          set({
-                            targets: event.target.checked
-                              ? [...options.targets, target.id]
-                              : options.targets.filter(item => item !== target.id),
-                          })
-                        }
-                      />{' '}
-                      {target.label}
-                    </label>
-                  ))}
-                </Field>
-                <Field label={t('Kanten wiederholen')}>
-                  <Segments
-                    value={options.extrude}
-                    options={[0, 1, 2].map(value => ({ value, label: `${value} px` }))}
-                    onChange={extrude => set({ extrude })}
-                  />
-                </Field>
-                <Field label={t('Abstand')}>
-                  <Segments
-                    value={options.spacing}
-                    options={[0, 1, 2].map(value => ({ value, label: `${value} px` }))}
-                    onChange={spacing => set({ spacing })}
-                  />
-                </Field>
-              </>
-            )}
-            {format === 'palette' && (
-              <Field label={t('Format')}>
-                <Segments
-                  value={options.palette}
-                  options={(Object.keys(PALETTE_FORMATS) as PaletteFormat[]).map(value => ({
-                    value,
-                    label: PALETTE_FORMATS[value].label,
-                  }))}
-                  onChange={palette => set({ palette })}
-                />
-              </Field>
-            )}
-            {format === 'unity' && (
-              <p className="export-hint">
-                {animated
-                  ? t(
-                      'Animationen werden als Sprite-Sheet mit einem Sprite pro Frame und einem Clip pro Tag beschrieben.',
-                    )
-                  : t('Ein Sprite mit Point-Filter, ohne Kompression, mit Pivot.')}
-              </p>
-            )}
-            {format === 'tileset' && (
-              <p className="export-hint">
-                {t('Bild und Beschreibung im selben Ordner ablegen; sie verweisen per Dateinamen aufeinander.')}
-              </p>
-            )}
+    <Dialog name="export" className="export-modal" control={control}>
+      <form
+        className="export-dialog"
+        onSubmit={event => {
+          event.preventDefault();
+          if (!downloading && plan.files.length) void download();
+        }}
+      >
+        <DialogHeading closeLabel={t('Export schließen')} type="button">
+          <div>
+            <h2 id="export-title">{t('Exportieren')}</h2>
+            <p className="export-subtitle">{name}</p>
           </div>
-          <div className="export-preview">
-            <div className="export-preview-bar">
-              {plan.image && plan.text ? (
-                <Segments
-                  value={view}
-                  options={[
-                    { value: 'image' as const, label: t('Bild') },
-                    { value: 'file' as const, label: plan.text.name },
-                  ]}
-                  onChange={setView}
-                />
-              ) : (
-                <span>{t('Vorschau')}</span>
+        </DialogHeading>
+        <div className="export-layout">
+          <nav className="export-formats" aria-label={t('Format')}>
+            {FORMATS.map(item => {
+              const enabled = available(item.id);
+              const reason =
+                item.id === 'gif' && gifTooLarge
+                  ? t('GIF erlaubt höchstens 65535 Pixel pro Seite.')
+                  : item.id === 'tileset'
+                    ? t('Kein Kachelraster')
+                    : item.id === 'unity'
+                      ? t('Im Tileset-Export enthalten')
+                      : t('Nur für Animationen');
+              return (
+                <button
+                  type="button"
+                  key={item.id}
+                  className={`export-format${format === item.id ? ' selected' : ''}`}
+                  aria-pressed={format === item.id}
+                  disabled={!enabled}
+                  title={enabled ? undefined : reason}
+                  onClick={() => {
+                    setFormat(item.id);
+                    setView('image');
+                  }}
+                >
+                  <Icon name={item.icon} size={18} />
+                  <span>
+                    <strong>{t(item.title)}</strong>
+                    <small>{enabled ? t(item.description) : reason}</small>
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
+          <div className="export-main">
+            <div className="export-options">
+              {(format === 'png' || format === 'sheet' || format === 'gif') && (
+                <Field label={t('Größe')}>
+                  <Segments
+                    value={scale}
+                    options={scales.map(value => ({ value, label: `${value}×` }))}
+                    onChange={scale => set({ scale })}
+                  />
+                </Field>
               )}
-              {!showText && (plan.image || plan.animation) && (
-                <Segments
-                  value={options.background}
-                  options={[
-                    { value: 'checker' as const, label: t('Schachbrett') },
-                    { value: 'dark' as const, label: t('Dunkel') },
-                    { value: 'light' as const, label: t('Hell') },
-                  ]}
-                  onChange={background => set({ background })}
+              {format === 'png' && animated && (
+                <Field label={t('Frame')}>
+                  <Segments
+                    value={frame.id}
+                    options={doc.frames.map((item, i) => ({ value: item.id, label: String(i + 1) }))}
+                    onChange={id => set({ frameId: id })}
+                  />
+                </Field>
+              )}
+              {(format === 'sheet' || format === 'gif' || (format === 'unity' && animated)) && doc.tags.length > 0 && (
+                <Field label={t('Frames')}>
+                  <Segments
+                    value={tag}
+                    options={[
+                      { value: '', label: t('Alle') },
+                      ...doc.tags.map(item => ({ value: item.name, label: item.name })),
+                    ]}
+                    onChange={value => set({ tag: value })}
+                  />
+                </Field>
+              )}
+              {(format === 'sheet' || (format === 'unity' && animated)) && frameIds.length > 1 && (
+                <Field label={t('Spalten')}>
+                  <input
+                    type="number"
+                    min="1"
+                    max={frameIds.length}
+                    step={1}
+                    value={columns}
+                    onChange={event => {
+                      const value = Number(event.target.value);
+                      if (Number.isInteger(value) && value >= 1 && value <= frameIds.length) set({ columns: value });
+                    }}
+                  />
+                  <span className="export-hint">
+                    {t(Math.ceil(frameIds.length / columns) === 1 ? '1 Zeile' : '{rows} Zeilen', {
+                      rows: Math.ceil(frameIds.length / columns),
+                    })}
+                  </span>
+                </Field>
+              )}
+              {format === 'sheet' && (
+                <Field label={t('Dateien')}>
+                  <label className="export-check">
+                    <input
+                      type="checkbox"
+                      checked={options.sheetJson}
+                      onChange={event => set({ sheetJson: event.target.checked })}
+                    />{' '}
+                    {t('Aseprite-JSON mit Frames und Tags')}
+                  </label>
+                </Field>
+              )}
+              {format === 'tileset' && (
+                <>
+                  <Field label={t('Ziele')}>
+                    {TILE_TARGETS.map(target => (
+                      <label key={target.id} className="export-check">
+                        <input
+                          type="checkbox"
+                          checked={options.targets.includes(target.id)}
+                          onChange={event =>
+                            set({
+                              targets: event.target.checked
+                                ? [...options.targets, target.id]
+                                : options.targets.filter(item => item !== target.id),
+                            })
+                          }
+                        />{' '}
+                        {target.label}
+                      </label>
+                    ))}
+                  </Field>
+                  <Field label={t('Kanten wiederholen')}>
+                    <Segments
+                      value={options.extrude}
+                      options={[0, 1, 2].map(value => ({ value, label: `${value} px` }))}
+                      onChange={extrude => set({ extrude })}
+                    />
+                  </Field>
+                  <Field label={t('Abstand')}>
+                    <Segments
+                      value={options.spacing}
+                      options={[0, 1, 2].map(value => ({ value, label: `${value} px` }))}
+                      onChange={spacing => set({ spacing })}
+                    />
+                  </Field>
+                </>
+              )}
+              {format === 'palette' && (
+                <Field label={t('Format')}>
+                  <Segments
+                    value={options.palette}
+                    options={(Object.keys(PALETTE_FORMATS) as PaletteFormat[]).map(value => ({
+                      value,
+                      label: PALETTE_FORMATS[value].label,
+                    }))}
+                    onChange={palette => set({ palette })}
+                  />
+                </Field>
+              )}
+              {format === 'unity' && (
+                <p className="export-hint">
+                  {animated
+                    ? t(
+                        'Animationen werden als Sprite-Sheet mit einem Sprite pro Frame und einem Clip pro Tag beschrieben.',
+                      )
+                    : t('Ein Sprite mit Point-Filter, ohne Kompression, mit Pivot.')}
+                </p>
+              )}
+              {format === 'tileset' && (
+                <p className="export-hint">
+                  {t('Bild und Beschreibung im selben Ordner ablegen; sie verweisen per Dateinamen aufeinander.')}
+                </p>
+              )}
+            </div>
+            <div className="export-preview">
+              <div className="export-preview-bar">
+                {plan.image && plan.text ? (
+                  <Segments
+                    value={view}
+                    options={[
+                      { value: 'image' as const, label: t('Bild') },
+                      { value: 'file' as const, label: plan.text.name },
+                    ]}
+                    onChange={setView}
+                  />
+                ) : (
+                  <span>{t('Vorschau')}</span>
+                )}
+                {!showText && (plan.image || plan.animation) && (
+                  <Segments
+                    value={options.background}
+                    options={[
+                      { value: 'checker' as const, label: t('Schachbrett') },
+                      { value: 'dark' as const, label: t('Dunkel') },
+                      { value: 'light' as const, label: t('Hell') },
+                    ]}
+                    onChange={background => set({ background })}
+                  />
+                )}
+              </div>
+              {showText ? (
+                <pre className="export-text" aria-label={plan.text!.name}>
+                  {plan.text!.content}
+                </pre>
+              ) : plan.summary ? (
+                <dl className="export-summary">
+                  {plan.summary.map(([label, value]) => (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : (
+                <PreviewCanvas
+                  doc={doc}
+                  image={plan.image}
+                  animation={plan.animation}
+                  background={options.background}
+                  label={t('Exportvorschau')}
                 />
               )}
             </div>
-            {showText ? (
-              <pre className="export-text" aria-label={plan.text!.name}>
-                {plan.text!.content}
-              </pre>
-            ) : plan.summary ? (
-              <dl className="export-summary">
-                {plan.summary.map(([label, value]) => (
-                  <div key={label}>
-                    <dt>{label}</dt>
-                    <dd>{value}</dd>
-                  </div>
-                ))}
-              </dl>
-            ) : (
-              <PreviewCanvas
-                doc={doc}
-                image={plan.image}
-                animation={plan.animation}
-                background={options.background}
-                label={t('Exportvorschau')}
-              />
-            )}
           </div>
         </div>
-      </div>
-      <div className="export-footer">
-        <ul className="export-files" aria-label={t('Dateien')}>
-          {plan.files.map(file => (
-            <li key={file.name}>
-              <Icon name="download" size={13} />
-              <a href={file.url} download={file.name}>
-                {file.name}
-              </a>
-              {file.detail && <span>{file.detail}</span>}
-            </li>
-          ))}
-        </ul>
-        {outputPixels > 16_777_216 && <p className="form-hint">{t('Sehr große Ausgabe; der Export kann dauern.')}</p>}
-        <div className="modal-actions">
-          <button className="button" type="button" onClick={onClose}>
-            {t('Abbrechen')}
-          </button>
-          <button className="button primary" type="submit" autoFocus disabled={downloading || !plan.files.length}>
-            <Icon name="download" size={16} />
-            {downloading
-              ? t('Wird exportiert …')
-              : plan.files.length > 1
-                ? t('{count} Dateien exportieren', { count: plan.files.length })
-                : t('Exportieren')}
-          </button>
+        <div className="export-footer">
+          <ul className="export-files" aria-label={t('Dateien')}>
+            {plan.files.map(file => (
+              <li key={file.name}>
+                <Icon name="download" size={13} />
+                <a href={file.url} download={file.name}>
+                  {file.name}
+                </a>
+                {file.detail && <span>{file.detail}</span>}
+              </li>
+            ))}
+          </ul>
+          {outputPixels > 16_777_216 && <p className="form-hint">{t('Sehr große Ausgabe; der Export kann dauern.')}</p>}
+          <div className="modal-actions">
+            <button className="button" type="button" onClick={control.close}>
+              {t('Abbrechen')}
+            </button>
+            <button className="button primary" type="submit" autoFocus disabled={downloading || !plan.files.length}>
+              <Icon name="download" size={16} />
+              {downloading
+                ? t('Wird exportiert …')
+                : plan.files.length > 1
+                  ? t('{count} Dateien exportieren', { count: plan.files.length })
+                  : t('Exportieren')}
+            </button>
+          </div>
         </div>
-      </div>
-    </form>
+      </form>
+    </Dialog>
   );
 }
 
