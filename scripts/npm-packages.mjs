@@ -36,9 +36,9 @@ const names = platforms.map(({ release, os, cpu, archive }) => {
   assert.equal(createHash('sha256').update(readFileSync(file)).digest('hex'), sums.get(`pixelator-${release}.${archive}`), `${file} does not match SHA256SUMS.txt`);
   if (archive === 'zip') execFileSync('unzip', ['-q', file, '-d', out]);
   else execFileSync('tar', ['-xzf', file, '-C', out]);
-  const folder = join(out, `pixelator-${os}-${cpu}`);
-  if (os !== release.split('-')[0]) renameSync(join(out, `pixelator-${release}`), folder);
-  const name = `@ermanckc/pixelator-${os}-${cpu}`;
+  const name = `pixelator-mcp-${os}-${cpu}`;
+  const folder = join(out, name);
+  renameSync(join(out, `pixelator-${release}`), folder);
   writeJson(join(folder, 'package.json'), { name, description: `Pixelator for ${os} ${cpu}. Install pixelator-mcp instead.`, ...shared, os: [os], cpu: [cpu], preferUnplugged: true });
   writeFileSync(join(folder, 'README.md'), `# ${name}\n\nThe Pixelator program for ${os} ${cpu}. Install [pixelator-mcp](https://www.npmjs.com/package/pixelator-mcp) instead, which picks the right one.\n`);
   return name;
