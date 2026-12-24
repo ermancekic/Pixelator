@@ -1,0 +1,6 @@
+{"key":"rock-small","title":["Small rock","Kleiner Stein"],"group":"nature","artist":1,"palette":"harbor","foot":[2,14,4],"checksum":"6f5272d1","create":{"type":"prop","width":18,"height":12,"layers":[{"id":"rock","name":"rock"},{"id":"snow","name":"snow"}]},
+"batches":[
+{"label":"A flat little stone","ops":[{"op":"rows","layerId":"rock","x":0,"y":0,"rows":["..................","..................","..................","......222222......","....22tttttt222...","...2ttttt333sss2..","..2tttt33333ss22..","..2tt3333ssssss2..",".2t333sssssss222..",".2333sssss222222..","..22222222222222..",".................."],"mode":"over"}]},
+{"label":"Snow on its head","ops":[{"op":"rows","layerId":"snow","x":0,"y":1,"rows":["..................","......333333......","....337777763.....","...377766666533...","...3555444455553..","..........44......"],"mode":"over"}]},
+{"label":"Snow banked around it","ops":[{"op":"rows","layerId":"snow","x":0,"y":8,"rows":["..................",".77...............","776.77.......776..","66666666555666666."],"mode":"over"}]}
+]}

@@ -1,6 +1,13 @@
 import { compositeIndices, createDocument, previewOperations } from '../../../web/core/engine';
 import type { EditScope, Operation, PixelDocument, PixelFrame } from '../../../web/core/types';
+import { HARBOR, HARBOR_NAMES, HARBOR_RAMPS } from '../world/palette';
 import { PALETTE, PALETTE_NAMES, RAMPS } from './palette';
+
+/** The project palettes recordings were drawn with. */
+const PALETTES = {
+  paint: { palette: PALETTE, paletteNames: PALETTE_NAMES, ramps: RAMPS },
+  harbor: { palette: HARBOR, paletteNames: HARBOR_NAMES, ramps: HARBOR_RAMPS },
+};
 
 /** One recorded apply_operations call. */
 export interface Batch {
@@ -13,6 +20,8 @@ export interface Batch {
 /** Everything an agent sent over MCP to draw one asset, in order. */
 export interface Recording {
   key: string;
+  /** The project it belongs to; the game's by default. */
+  palette?: keyof typeof PALETTES;
   create: {
     type: string;
     width: number;
@@ -35,15 +44,13 @@ export interface Recording {
 }
 
 /** The empty canvas that create_asset made. */
-export function blank({ create }: Recording): PixelDocument {
+export function blank({ create, palette = 'paint' }: Recording): PixelDocument {
   return createDocument({
     width: create.width,
     height: create.height,
-    palette: PALETTE,
+    ...PALETTES[palette],
     maxColors: 32,
     paletteLocked: true,
-    paletteNames: PALETTE_NAMES,
-    ramps: RAMPS,
     layers: create.layers,
     frames: create.frames,
     tags: create.animationTags,

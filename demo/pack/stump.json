@@ -1,0 +1,7 @@
+{"key":"stump","title":["Stump with axe","Baumstumpf mit Axt"],"group":"nature","artist":1,"palette":"harbor","foot":[3,16,6],"checksum":"7a9aed73","create":{"type":"prop","width":22,"height":18,"layers":[{"id":"stump","name":"stump"},{"id":"axe","name":"axe"},{"id":"snow","name":"snow"}]},
+"batches":[
+{"label":"Bark and flaring roots","ops":[{"op":"rows","layerId":"stump","x":1,"y":7,"rows":["..nnnnnnnnnnnnnn...",".noppoopooonoonon..",".noppoonpoonoonon..",".nopponnpoonoonnn..",".noppoonpoonoonon..",".noppoonpponoonon..",".noppooopoonnonon..",".npponopponoonnonn.","npponnoppnnoonnonn.","noonn.noonnoonn..nn","nnn..nnn.nnnnn....."],"mode":"over"}]},
+{"label":"The cut face with its rings","ops":[{"op":"rows","layerId":"stump","x":2,"y":5,"rows":["....nnnnnnnn....","..nnqqqqqqqqnn..",".nqqrpppppppqqn.",".nqprqqqqqqrpqn.",".nqpqqpppppqpqn.","..nqppppppppqn..","...nnnqqqqnnn...","......nnnn......"],"mode":"over"}]},
+{"label":"The axe bitten into the wood","ops":[{"op":"rows","layerId":"axe","x":9,"y":0,"rows":["..........nn.",".........nqpn","........nqpn.",".......nqpn..","......nqpn...",".....nqpn....",".222nqpn.....","255tqpn......","25tsspn......",".22ss2.......","...22........"],"mode":"over"}]},
+{"label":"Snow on one side and round the roots","ops":[{"op":"rows","layerId":"snow","x":2,"y":5,"rows":[".333....","3776....","3765....",".35....."],"mode":"over"},{"op":"rows","layerId":"snow","x":0,"y":14,"rows":[".77...................","7766.............776..","666665.7.....7..766666","555555555555555555555."],"mode":"over"}]}
+]}
