@@ -1,4 +1,5 @@
-import type { Art, PaintStep } from '../art/worker';
+import type { PaintStep } from '../art/steps';
+import type { Art } from '../art/worker';
 import { Paint } from '../gl/renderer';
 import type { Game } from './game';
 import { ROW } from './looks';
