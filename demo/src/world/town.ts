@@ -31,6 +31,8 @@ export interface Thing {
   sketch?: Sketch;
   /** Not there until an agent has drawn it. */
   pending?: boolean;
+  /** How far its plan has grown, 0 to 1. */
+  plan?: number;
   /** Does not react to the pointer. */
   ghost?: boolean;
 }
@@ -110,6 +112,8 @@ export class Town {
   bubble: { item: Thing; tag: string; time: number } | null = null;
   /** Ropes and wires between two points in the air. */
   readonly wires: [x0: number, y0: number, x1: number, y1: number, color: number][] = [];
+  /** How far the wires have been pulled from post to post, 0 to 1. */
+  strung = 0;
   /** Turned by the lighthouse. */
   private beam = 0;
 
@@ -206,9 +210,9 @@ export class Town {
         ground = false;
         this.tracks();
       }
-      this.show(item, sky, time);
+      this.show(item, sky, time, dt);
     }
-    if (!this.planned) this.strings();
+    if (this.strung) this.strings();
     if (this.bubble) {
       const { item, tag, time: age } = this.bubble;
       const piece = pieces.get(item.key);
@@ -231,7 +235,7 @@ export class Town {
     for (const [x0, y0, x1, y1, color] of this.wires) {
       const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
       const spot = this.atlas.ink(color);
-      for (let i = 0; i <= steps; i++) {
+      for (let i = 0; i <= steps * this.strung; i++) {
         const x = Math.round(x0 + ((x1 - x0) * i) / steps);
         const y = Math.round(y0 + ((y1 - y0) * i) / steps);
         if (x >= left && y >= top && x < left + width && y < top + height) this.renderer.sprite(x, y, spot);
@@ -239,14 +243,16 @@ export class Town {
     }
   }
 
-  private show(item: Thing, sky: Sky & { lamps: number }, time: number): void {
+  private show(item: Thing, sky: Sky & { lamps: number }, time: number, dt: number): void {
     const { renderer } = this;
     const piece = this.pieces.get(item.key)!;
     const [x, y] = this.corner(item, piece);
     const base = y + piece.height;
     if (item.pending || this.planned) {
       const [cell] = this.atlas.cells.get(item.key)!;
-      renderer.sprite(this.across(item, piece, cell, x), y + cell.y, cell, { flip: item.flip, plan: PLAN });
+      if (renderer.thawed(item.x, item.y)) item.plan = Math.min(1, (item.plan ?? 0) + dt * 2.2);
+      const look = { flip: item.flip, plan: PLAN, alpha: item.plan ?? 0 };
+      renderer.sprite(this.across(item, piece, cell, x), y + cell.y, cell, look);
       return;
     }
     if (item.sketch) {
@@ -254,6 +260,8 @@ export class Town {
       renderer.sprite(x, y, slot, { flip: item.flip, lamp: sky.lamps, row: item.coat });
       return;
     }
+    // Whoever is not out yet throws no shadow either.
+    if (!item.alpha) return;
     const index = this.frame(item, piece);
     const cell = this.atlas.cells.get(item.key)![index];
     // Lights do not go on everywhere at the same moment.

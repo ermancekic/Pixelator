@@ -173,7 +173,9 @@ figcaption, .tiles-set > p, .studio-facts { font-size: var(--text-md); line-heig
 .world-caption:empty { visibility: hidden; }
 .world-caption strong { font-weight: 600; color: var(--text-strong); }
 .world-view[data-mode='empty'] #town { visibility: hidden; }
-.world-view[data-mode='empty'] .world-caption { inset: 50% auto auto 50%; width: max-content; translate: -50% -50%; }
+.world-view:is([data-mode='empty'], [data-mode='frost']) .world-caption { inset: 50% auto auto 50%; width: max-content; translate: -50% -50%; }
+/* The word gives way to the frost that grows where it stood. */
+.world-view[data-mode='frost'] .world-caption { opacity: 0; transition: opacity var(--dur-overlay) ease; }
 .world-agent { color: var(--agent); }
 .world-leave { position: absolute; top: calc(var(--art) * 16 + 6px + env(safe-area-inset-top)); right: max(20px, (100% - 1240px) / 2); z-index: 3; width: 44px; height: 44px; background: color-mix(in srgb, var(--surface-overlay) 82%, transparent); color: var(--text-strong); }
 .world-leave[hidden] { display: none; }
@@ -400,4 +402,6 @@ figcaption, .tiles-set > p, .studio-facts { font-size: var(--text-md); line-heig
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
+  #town { transition: opacity calc(3 * var(--dur-overlay)) ease; }
+  .world-view[data-mode='empty'] #town { opacity: 0; }
 }

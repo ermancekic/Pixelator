@@ -6,7 +6,7 @@ import { Camera } from '../demo/src/world/camera';
 import { Life, WALKS } from '../demo/src/world/life';
 import { SIGHTS, START, TERRAINS, TILE, WORLD, standable } from '../demo/src/world/plan';
 import type { Renderer } from '../demo/src/world/renderer';
-import { Town, thing } from '../demo/src/world/town';
+import { type Thing, Town, thing } from '../demo/src/world/town';
 import { Walker } from '../demo/src/world/walker';
 import type { Piece } from '../demo/src/world/worker';
 import { missingCombinations } from '../web/core/tiles';
@@ -88,6 +88,44 @@ describe('the town', () => {
         const [x, y] = [0, 1].map(axis => points[i - 1][axis] + ((points[i][axis] - points[i - 1][axis]) * part) / 40);
         expect(standable(x * TILE, y * TILE, town.feet), `${x.toFixed(1)}, ${y.toFixed(1)}`).toBe(true);
       }
+  });
+
+  describe('while it opens', () => {
+    /** Two benches, and what is drawn of them in a second; the frost has passed only the left one. */
+    const benches = (more: Partial<Thing>) => {
+      const drawn: [what: string, x: number, alpha?: number][] = [];
+      const renderer = {
+        ...{ left: 0, top: 0, width: 400, height: 200 },
+        uploadIndices() {},
+        uploadPalettes() {},
+        thawed: (x: number) => x < 200,
+        sprite: (x: number, _y: number, _spot: object, { alpha }: { alpha: number }) =>
+          drawn.push(['picture', x, alpha]),
+        shadow: (x: number) => drawn.push(['shadow', x]),
+      };
+      const place = new Town(renderer as unknown as Renderer);
+      place.planned = false;
+      place.fixed.splice(0, Infinity, thing('bench', 100, 100, more), thing('bench', 300, 100, more));
+      const cel = { ms: 100, x: 0, y: 0, width: 1, height: 1, lamps: [] };
+      place.add({ key: 'bench', width: 0, height: 0, tags: [], frames: [cel] } as unknown as Piece);
+      const noon = { wind: 0, lamps: 0, lean: [0, 0] } as unknown as Parameters<Town['draw']>[0];
+      for (let i = 0; i < 20; i++) place.draw(noon, 0, 0.05);
+      return drawn;
+    };
+
+    it('lets a plan grow once the frost has passed it', () => {
+      const drawn = benches({ pending: true });
+      expect(drawn[0][2]).toBeLessThan(0.2);
+      expect(drawn.slice(-2)).toEqual([
+        ['picture', 100, 1],
+        ['picture', 300, 0],
+      ]);
+    });
+
+    it('shows no shadow of whoever is not out yet', () => {
+      expect(benches({ alpha: 0 })).toEqual([]);
+      expect(benches({ alpha: 1 }).map(([what]) => what)).toContain('shadow');
+    });
   });
 
   it('lets the visitor walk to every sight on land', () => {

@@ -15,6 +15,8 @@ import {
 } from './shaders';
 
 export const ATLAS = { width: 2048, height: 4096 };
+/** Pixels from the first crystals of the frost to where the town surely stands: 60 of crystals and 5 steps of 12. */
+const EDGE = 120;
 type Color = readonly [number, number, number];
 
 /** An area of the atlas. */
@@ -65,6 +67,8 @@ export class Renderer {
   readonly camera = { x: 0, y: 0 };
   /** Where the 64×64 waves of the current moment lie in the atlas. */
   sea: [number, number] = [0, 0];
+  /** How far frost has opened the picture from its middle, 0 to 1. */
+  frost = 0;
   private readonly atlas: WebGLTexture;
   private readonly palette: WebGLTexture;
   private readonly ground: WebGLTexture;
@@ -81,7 +85,8 @@ export class Renderer {
   private world = { width: 1, height: 1 };
 
   constructor(readonly canvas: HTMLCanvasElement) {
-    const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false });
+    // Not opaque: where no frost has been yet, the page shows its own dark.
+    const gl = canvas.getContext('webgl2', { antialias: false, depth: false });
     if (!gl) throw new Error('WebGL 2 is not available.');
     this.gl = gl;
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -232,6 +237,19 @@ export class Renderer {
     return Math.floor(this.camera.y);
   }
 
+  /** How far a point of the picture is from its middle, where the frost starts; it grows slower up and down. */
+  private away(x: number, y: number): number {
+    return Math.hypot(x - this.width / 2, (y - this.height / 2) * 1.3);
+  }
+  /** Radius of the frost, which in the end has left the corners behind it. */
+  private get front(): number {
+    return this.frost * (this.away(0, 0) + EDGE);
+  }
+  /** Whether the frost has passed a point of the world. */
+  thawed(x: number, y: number): boolean {
+    return this.frost >= 1 || this.front - EDGE > this.away(x - this.left, y - this.top);
+  }
+
   private bind(program: Program, target: Target | null, textures: Record<string, WebGLTexture> = {}): Uniforms {
     const { gl } = this;
     gl.useProgram(program.program);
@@ -322,10 +340,11 @@ export class Renderer {
         this.full();
       }
 
-    u = this.bind(programs.screen, null, { u_image: picture.tex, u_bloom: glowA.tex });
+    u = this.bind(programs.screen, null, { u_image: picture.tex, u_bloom: glowA.tex, u_palette: this.palette });
     gl.uniform2f(u.u_screen, this.canvas.width, this.canvas.height);
     gl.uniform2f(u.u_rest, this.camera.x - this.left, this.camera.y - this.top);
     gl.uniform1f(u.u_scale, this.scale);
+    gl.uniform1f(u.u_front, this.frost < 1 ? this.front : -1);
     gl.uniform1f(u.u_night, sky.night);
     this.full();
     gl.bindVertexArray(null);
