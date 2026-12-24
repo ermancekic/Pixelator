@@ -1,10 +1,11 @@
-import { PALETTE } from './art/palette';
+import { bounds, paintImage, toImage } from './art/picture';
 import { RECORDINGS } from './art/load';
 import type { Recording } from './art/replay';
 import type { Art } from './art/worker';
 import type { TraceStep } from './art/trace';
 import { ICONS } from './icons';
 import { onLanguage, t } from './i18n';
+import { roving } from './roving';
 
 const SHOWN = [
   'dab',
@@ -46,34 +47,8 @@ const SHOWN = [
   'cursor',
   'font',
 ];
-const RGB = PALETTE.map(hex => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16)));
-
-/** Palette indices as an image, optionally with other colors. */
-export function toImage(pixels: Uint8Array, width: number, height: number, colors: number[][] = RGB): ImageData {
-  const image = new ImageData(width, height);
-  for (let i = 0; i < pixels.length; i++)
-    if (pixels[i]) {
-      const [r, g, b] = colors[pixels[i]];
-      image.data.set([r, g, b, 255], i * 4);
-    }
-  return image;
-}
 /** Reduced motion shows the finished picture; playing is up to the visitor. */
 const STILL = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const scratch = document.createElement('canvas');
-export function paintImage(
-  context: CanvasRenderingContext2D,
-  image: ImageData,
-  x: number,
-  y: number,
-  scale: number,
-): void {
-  scratch.width = image.width;
-  scratch.height = image.height;
-  scratch.getContext('2d')!.putImageData(image, 0, 0);
-  context.imageSmoothingEnabled = false;
-  context.drawImage(scratch, x, y, image.width * scale, image.height * scale);
-}
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 /** Shows how an asset came to be: every recorded operation, one by one, with the call that caused it. */
@@ -108,20 +83,12 @@ export class Studio {
       this.playing = false;
       this.controls();
     });
-    byId('shelf').addEventListener('keydown', event => {
-      const step =
-        event.key === 'ArrowRight' || event.key === 'ArrowDown'
-          ? 1
-          : event.key === 'ArrowLeft' || event.key === 'ArrowUp'
-            ? -1
-            : 0;
-      if (!step) return;
-      event.preventDefault();
-      const cards = [...byId('shelf').children] as HTMLElement[];
-      const next = cards[(cards.findIndex(card => card.dataset.key === this.key) + step + cards.length) % cards.length];
-      next.focus();
-      void this.open(next.dataset.key!);
-    });
+    const shelf = byId('shelf');
+    roving(
+      shelf,
+      () => [...shelf.children] as HTMLElement[],
+      card => void this.open(card.dataset.key!),
+    );
     new IntersectionObserver(
       ([entry]) => {
         this.visible = entry.isIntersecting;
@@ -144,6 +111,7 @@ export class Studio {
     card.dataset.key = art.key;
     card.setAttribute('role', 'option');
     card.setAttribute('aria-selected', 'false');
+    card.tabIndex = art.key === (this.key || 'dab') ? 0 : -1;
     card.title = art.key;
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 96;
@@ -184,8 +152,10 @@ export class Studio {
     this.playing = !STILL;
     this.idle = 0;
     this.worker?.terminate();
-    for (const card of byId('shelf').children)
-      card.setAttribute('aria-selected', String((card as HTMLElement).dataset.key === key));
+    for (const card of byId('shelf').children as Iterable<HTMLElement>) {
+      card.setAttribute('aria-selected', String(card.dataset.key === key));
+      card.tabIndex = card.dataset.key === key ? 0 : -1;
+    }
     const url = new URL(RECORDINGS[key], location.href).href;
     const recording = (await (await fetch(url)).json()) as Recording;
     if (this.key !== key) return;
@@ -343,23 +313,6 @@ export class Studio {
         Math.round(1.5 * ratio),
       );
   }
-}
-
-function bounds(pixels: Uint8Array, width: number, height: number): [number, number, number, number] {
-  let x0 = width;
-  let y0 = height;
-  let x1 = 0;
-  let y1 = 0;
-  for (let i = 0; i < pixels.length; i++)
-    if (pixels[i]) {
-      const x = i % width;
-      const y = (i - x) / width;
-      x0 = Math.min(x0, x);
-      y0 = Math.min(y0, y);
-      x1 = Math.max(x1, x);
-      y1 = Math.max(y1, y);
-    }
-  return x1 < x0 ? [0, 0, width, height] : [x0, y0, x1 - x0 + 1, y1 - y0 + 1];
 }
 
 /** An operation as short, readable JSON; pixel rows keep one line each because they already look like the drawing. */

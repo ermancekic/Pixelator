@@ -1,4 +1,5 @@
 import { ATLAS_SIZE, type Look, type Renderer } from '../gl/renderer';
+import { frameAt } from './picture';
 import type { Art } from './worker';
 
 export interface Cell {
@@ -78,19 +79,8 @@ export class Atlas {
   frameAt(key: string, tag: string, time: number, loop = true): number {
     const sheet = this.sheets.get(key);
     if (!sheet) return 0;
-    const range = sheet.art.tags.find(item => item.name === tag);
-    if (!range) return sheet.ids.get(tag) ?? 0;
-    const cells = sheet.cells.all;
-    let length = 0;
-    for (let i = range.from; i <= range.to; i++) length += cells[i].ms;
-    let at = time * 1000;
-    if (loop) at %= length;
-    else if (at >= length) return range.to;
-    for (let i = range.from; i <= range.to; i++) {
-      at -= cells[i].ms;
-      if (at < 0) return i;
-    }
-    return range.to;
+    if (!sheet.art.tags.some(item => item.name === tag)) return sheet.ids.get(tag) ?? 0;
+    return frameAt(sheet.art, tag, time, loop);
   }
 
   duration(key: string, tag: string): number {

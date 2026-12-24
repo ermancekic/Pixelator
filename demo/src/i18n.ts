@@ -1,26 +1,20 @@
 export type Lang = 'en' | 'de';
 
 /** English is written in index.html; German replaces it by key. Strings the code needs live here in both languages. */
-const DE: Record<string, string> = {
+export const DE: Record<string, string> = {
   navAbout: 'Was es ist',
   navStudio: 'So wurde es gezeichnet',
   navHorses: 'Pferde-Benchmark',
   navConnect: 'Pixelator holen',
-  aboutTitle: 'Ein Pixel-Art-Editor, mit dem deine KI‑Agenten zeichnen',
+  offer: 'Ein Pixel-Art-Editor, mit dem deine KI‑Agenten zeichnen',
+  aboutTitle: 'Dein Agent zeichnet, du bearbeitest dasselbe Projekt',
   aboutText:
-    'Pixelator ist ein kostenloser Open-Source-Editor für Pixel-Art mit eingebautem MCP-Server. Claude Code, Codex, Antigravity und andere MCP-Clients zeichnen damit Sprites, Tilesets und Animationen, und du bearbeitest dieselben Projekte von Hand. Alles läuft auf deinem Rechner, ohne Aseprite, Konto oder API-Key.',
-  fact1t: 'Zeichnen',
-  fact1: 'Ebenen, Auswahlen, Dithering, Symmetrie und Schattieren entlang der Farbverläufe einer Palette.',
-  fact2t: 'Animieren',
-  fact2: 'Bilder mit eigener Dauer, Tags und Zwiebelschicht, als GIF oder Sprite-Sheet mit Aseprite-JSON exportiert.',
-  fact3t: 'Tilesets bauen',
-  fact3: 'Autotiles aus fünf Schlüsselkacheln, Kollision und Terrain, für Tiled, Godot und Unity exportiert.',
-  fact4t: 'An Agenten übergeben',
-  fact4:
-    '25 MCP-Werkzeuge, um zu zeichnen, das Ergebnis mit Zoom und Raster anzusehen, zu korrigieren und zu exportieren.',
+    'Pixelator ist kostenlos und Open Source. Claude Code, Codex, Antigravity und andere Clients verbinden sich mit dem eingebauten MCP-Server und zeichnen Sprites, Tilesets und Animationen. Alles läuft auf deinem Rechner, ohne Aseprite, Konto oder API-Key.',
+  aboutNote:
+    'Im Editor zeichnest du mit Ebenen, Auswahlen, Dithering, Symmetrie und Schattieren entlang der Farbverläufe einer Palette.',
   horsesTitle: '{n} Sprachmodelle zeichnen dasselbe Pferd',
   horsesText:
-    'Ein LLM-Benchmark für Pixel-Art: Jedes Modell bekommt denselben Prompt und zeichnet mit Pixelator über MCP ein Bild in 300×300, mit der höchsten Denkstufe, die sein Client anbietet. Kein Bildgenerator, kein importiertes Bild, kein Code, der Pixel berechnet.',
+    'Jedes Modell bekommt denselben Prompt und zeichnet mit Pixelator über MCP ein Bild in 300×300, mit der höchsten Denkstufe, die sein Client anbietet. Kein Bildgenerator, kein importiertes Bild, kein Code, der Pixel berechnet.',
   horsesAll: 'Alle',
   horsesSort: 'Sortieren nach',
   horsesFamily: 'Modellfamilie',
@@ -31,7 +25,6 @@ const DE: Record<string, string> = {
   horsesTable: 'Alle Läufe als Tabelle',
   horsesPrompt: 'Der Prompt',
   horsesRules: 'Regeln und Anleitung für eigene Läufe',
-  close: 'Schließen',
   faq7q: 'Wie installiere ich Pixelator?',
   faq7a:
     'Lade das Release für Windows, macOS oder Linux von GitHub herunter, entpacke es und starte „pixelator“. Rust und Node.js brauchst du nur, um es selbst zu bauen.',
@@ -56,7 +49,7 @@ const DE: Record<string, string> = {
     'Nein. Mit „stdio“ gestartet arbeitet Pixelator ohne Oberfläche: Der Agent zeichnet ohne Editor, offenen Port oder Node.js, und du kannst das Ergebnis später im Editor öffnen.',
   tagline:
     'Jeden Pixel dieses Spiels haben KI-Agenten mit Pixelator gezeichnet. Dein Browser malt es aus ihren aufgezeichneten Strichen nach.',
-  play: 'Spielen',
+  play: 'Spiel starten',
   seeDrawing: 'So wurde es gezeichnet',
   paused: 'Pause',
   resume: 'Weitermalen',
@@ -73,25 +66,36 @@ const DE: Record<string, string> = {
   studioTitle: 'Sieh jedem Sprite beim Entstehen zu',
   studioText:
     'Das sind die aufgezeichneten MCP-Aufrufe der Agenten. Die Engine des Editors spielt sie hier ab, deshalb kommt das Spiel ohne eine einzige Bilddatei aus.',
-  recolorTitle: 'Färbe Dab um',
+  studioNote:
+    'Ein Agent hat 25 MCP-Werkzeuge, um zu zeichnen, das Ergebnis mit Zoom und Raster anzusehen, zu korrigieren und zu exportieren.',
+  recolorTitle: 'Färbe Dab in allen 24 Bildern um',
   recolorText:
-    'Jedes Sprite speichert Palettennummern statt Farben. Ändere hier eine Farbe, und der Roboter im Spiel trägt sie in allen 24 Bildern.',
+    'Jedes Sprite speichert Palettennummern statt Farben. Ändere hier eine Farbe, und auch der Roboter im Spiel trägt sie.',
   playRecolored: 'Mit diesem Dab spielen',
   resetColors: 'Farben zurücksetzen',
+  motionsNote:
+    'Wähle eine Bewegung, um sie abzuspielen. Jedes Bild hat seine eigene Dauer, und der Editor exportiert sie als GIF oder als Sprite-Sheet mit Aseprite-JSON.',
+  tilesTitle: 'Male Gelände, die passenden Kacheln folgen',
+  tilesText: 'Zieh über die Szene, um Boden zu malen. Beginnst du auf Boden, trägst du ihn ab.',
+  tilesReset: 'Gelände zurücksetzen',
+  tilesDrawn: 'Der Agent hat fünf Schlüsselkacheln gezeichnet.',
+  tilesCompleted: 'Pixelator hat die anderen 42 ergänzt.',
+  tilesNote: 'Tilesets enthalten Kollision und Terrain und lassen sich für Tiled, Godot und Unity exportieren.',
   connectTitle: 'Lass deinen eigenen Agenten zeichnen',
   connectText:
-    'Pixelator ist ein kostenloser Pixel-Art-Editor, der auf deinem Rechner läuft. Starte ihn, verbinde Claude Code, Codex oder Antigravity über MCP und bitte um ein Sprite.',
-  step1: 'Herunterladen und starten',
+    'Pixelator herunterladen, entpacken, „pixelator“ starten und http://127.0.0.1:4317 öffnen. Sonst muss nichts installiert werden.',
   step2: 'Agenten verbinden',
   step3: 'Um Grafik bitten',
   prompt: 'Zeichne mit Pixelator einen Fuchsritter, 32×32, mit einer Idle-Animation aus vier Bildern.',
   copy: 'Kopieren',
-  needs:
-    'Entpacken, „pixelator“ starten und http://127.0.0.1:4317 öffnen. Sonst muss nichts installiert werden. macOS blockiert das unsignierte Programm zuerst; wie du es erlaubst, steht in der README.txt im Ordner.',
+  needs: 'macOS blockiert das unsignierte Programm zuerst; wie du es erlaubst, steht in der README.txt im Ordner.',
+  antigravity:
+    'Trage es unter MCP Servers → Manage MCP Servers → View raw config ein und behalte deine vorhandenen Server.',
   fromSource: 'Selbst aus dem Quellcode bauen',
   license: 'Open Source unter der MIT-Lizenz',
   source: 'Quellcode dieser Seite',
   docs: 'MCP-Dokumentation',
+  backToGame: 'Zurück zum Spiel',
 };
 const KEYS_EN = '<kbd>A</kbd> <kbd>D</kbd> run <kbd>Space</kbd> jump <kbd>X</kbd> or click to paint';
 const KEYS_DE = '<kbd>A</kbd> <kbd>D</kbd> laufen <kbd>Leertaste</kbd> springen <kbd>X</kbd> oder Klick malt';
@@ -125,6 +129,10 @@ const TEXT = {
     reviews: 'Reviews',
     previous: 'Previous horse',
     next: 'Next horse',
+    menu: 'Menu',
+    downloadFor: 'Download for {name}',
+    terrain: 'Terrain. The arrow keys move the cell, the space bar adds or removes ground.',
+    tilesUsed: '{used} of {count} tiles are in this scene.',
     noWebgl: 'The game needs WebGL 2, which this browser does not offer. The drawing replays below work without it.',
     failed: 'The art could not be loaded. Reload the page to try again.',
   },
@@ -154,6 +162,10 @@ const TEXT = {
     reviews: 'Prüfungen',
     previous: 'Vorheriges Pferd',
     next: 'Nächstes Pferd',
+    menu: 'Menü',
+    downloadFor: 'Download für {name}',
+    terrain: 'Gelände. Die Pfeiltasten bewegen die Zelle, die Leertaste setzt oder entfernt Boden.',
+    tilesUsed: '{used} von {count} Kacheln stecken in dieser Szene.',
     noWebgl:
       'Das Spiel braucht WebGL 2, das dieser Browser nicht anbietet. Die Zeichenprotokolle weiter unten laufen trotzdem.',
     failed: 'Die Grafik konnte nicht geladen werden. Lade die Seite neu, um es noch einmal zu versuchen.',
