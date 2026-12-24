@@ -14,6 +14,7 @@ The automated checks run with `npm run typecheck`, `npm test` (the editor's test
 | Deletion | The confirmation names the asset or project and the permanent scope. Revisions, replay requests and runs are removed atomically. Variants stay independent; other projects unchanged. External deletions clear the affected view and close stale delete dialogs. |
 | Large rasters | Fill and preview stay pixel-accurate; fast strokes lose no intermediate points. A stroke drawn while earlier ones are being saved follows them as its own revision. Exports at 16× never hold the enlarged image in memory. Small thumbnails use bounded pixel buffers. The history returns metadata and loads historical rasters individually. |
 | Concurrency | A stale `expectedRevision` is rejected; the same `requestId` with the same payload creates no duplicate change. The newest 100 requests of an asset are answered again; an older one is rejected as stale. |
+| Open tabs | Any number of editor tabs stays usable, because only pages in view hold the event stream. A tab that comes back into view shows what changed meanwhile. |
 | Rendering and export | Nearest-neighbor preview; PNG with correct dimensions and real alpha; JSON and Unity metadata match the revision. |
 | Persistence | After a service restart, projects, assets and revisions are present again. |
 | Artist run | Cancellation and limits keep the last valid state; finishing checks the current state instead of an old review state. |
