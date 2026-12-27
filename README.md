@@ -15,9 +15,9 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-e0638d"></a>
-  <a href="https://github.com/ermancekic/Pixelator/releases/latest"><img alt="Latest version" src="https://img.shields.io/github/v/release/ermancekic/Pixelator?label=version&color=b0683f"></a>
-  <a href="https://github.com/ermancekic/Pixelator/actions/workflows/tests.yml"><img alt="Tests" src="https://img.shields.io/github/actions/workflow/status/ermancekic/Pixelator/tests.yml?branch=main&label=tests"></a>
-  <a href="https://github.com/ermancekic/Pixelator/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/ermancekic/Pixelator/total?label=downloads&color=2a5ea8"></a>
+  <a href="https://github.com/ermancekic/Pixelator/releases/latest"><img alt="Latest version" src="docs/assets/version.svg"></a>
+  <a href="https://github.com/ermancekic/Pixelator/actions/workflows/tests.yml"><img alt="Tests" src="https://github.com/ermancekic/Pixelator/actions/workflows/tests.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/ermancekic/Pixelator/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/ermancekic/Pixelator/total?label=downloads&color=2a5ea8&cacheSeconds=86400"></a>
   <a href="docs/mcp.md"><img alt="MCP server" src="https://img.shields.io/badge/MCP-server-2a5ea8"></a>
   <a href="https://www.rust-lang.org/tools/install"><img alt="Rust 1.89 or newer" src="https://img.shields.io/badge/Rust-1.89%2B-2f9a5c"></a>
   <a href="https://nodejs.org"><img alt="Node.js 24.13 or newer" src="https://img.shields.io/badge/Node.js-24.13%2B-2f9a5c"></a>
