@@ -105,10 +105,10 @@ export default function App() {
   };
   useShortcuts({ commands, blocked, session, view, drawing, tools, clipboard });
 
-  const pngInput = useRef<HTMLInputElement>(null);
+  const imageInput = useRef<HTMLInputElement>(null);
   const projectInput = useRef<HTMLInputElement>(null);
   const paletteInput = useRef<HTMLInputElement>(null);
-  const choosePng = () => pngInput.current?.click();
+  const chooseImage = () => imageInput.current?.click();
   const chooseProject = () => projectInput.current?.click();
   const resizeCanvas = () => dialogs.show('canvas');
   const createFirst = () => dialogs.show(library.project ? 'asset' : 'project');
@@ -127,7 +127,7 @@ export default function App() {
     settings,
     onToggle: toggle,
     onDialog: dialogs.show,
-    onImportPng: choosePng,
+    onImportImage: chooseImage,
     onImportProject: chooseProject,
   });
 
@@ -152,7 +152,7 @@ export default function App() {
               onOpen={id => void session.open(id)}
               onShowDialog={dialogs.show}
               onCreate={dialogs.show}
-              onImportPng={choosePng}
+              onImportImage={chooseImage}
               onImportProject={chooseProject}
             />
           )}
@@ -227,7 +227,11 @@ export default function App() {
             {messages.notice}
           </div>
         )}
-        <FileInput ref={pngInput} accept="image/png,.png" onFile={file => void session.importPng(file)} />
+        <FileInput
+          ref={imageInput}
+          accept="image/png,.png,.aseprite,.ase"
+          onFile={file => void session.importImage(file)}
+        />
         <FileInput
           ref={projectInput}
           accept="application/json,.json"

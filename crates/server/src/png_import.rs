@@ -1,4 +1,4 @@
-//! Importing a PNG file as an asset, from the editor's upload or from a tool call.
+//! Importing a PNG or Aseprite file as an asset, from the editor's upload or from a tool call.
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -8,8 +8,9 @@ use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
 use pixelator_engine::AppError;
 use pixelator_engine::rules::MAX_FRAMES;
 use pixelator_engine::types::{AssetDetail, AssetType};
+use pixelator_render::aseprite::document_from_aseprite;
 use pixelator_render::images::{PngImportOptions, document_from_png};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::contracts::{
     CreateAssetInput, asset_tags, asset_type, duration_ms, id, input, name, size,
@@ -30,6 +31,7 @@ pub struct PngImport {
     tags: Option<Vec<String>>,
     path: Option<String>,
     png_base64: Option<String>,
+    aseprite_base64: Option<String>,
     frame_width: Option<i64>,
     frame_height: Option<i64>,
     frame_count: Option<i64>,
@@ -72,13 +74,28 @@ input!(
         ("projectId", id()),
         ("name", name()),
         ("type", asset_type()),
-        ("pngBase64", text(1..)),
+        ("pngBase64", text(1..).optional()),
+        ("asepriteBase64", text(1..).optional()),
     ])
     .extend(sheet_fields())
 );
 
+/// An imported asset, and what its file held that an asset cannot.
+#[derive(Debug, Serialize)]
+pub struct Imported {
+    #[serde(flatten)]
+    pub detail: AssetDetail,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
+}
+
+enum File {
+    Png(Vec<u8>),
+    Aseprite(Vec<u8>),
+}
+
 /// The file behind base64 text, which may carry a data URL prefix, line breaks and no padding. Unreadable text gives an
-/// empty file, which the import refuses with PNG_REQUIRED.
+/// empty file, which the import refuses with PNG_REQUIRED or ASEPRITE_REQUIRED.
 fn decode(text: &str) -> Vec<u8> {
     const BASE64: GeneralPurpose = GeneralPurpose::new(
         &alphabet::STANDARD,
@@ -89,38 +106,41 @@ fn decode(text: &str) -> Vec<u8> {
     BASE64.decode(text).unwrap_or_default()
 }
 
-fn read_file(path: &Path) -> Result<Vec<u8>, AppError> {
-    let png = path
-        .extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("png"));
-    if !path.is_absolute() || !png {
+fn read_file(path: &Path) -> Result<File, AppError> {
+    let is = |extension: &str| {
+        path.extension()
+            .is_some_and(|own| own.eq_ignore_ascii_case(extension))
+    };
+    let aseprite = is("aseprite") || is("ase");
+    if !path.is_absolute() || !(aseprite || is("png")) {
         return Err(AppError::new(
             "INVALID_PATH",
-            "path must be an absolute path to a .png file.",
+            "path must be an absolute path to a .png, .aseprite or .ase file.",
         ));
     }
     let metadata = std::fs::metadata(path)
         .ok()
         .filter(|metadata| metadata.is_file())
-        .ok_or_else(|| {
-            AppError::with_status("NOT_FOUND", "No PNG file exists at this path.", 404)
-        })?;
+        .ok_or_else(|| AppError::with_status("NOT_FOUND", "No file exists at this path.", 404))?;
     if metadata.len() > MAX_FILE_BYTES {
-        return Err(AppError::new(
-            "PNG_SIZE",
-            "The PNG file is larger than 16 MB.",
-        ));
+        return Err(AppError::new("FILE_SIZE", "The file is larger than 16 MB."));
     }
-    std::fs::read(path)
-        .map_err(|_| AppError::new("PNG_UNREADABLE", "The PNG file could not be read."))
+    let bytes = std::fs::read(path)
+        .map_err(|_| AppError::new("FILE_UNREADABLE", "The file could not be read."))?;
+    Ok(if aseprite {
+        File::Aseprite(bytes)
+    } else {
+        File::Png(bytes)
+    })
 }
 
 impl PngImport {
-    /// Reads the PNG and stores it as a new asset. The store stays free while the image is decoded.
-    pub fn run(self, store: &Mutex<Store>) -> Result<AssetDetail, AppError> {
-        let png = match (&self.path, &self.png_base64) {
-            (Some(path), None) => read_file(Path::new(path))?,
-            (None, Some(text)) => decode(text),
+    /// Reads the file and stores it as a new asset. The store stays free while the image is decoded.
+    pub fn run(self, store: &Mutex<Store>) -> Result<Imported, AppError> {
+        let file = match (&self.path, &self.png_base64, &self.aseprite_base64) {
+            (Some(path), None, None) => read_file(Path::new(path))?,
+            (None, Some(text), None) => File::Png(decode(text)),
+            (None, None, Some(text)) => File::Aseprite(decode(text)),
             _ => {
                 return Err(AppError::new(
                     "INVALID_INPUT",
@@ -129,23 +149,36 @@ impl PngImport {
             }
         };
         let style = lock(store).get_project(&self.project_id)?.style;
-        let document = document_from_png(
-            &png,
-            style.max_colors,
-            style.palette_locked,
-            &PngImportOptions {
-                kind: self.kind,
-                frame_width: self.frame_width,
-                frame_height: self.frame_height,
-                frame_count: self.frame_count,
-                duration_ms: self.duration_ms,
-            },
-        )?;
+        let options = PngImportOptions {
+            kind: self.kind,
+            frame_width: self.frame_width,
+            frame_height: self.frame_height,
+            frame_count: self.frame_count,
+            duration_ms: self.duration_ms,
+        };
+        let (label, document, notes) = match file {
+            File::Png(png) => {
+                let document =
+                    document_from_png(&png, style.max_colors, style.palette_locked, &options)?;
+                ("PNG imported", document, Vec::new())
+            }
+            File::Aseprite(_) if options != PngImportOptions::new(self.kind) => {
+                return Err(AppError::new(
+                    "INVALID_INPUT",
+                    "An Aseprite file brings its own frames; frameWidth, frameHeight, frameCount and durationMs are for PNG sheets.",
+                ));
+            }
+            File::Aseprite(bytes) => {
+                let (document, notes) = document_from_aseprite(&bytes, &style, self.kind)?;
+                ("Aseprite file imported", document, notes)
+            }
+        };
         let input = CreateAssetInput {
             tags: self.tags,
             run_id: self.run_id,
             ..CreateAssetInput::new(self.project_id, self.name, self.kind)
         };
-        lock(store).import_document(input, document)
+        let detail = lock(store).import_document(input, document, label)?;
+        Ok(Imported { detail, notes })
     }
 }

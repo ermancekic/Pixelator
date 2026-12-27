@@ -562,3 +562,85 @@ async fn exports_stable_file_names_into_a_chosen_folder_ships_the_unity_texture_
         .contains("fileName")
     );
 }
+
+#[tokio::test]
+async fn exports_an_aseprite_file_and_imports_it_from_its_path_or_an_upload() {
+    let app = TestApp::open();
+    let (project, detail) = setup(&app).await;
+    let id = &detail.asset.id;
+    app.post(&operations_url(id), paint(&detail.revision.id, "paint"))
+        .await;
+    let dir = TempDir::new("pixelator-aseprite-");
+    let exported = app
+        .ok(
+            "export_asset",
+            json!({ "assetId": id, "format": "aseprite", "scale": 4, "outputDir": dir.path(), "fileName": "knight" }),
+        )
+        .await["data"]
+        .clone();
+    let path = text(&exported["path"]).to_string();
+    assert_eq!(file_name(&path), "knight.aseprite");
+    let served = app
+        .get(&format!("/api/assets/{id}/export?format=aseprite"))
+        .await;
+    assert_eq!(
+        (served.status, served.header("content-disposition")),
+        (200, Some("attachment; filename=\"Knight.aseprite\"".into()))
+    );
+    let bytes = std::fs::read(&path).unwrap();
+    assert_eq!(served.body, bytes);
+
+    let request = |extra: Value| {
+        merged(
+            json!({ "projectId": project.id, "name": "Back", "type": "character" }),
+            extra,
+        )
+    };
+    let imported = app.ok("import_png", request(json!({ "path": path }))).await["data"].clone();
+    assert_match(
+        &imported["revision"],
+        &json!({ "label": "Aseprite file imported", "actor": "import", "document": { "layers": [{ "id": "body", "name": "Body", "opaquePixels": 2 }, { "id": "sword", "name": "Sword" }] } }),
+    );
+    assert!(imported.get("notes").is_none());
+    let uploaded = app
+        .post(
+            "/api/import",
+            request(json!({ "asepriteBase64": base64(&bytes) })),
+        )
+        .await;
+    assert_eq!(uploaded.status, 200, "{}", uploaded.text());
+    let document = &uploaded.json()["revision"]["document"];
+    let original =
+        app.get(&format!("/api/assets/{id}")).await.json()["revision"]["document"].clone();
+    assert_json_eq(
+        &document["frames"][0]["cels"],
+        &original["frames"][0]["cels"],
+    );
+
+    let refused = [
+        (
+            json!({ "path": path, "frameWidth": 2, "frameHeight": 2 }),
+            "INVALID_INPUT",
+        ),
+        (
+            json!({ "path": dir.join("missing.ase").to_string_lossy() }),
+            "NOT_FOUND",
+        ),
+        (json!({ "path": "knight.aseprite" }), "INVALID_PATH"),
+    ];
+    for (extra, code) in refused {
+        assert_eq!(app.error("import_png", request(extra)).await["code"], code);
+    }
+    let png = dir.join("picture.aseprite");
+    std::fs::write(&png, write_png(1, 1, &[0; 4])).unwrap();
+    assert_eq!(
+        app.error(
+            "import_png",
+            request(json!({ "path": png.to_string_lossy() }))
+        )
+        .await["code"],
+        "ASEPRITE_REQUIRED"
+    );
+    let empty = app.post("/api/import", request(json!({}))).await;
+    assert_eq!(empty.status, 400);
+}

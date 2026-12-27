@@ -118,6 +118,7 @@ describe('export plan', () => {
     ]);
     expect(listed(plan(still(), { format: 'palette' }))).toEqual([['gpl', 'Hero_Knight_1.gpl']]);
     expect(listed(plan(still(), { format: 'palette', palette: 'pal' }))).toEqual([['pal', 'Hero_Knight_1.pal']]);
+    expect(listed(plan(walk(), { format: 'aseprite' }))).toEqual([['aseprite', 'Hero_Knight_1.aseprite']]);
     const [project] = plan(still(), { format: 'project' });
     expect([project.key, project.name, project.content()]).toEqual([
       'json',

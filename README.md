@@ -55,8 +55,8 @@ An agent draws a tree, one MCP drawing operation after the other. [Watch any spr
 
 **Import and export**
 
-- Import PNG, sprite sheets and projects
-- Export PNG, GIF, sprite sheets with Aseprite JSON, animations for Godot and Unity, tilesets for Tiled, Godot and Unity, palettes; 1–16×
+- Import PNG, sprite sheets, Aseprite files and projects
+- Export PNG, GIF, Aseprite files, sprite sheets with Aseprite JSON, animations for Godot and Unity, tilesets for Tiled, Godot and Unity, palettes; 1–16×
 
 **For AI agents**
 

@@ -474,8 +474,11 @@ export const EN: Record<string, string> = {
   Pixeleditor: 'Pixel editor',
   Pixelraster: 'Pixel grid',
   'Pixelraster ein-/ausblenden (Umschalt+G)': 'Show/hide pixel grid (Shift+G)',
-  'PNG importieren': 'Import PNG',
-  'PNG importieren …': 'Import PNG …',
+  'PNG oder Aseprite-Datei': 'PNG or Aseprite file',
+  'Bild importieren': 'Import image',
+  'Bild importieren …': 'Import image …',
+  'Aseprite-Datei importiert': 'Aseprite file imported',
+  'Nicht alles ließ sich übernehmen:': 'Some things could not be taken over:',
   'PNG importiert': 'PNG imported',
   'PNG konnte nicht erzeugt werden.': 'The PNG could not be created.',
   'PNG verlustfrei importiert': 'PNG imported losslessly',
@@ -608,6 +611,10 @@ export const EN: Record<string, string> = {
   Unbekannt: 'Unknown',
   Unity: 'Unity',
   Godot: 'Godot',
+  Aseprite: 'Aseprite',
+  'Mit Ebenen, Frames und Tags, auch für Pixelorama und Unity':
+    'With layers, frames and tags, also for Pixelorama and Unity',
+  'Ebenen, Frames und Tags': 'Layers, frames and tags',
   'Sheet mit SpriteFrames für AnimatedSprite2D': 'Sheet with SpriteFrames for AnimatedSprite2D',
   'Eine Animation pro Tag, mit Dauer, Richtung und Loop. Beide Dateien im selben Ordner ablegen und die .tres einem AnimatedSprite2D zuweisen.':
     'One animation per tag, with durations, direction and loop. Keep both files in the same folder and assign the .tres to an AnimatedSprite2D.',
@@ -741,11 +748,13 @@ export const SERVER_DE: Record<string, string> = {
   'A revision references an invalid run.': 'Ungültige Auftragsreferenz einer Revision.',
   'A run references an invalid project or asset.': 'Ungültige Projekt- oder Assetreferenz eines Auftrags.',
   'A run reviews an invalid revision.': 'Ungültige Review-Revision eines Auftrags.',
+  'A valid Aseprite file is required.': 'Eine gültige Aseprite-Datei ist erforderlich.',
   'A valid PNG file is required.': 'Eine gültige PNG-Datei ist erforderlich.',
   'An asset has no valid head revision.': 'Ein Asset hat keine gültige Endrevision.',
   'An internal error occurred. Details are in the server log.':
     'Ein interner Fehler ist aufgetreten. Details stehen im Serverprotokoll.',
   'Asset and project do not match.': 'Asset und Projekt passen nicht zusammen.',
+  'Aseprite file imported': 'Aseprite-Datei importiert',
   'Asset created': 'Asset angelegt',
   'At least one frame is required.': 'Mindestens ein Frame ist erforderlich.',
   'At most one first review and {count} correction rounds for a {quality} run.':
@@ -786,6 +795,22 @@ export const SERVER_DE: Record<string, string> = {
     'Das Asset wurde inzwischen geändert. Aktuelle Revision neu laden.',
   'The correction budget is used up. Review the current state and finish.':
     'Das Korrekturbudget ist erreicht. Den vorhandenen Stand prüfen und abschließen.',
+  'Cels with a z-index of their own keep the order of their layers.':
+    'Cels mit eigenem z-Index behalten die Reihenfolge ihrer Ebenen.',
+  'Groups are not kept; their layers are named Group/Layer.':
+    'Gruppen bleiben nicht erhalten; ihre Ebenen heißen Gruppe/Ebene.',
+  'Only the palette of the first frame is used.': 'Nur die Palette des ersten Frames wird verwendet.',
+  'Opacity and blend modes are not kept; these layers show at full strength: {names}.':
+    'Deckkraft und Mischmodi bleiben nicht erhalten; diese Ebenen erscheinen mit voller Stärke: {names}.',
+  'Reference layer {name} is left out.': 'Die Referenzebene {name} fehlt.',
+  'Slices are left out.': 'Slices fehlen.',
+  'Tilemap layer {name} became plain pixels.': 'Die Tilemap-Ebene {name} besteht jetzt aus Pixeln.',
+  'The Aseprite file could not be read.': 'Die Aseprite-Datei konnte nicht gelesen werden.',
+  'The Aseprite file is too large.': 'Die Aseprite-Datei ist zu groß.',
+  'The file has {count} frames; an asset holds {max}. Split it by tag in Aseprite first.':
+    'Die Datei hat {count} Frames; ein Asset fasst {max}. Teile sie zuerst in Aseprite nach Tags.',
+  'The file has {count} layers; an asset holds {max}. Merge some in Aseprite first.':
+    'Die Datei hat {count} Ebenen; ein Asset fasst {max}. Führe zuerst einige in Aseprite zusammen.',
   'The asset has been renamed. Check its name before deleting it.':
     'Das Asset wurde umbenannt. Prüfe den Namen vor dem Löschen.',
   'The current revision has changed.': 'Die aktuelle Revision hat sich geändert.',

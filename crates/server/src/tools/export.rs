@@ -34,6 +34,7 @@ enum Format {
     Gif,
     Tiled,
     Godot,
+    Aseprite,
 }
 
 impl Format {
@@ -49,6 +50,7 @@ impl Format {
                 Some(vec![TilesetTarget::Tsj, TilesetTarget::Tsx]),
             ),
             Format::Godot => (ExportFormat::Godot, None),
+            Format::Aseprite => (ExportFormat::Aseprite, None),
         };
         ExportRequest {
             targets,
@@ -95,7 +97,10 @@ input!(ExportInput, {
         ("assetId", id()),
         (
             "format",
-            choice(["png", "json", "unity", "sheet", "gif", "tiled", "godot"]).default("png"),
+            choice([
+                "png", "json", "unity", "sheet", "gif", "tiled", "godot", "aseprite",
+            ])
+            .default("png"),
         ),
         frame_id,
         tag,
@@ -125,6 +130,7 @@ pub fn file_bytes(
     match content {
         ExportContent::Image(_) | ExportContent::Gif(_) => encode_export(content),
         ExportContent::Text(text) => Ok(text.clone().into_bytes()),
+        ExportContent::Bytes(bytes) => Ok(bytes.clone()),
         ExportContent::Data(value) => Ok(format!("{value:#}").into_bytes()),
         ExportContent::Project => {
             let project = project.ok_or_else(|| internal("The project file was not loaded."))?;

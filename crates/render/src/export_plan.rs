@@ -11,6 +11,7 @@ use pixelator_engine::validate::assert_document;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::aseprite::write_aseprite;
 use crate::export_layout::{
     SheetLayout, SheetOptions, frames_for, gif_frame_ids, sheet_layout, sheet_raster, tag_frames,
 };
@@ -38,13 +39,14 @@ pub enum ExportKey {
     Tsj,
     Tsx,
     Tres,
+    Aseprite,
 }
 
 const JSON_TYPE: &str = "application/json";
 const TEXT_TYPE: &str = "text/plain; charset=utf-8";
 
 impl ExportKey {
-    pub const ALL: [ExportKey; 13] = [
+    pub const ALL: [ExportKey; 14] = [
         ExportKey::Png,
         ExportKey::Json,
         ExportKey::Unity,
@@ -58,6 +60,7 @@ impl ExportKey {
         ExportKey::Tsj,
         ExportKey::Tsx,
         ExportKey::Tres,
+        ExportKey::Aseprite,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -75,6 +78,7 @@ impl ExportKey {
             ExportKey::Tsj => "tsj",
             ExportKey::Tsx => "tsx",
             ExportKey::Tres => "tres",
+            ExportKey::Aseprite => "aseprite",
         }
     }
 
@@ -94,6 +98,7 @@ impl ExportKey {
             ExportKey::Tsj => "tsj",
             ExportKey::Tsx => "tsx",
             ExportKey::Tres => "tres",
+            ExportKey::Aseprite => "aseprite",
         }
     }
 
@@ -104,6 +109,7 @@ impl ExportKey {
             ExportKey::Gif => "image/gif",
             ExportKey::Gpl | ExportKey::Hex | ExportKey::Pal | ExportKey::Tres => TEXT_TYPE,
             ExportKey::Tsx => "application/xml; charset=utf-8",
+            ExportKey::Aseprite => "application/octet-stream",
         }
     }
 }
@@ -119,6 +125,7 @@ pub enum ExportFormat {
     Godot,
     Tileset,
     Palette,
+    Aseprite,
     Project,
 }
 
@@ -276,7 +283,7 @@ impl GifContent<'_> {
     }
 }
 
-/// Callers serialize data as JSON and write text as is; project stands for the asset's project file, which the store
+/// Callers serialize data as JSON and write text and bytes as they are; project stands for the asset's project file, which the store
 /// supplies.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ExportContent<'a> {
@@ -284,6 +291,7 @@ pub enum ExportContent<'a> {
     Gif(GifContent<'a>),
     Data(Value),
     Text(String),
+    Bytes(Vec<u8>),
     Project,
 }
 
@@ -331,6 +339,7 @@ enum Render {
         layout: TilesetLayout,
     },
     Palette(PaletteFormat),
+    Aseprite,
     Project,
 }
 
@@ -339,7 +348,8 @@ pub struct ExportFile<'a> {
     pub key: ExportKey,
     pub name: String,
     pub mime: &'static str,
-    /// Written at 1× whatever scale was asked (Unity and Godot textures), so its link drops scale.
+    /// Written at 1× whatever scale was asked (Unity and Godot textures, Aseprite files), so its link
+    /// drops scale.
     pub unscaled: bool,
     subject: ExportSubject<'a>,
     options: ExportOptions,
@@ -454,6 +464,7 @@ impl<'a> ExportFile<'a> {
             Render::Palette(format) => {
                 ExportContent::Text(write_palette(&document.palette, *format, asset_name))
             }
+            Render::Aseprite => ExportContent::Bytes(write_aseprite(document)?),
             Render::Project => ExportContent::Project,
         })
     }
@@ -631,6 +642,7 @@ pub fn plan_export<'a>(
             };
             vec![file(key, Render::Palette(format), false)]
         }
+        ExportFormat::Aseprite => vec![file(ExportKey::Aseprite, Render::Aseprite, true)],
         ExportFormat::Project => vec![file(ExportKey::Json, Render::Project, false)],
     })
 }
@@ -666,6 +678,7 @@ fn file_source(key: ExportKey, options: &ExportOptions) -> ExportRequest {
             ..request(ExportFormat::Tileset)
         },
         ExportKey::Tres => request(ExportFormat::Godot),
+        ExportKey::Aseprite => request(ExportFormat::Aseprite),
     }
 }
 

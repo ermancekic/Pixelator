@@ -29,7 +29,8 @@ Keep it running and open http://127.0.0.1:4317. Agents and the editor share the 
 
 - 25 MCP tools for drawing, looking at the result as PNG and correcting it
 - Layers, palettes, selections, animation frames, tilesets with autotiles, revisions with undo
-- Export as PNG, GIF, sprite sheet with Aseprite JSON, tilesets for Tiled, Godot and Unity
+- Import and export of Aseprite files with layers, frames and tags
+- Export as PNG, GIF, sprite sheet with Aseprite JSON, animations for Godot and Unity, tilesets for Tiled, Godot and Unity
 
 Runs on Windows x64, macOS (Apple silicon and Intel) and Linux (x64 and ARM) with Node.js 18 or newer.
 

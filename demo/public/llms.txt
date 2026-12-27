@@ -4,7 +4,7 @@
 
 - It needs no Aseprite, no account and no API key. It is no image generator: agents place pixels with drawing operations, look at PNG renderings and correct them.
 - 25 MCP tools over HTTP (`http://127.0.0.1:4317/mcp`) while the editor runs, or headless over stdio (`pixelator stdio`) without editor, port or Node.js.
-- Exports PNG, GIF, sprite sheets with Aseprite-compatible JSON, tilesets for Tiled, Godot and Unity, and palettes.
+- Imports PNG and Aseprite files. Exports PNG, GIF, Aseprite files, sprite sheets with Aseprite-compatible JSON, animations for Godot and Unity, tilesets for Tiled, Godot and Unity, and palettes.
 - Ready-made downloads for Windows, macOS and Linux. Only building it from source needs Rust 1.89 or newer with a C compiler, and Node.js 24.13 or newer for the editor.
 
 ## Install

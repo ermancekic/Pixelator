@@ -23,9 +23,10 @@ export type ExportKey =
   | 'tileset'
   | 'tsj'
   | 'tsx'
-  | 'tres';
+  | 'tres'
+  | 'aseprite';
 /** What an export produces; one format can write several files. */
-export type ExportFormat = 'png' | 'sheet' | 'gif' | 'unity' | 'godot' | 'tileset' | 'palette' | 'project';
+export type ExportFormat = 'png' | 'sheet' | 'gif' | 'unity' | 'godot' | 'tileset' | 'palette' | 'aseprite' | 'project';
 export type TilesetTarget = 'tsx' | 'tsj' | 'tres' | 'unity';
 /** Options of the download route, in the order its links list them. */
 export interface ExportOptions {
@@ -73,7 +74,7 @@ export type ExportContent =
 export interface ExportFile {
   key: ExportKey;
   name: string;
-  /** Written at 1× whatever scale was asked (Unity and Godot textures), so its link drops scale. */
+  /** Written at 1× whatever scale was asked (Unity and Godot textures, Aseprite files), so its link drops scale. */
   unscaled?: true;
   /** Renders the file. Frame and tag options are checked here; the tile grid is checked while planning. */
   content(): ExportContent;
@@ -93,6 +94,7 @@ const EXTENSIONS: Record<ExportKey, string> = {
   tsj: 'tsj',
   tsx: 'tsx',
   tres: 'tres',
+  aseprite: 'aseprite',
 };
 const LINK_OPTIONS = ['frameId', 'tag', 'columns', 'scale', 'extrude', 'spacing'] as const;
 
@@ -162,6 +164,8 @@ export function planExport({ asset, revision }: ExportSubject, request: ExportRe
       const format = request.palette ?? 'gpl';
       return [text(format, () => writePalette(document.palette, format, asset.name))];
     }
+    case 'aseprite':
+      return [file('aseprite', () => ({ kind: 'listed' }), true)];
     default:
       return [listed('json')];
   }

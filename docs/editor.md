@@ -51,11 +51,22 @@ The project button at the top of the library opens the project overview. It show
 | Unity | Tag and columns for animations | Image or sheet and `.unity.json` (for tilesets, in the tileset export) |
 | Godot | Tag and columns | `.sheet.png` and a `.tres` with SpriteFrames for an AnimatedSprite2D (for tilesets, in the tileset export) |
 | Palette | GIMP, JASC, Hex | `.gpl`, `.pal`, `.hex` |
+| Aseprite | – | `.aseprite` with layers, frames, tags and color names |
 | Project file | – | `.pixelator.json` with history |
 
-Multiple files are downloaded one after another; each file is also linked individually at the bottom. The window remembers the last settings. Sheet, GIF and Godot export need at least two frames, the tileset export needs a tile grid. Unity and Godot files stay at 1×.
+Multiple files are downloaded one after another; each file is also linked individually at the bottom. The window remembers the last settings. Sheet, GIF and Godot export need at least two frames, the tileset export needs a tile grid. Unity, Godot and Aseprite files stay at 1×.
 
 The Godot `.tres` has one animation per tag, in its direction and with its loop flag, or `default` without tags. Keep it next to its image.
+
+## Import
+
+“Import image” opens a PNG or an Aseprite file (`.aseprite`, `.ase`) as a new asset. Colors and transparency stay exact; semi-transparent pixels and more colors than the project allows are refused.
+
+An Aseprite file keeps its layers with visibility and lock, frames with their durations, tags and color names. Its palette comes along when the project has room for it, otherwise only the colors in use. A message names what an asset cannot hold:
+
+- Groups become part of the layer names (`Group/Layer`), tilemap layers become pixels.
+- Opacity and blend modes are ignored, so these layers show at full strength.
+- Reference layers and slices are left out. The pivot is not part of the format either way.
 
 ## Preview and reference image
 

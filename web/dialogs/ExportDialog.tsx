@@ -71,6 +71,12 @@ const FORMATS: { id: ExportFormat; icon: string; title: string; description: str
     description: msg('GIMP, JASC oder Hex für andere Programme'),
   },
   {
+    id: 'aseprite',
+    icon: 'layers',
+    title: msg('Aseprite'),
+    description: msg('Mit Ebenen, Frames und Tags, auch für Pixelorama und Unity'),
+  },
+  {
     id: 'project',
     icon: 'folder',
     title: msg('Projektdatei'),
@@ -181,6 +187,7 @@ export function ExportDialog({
       if (index === 0 && (first.kind === 'image' || first.kind === 'gif'))
         return `${first.width * first.scale} × ${first.height * first.scale} px${first.kind === 'image' && first.tiles !== undefined ? ` · ${t(first.tiles === 1 ? '1 Kachel' : '{count} Kacheln', { count: first.tiles })}` : ''}`;
       if (file.key === 'json') return t('Projekt mit diesem Asset');
+      if (file.key === 'aseprite') return t('Ebenen, Frames und Tags');
       if (file.key === 'sheet-json') return 'Aseprite JSON';
       if (format === 'tileset') return TILE_TARGETS.find(item => item.id === file.key)?.label;
       if (file.key === 'unity') return t('Import-Einstellungen');
@@ -206,7 +213,7 @@ export function ExportDialog({
             },
           }
         : {}),
-      ...(format === 'project'
+      ...(format === 'project' || format === 'aseprite'
         ? {
             summary: [
               [t('Größe'), `${doc.width} × ${doc.height} px`],

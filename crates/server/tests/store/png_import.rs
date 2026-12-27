@@ -19,6 +19,7 @@ fn rejects_unknown_imported_colors_in_a_locked_project_without_leaving_an_asset(
     let Err(failure) = store.import_document(
         read(json!({ "projectId": project.id, "name": "Red item", "type": "item" })),
         doc,
+        "PNG imported",
     ) else {
         panic!("a red pixel entered the locked Game Boy palette");
     };
@@ -47,6 +48,7 @@ fn imports_a_fully_transparent_png_into_a_locked_palette_without_introducing_a_f
         .import_document(
             read(json!({ "projectId": project.id, "name": "Empty", "type": "item" })),
             doc.clone(),
+            "PNG imported",
         )
         .unwrap();
     assert_eq!(imported.revision.document.palette, project.style.palette);

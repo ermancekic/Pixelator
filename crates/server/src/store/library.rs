@@ -26,6 +26,9 @@ fn is_blank(document: &PixelDocument) -> bool {
 }
 
 /// The empty canvas of a new asset, with the project's style where the input leaves something open.
+/// The history entry of an asset that starts empty or as a copy.
+const CREATED: &str = "Asset created";
+
 fn new_document(style: &ProjectStyle, input: &CreateAssetInput) -> StoreResult<PixelDocument> {
     let width = input.width.unwrap_or(style.width);
     let height = input.height.unwrap_or(style.height);
@@ -312,6 +315,7 @@ impl Store {
         input: &CreateAssetInput,
         document: Option<PixelDocument>,
         actor: Actor,
+        label: &str,
     ) -> StoreResult<AssetDetail> {
         let project = self.get_project(&input.project_id)?;
         if let Some(source) = &input.source_asset_id {
@@ -364,12 +368,7 @@ impl Store {
             asset_id: asset.id.clone(),
             parent_id: None,
             document,
-            label: if actor == Actor::Import {
-                "PNG imported"
-            } else {
-                "Asset created"
-            }
-            .into(),
+            label: label.into(),
             actor,
             run_id: input.run_id.clone(),
             operations: Vec::new(),
@@ -413,16 +412,18 @@ impl Store {
         } else {
             Actor::Human
         };
-        let result = self.transaction(|store| store.insert_asset(&input, None, actor))?;
+        let result = self.transaction(|store| store.insert_asset(&input, None, actor, CREATED))?;
         self.changed("asset", &result.asset.project_id, Some(&result.asset.id));
         Ok(result)
     }
 
-    /// Stores a document made from a PNG as a new asset, as far as its colors fit the project.
+    /// Stores a document made from a file as a new asset, as far as its colors fit the project. label names the import in
+    /// the history.
     pub fn import_document(
         &self,
         input: CreateAssetInput,
         mut document: PixelDocument,
+        label: &str,
     ) -> StoreResult<AssetDetail> {
         let project = self.get_project(&input.project_id)?;
         if project.style.palette_locked && is_blank(&document) {
@@ -438,8 +439,9 @@ impl Store {
                 "The image does not match the project color rules.",
             ));
         }
-        let result =
-            self.transaction(|store| store.insert_asset(&input, Some(document), Actor::Import))?;
+        let result = self.transaction(|store| {
+            store.insert_asset(&input, Some(document), Actor::Import, label)
+        })?;
         self.changed("asset", &result.asset.project_id, Some(&result.asset.id));
         Ok(result)
     }
@@ -455,7 +457,7 @@ impl Store {
         };
         let result = self.transaction(|store| {
             let mut detail =
-                store.insert_asset(&input, Some(base.revision.document), Actor::Human)?;
+                store.insert_asset(&input, Some(base.revision.document), Actor::Human, CREATED)?;
             detail.asset.style = source.style;
             store.put_asset(&detail.asset)?;
             Ok(detail)

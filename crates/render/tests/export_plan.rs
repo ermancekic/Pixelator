@@ -241,6 +241,12 @@ fn lists_the_files_each_format_writes_for_the_asset_at_hand() {
         )),
         [row("pal", "Hero_Knight_1.pal", "text/plain; charset=utf-8")]
     );
+    let aseprite = &plan(&walk, json!({ "format": "aseprite", "scale": 4 }))[0];
+    assert_eq!(
+        (aseprite.key.as_str(), aseprite.name.as_str()),
+        ("aseprite", "Hero_Knight_1.aseprite")
+    );
+    assert!(aseprite.unscaled);
     let project = &plan(&still, json!({ "format": "project" }))[0];
     assert_eq!(
         (project.key.as_str(), project.name.as_str()),

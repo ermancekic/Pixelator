@@ -4,7 +4,7 @@ use axum::extract::{Path, State};
 use axum::http::header;
 use axum::response::IntoResponse;
 use pixelator_engine::AppError;
-use pixelator_engine::types::{AssetDetail, AssetType};
+use pixelator_engine::types::AssetType;
 use pixelator_render::export_plan::{ExportKey, ExportOptions, ExportSubject, export_file};
 use pixelator_render::images::{MAX_ZOOM, render_png, render_thumbnail};
 use serde::Deserialize;
@@ -12,7 +12,7 @@ use serde::Deserialize;
 use super::answers::{ApiError, Body, JSON_TYPE, Json, Query};
 use super::{Shared, blocking};
 use crate::contracts::{asset_type, id, input, name, search};
-use crate::png_import::PngUpload;
+use crate::png_import::{Imported, PngUpload};
 use crate::schema::{choice, int, number, object};
 use crate::tools::export::{file_bytes, option_fields};
 use crate::tools::inspect::{contact_background, contact_sheet as render_contact_sheet};
@@ -209,6 +209,6 @@ pub async fn contact_sheet(
 pub async fn import(
     State(state): State<Shared>,
     Body(PngUpload(import)): Body<PngUpload>,
-) -> Result<Json<AssetDetail>, ApiError> {
+) -> Result<Json<Imported>, ApiError> {
     Ok(Json(blocking(move || import.run(&state.store)).await?))
 }

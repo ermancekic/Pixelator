@@ -24,7 +24,7 @@ export function LibraryPanel({
   onOpen,
   onShowDialog,
   onCreate,
-  onImportPng,
+  onImportImage,
   onImportProject,
 }: {
   library: Library;
@@ -34,7 +34,7 @@ export function LibraryPanel({
   onOpen: (assetId: string) => void;
   onShowDialog: (kind: 'projects' | 'delete-project') => void;
   onCreate: (kind: 'project' | 'asset') => void;
-  onImportPng: () => void;
+  onImportImage: () => void;
   onImportProject: () => void;
 }) {
   const t = useT();
@@ -133,8 +133,8 @@ export function LibraryPanel({
           {project ? t('Neues Asset') : t('Projekt erstellen')}
         </button>
         <div className="split-actions">
-          <button onClick={onImportPng} disabled={!project || busy}>
-            <Icon name="import" size={15} /> {t('PNG importieren')}
+          <button onClick={onImportImage} disabled={!project || busy} title={t('PNG oder Aseprite-Datei')}>
+            <Icon name="import" size={15} /> {t('Bild importieren')}
           </button>
           <button onClick={onImportProject} disabled={busy} title={t('Pixelator-Projekt importieren')}>
             <Icon name="folder" size={15} />

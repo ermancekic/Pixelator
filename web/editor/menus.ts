@@ -33,7 +33,7 @@ export function editorMenus({
   settings,
   onToggle,
   onDialog,
-  onImportPng,
+  onImportImage,
   onImportProject,
 }: {
   commands: Commands;
@@ -49,7 +49,7 @@ export function editorMenus({
   settings: Settings;
   onToggle: (setting: ViewSetting) => void;
   onDialog: (kind: DialogKind) => void;
-  onImportPng: () => void;
+  onImportImage: () => void;
   onImportProject: () => void;
 }): Menu[] {
   const { document, detail, editable, canDraw } = session;
@@ -69,7 +69,7 @@ export function editorMenus({
         { label: t('Neues Projekt …'), disabled: busy, action: () => onDialog('project') },
         { label: t('Projekte …'), action: () => onDialog('projects') },
         'separator',
-        { label: t('PNG importieren …'), disabled: !project || busy, action: onImportPng },
+        { label: t('Bild importieren …'), disabled: !project || busy, action: onImportImage },
         { label: t('Projekt importieren …'), disabled: busy, action: onImportProject },
         'separator',
         { label: t('Exportieren …'), shortcut: keys('S'), disabled: !detail, action: commands.export },

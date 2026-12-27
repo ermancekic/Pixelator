@@ -94,7 +94,12 @@ pub fn update_asset(context: &ToolContext, input: UpdateAsset) -> Result<Value, 
 }
 
 pub fn import_png(context: &ToolContext, input: PngImport) -> Result<Value, AppError> {
-    Ok(detail_summary(&input.run(context.store)?, false))
+    let imported = input.run(context.store)?;
+    let mut out = detail_summary(&imported.detail, false);
+    if !imported.notes.is_empty() {
+        out["notes"] = json!(imported.notes);
+    }
+    Ok(out)
 }
 
 /// A new asset as agents may ask for it; copies are made with create_variant.

@@ -167,6 +167,10 @@ export interface AssetDetail {
   asset: Asset;
   revision: Revision;
 }
+/** An asset made from a file, with notes about what the file held that an asset cannot. */
+export interface ImportedAsset extends AssetDetail {
+  notes?: string[];
+}
 export interface EditScope {
   layerIds: string[];
   rect?: Rect;

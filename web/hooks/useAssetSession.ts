@@ -8,12 +8,13 @@ import type {
   AssetDetail,
   AssetType,
   EditScope,
+  ImportedAsset,
   Operation,
   PixelDocument,
   Revision,
   RevisionSummary,
 } from '../core/types';
-import { t } from '../i18n';
+import { serverMessage, t } from '../i18n';
 import { createSaveQueue } from '../save-queue';
 import { NO_STEPS, stepsAfter } from '../undo-steps';
 import type { Activity } from './useActivity';
@@ -330,15 +331,15 @@ export function useAssetSession(
     );
   };
 
-  /** Asks the service for a new asset and opens it; true unless the user has left the project meanwhile. */
-  const add = async (path: string, body: object) => {
+  /** Asks the service for a new asset and opens it; the answer unless the user has left the project meanwhile. */
+  const add = async <T extends AssetDetail>(path: string, body: object): Promise<T | false> => {
     const visited = visit.current;
-    const next = await api<AssetDetail>(path, body);
+    const next = await api<T>(path, body);
     if (visited !== visit.current || !library.isCurrentProject(next.asset.projectId)) return false;
     install(next, 'opened');
     void loadAssets();
     addToHistory(next.revision);
-    return true;
+    return next;
   };
   const createAsset = async (asset: NewAsset) => {
     if (isOccupied()) return;
@@ -348,9 +349,20 @@ export function useAssetSession(
     if (!detail || isOccupied()) return;
     return run(() => add(`/assets/${detail.asset.id}/variant`, { name }));
   };
-  const importPng = async (file: File) => {
+  /** Opens a PNG or an Aseprite file as a new asset. */
+  const importImage = async (file: File) => {
     if (!projectId || isOccupied()) return;
     await run(async () => {
+      if (/\.(aseprite|ase)$/i.test(file.name)) {
+        const name = file.name.replace(/\.\w+$/, '');
+        const asepriteBase64 = await readBase64(file);
+        const next = await add<ImportedAsset>('/import', { projectId, name, type: 'prop', asepriteBase64 });
+        if (!next) return;
+        flash(t('Aseprite-Datei importiert'));
+        if (next.notes?.length)
+          window.alert([t('Nicht alles ließ sich übernehmen:'), ...next.notes.map(serverMessage)].join('\n\n'));
+        return;
+      }
       const pngBase64 = await readBase64(file);
       const name = file.name.replace(/\.png$/i, '');
       const strip = stripFrames(pngBase64);
@@ -449,7 +461,7 @@ export function useAssetSession(
     apply,
     createAsset,
     createVariant,
-    importPng,
+    importImage,
     deleteAsset,
     refresh,
     close,
