@@ -805,6 +805,10 @@ export const SERVER_DE: Record<string, string> = {
   'Reference layer {name} is left out.': 'Die Referenzebene {name} fehlt.',
   'Slices are left out.': 'Slices fehlen.',
   'Tilemap layer {name} became plain pixels.': 'Die Tilemap-Ebene {name} besteht jetzt aus Pixeln.',
+  'Tag {name} plays once; its repeat count is not kept.':
+    'Der Tag {name} spielt einmal; seine Wiederholungszahl bleibt nicht erhalten.',
+  'Tag {name} starts at its first frame instead of its last one.':
+    'Der Tag {name} beginnt mit seinem ersten statt seinem letzten Frame.',
   'The Aseprite file could not be read.': 'Die Aseprite-Datei konnte nicht gelesen werden.',
   'The Aseprite file is too large.': 'Die Aseprite-Datei ist zu groß.',
   'The file has {count} frames; an asset holds {max}. Split it by tag in Aseprite first.':

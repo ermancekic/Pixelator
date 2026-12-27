@@ -144,7 +144,7 @@ impl PngImport {
             _ => {
                 return Err(AppError::new(
                     "INVALID_INPUT",
-                    "Give either path or pngBase64.",
+                    "Give exactly one file, by its path or as base64.",
                 ));
             }
         };

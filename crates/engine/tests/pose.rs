@@ -1,8 +1,9 @@
 //! Turning drawings by any angle, and posing the parts of a figure.
 use pixelator_engine::AppError;
-use pixelator_engine::document::create_document;
+use pixelator_engine::document::{create_document, opaque_area};
 use pixelator_engine::edit::apply_operations;
-use pixelator_engine::types::{CreateDocumentInput, EditScope, PixelDocument};
+use pixelator_engine::rotation::{Rotation, Source};
+use pixelator_engine::types::{CreateDocumentInput, EditScope, PixelDocument, Rect};
 use serde_json::{Value, json};
 
 const LAYERS: [&str; 4] = ["body", "arm", "hand", "shadow"];
@@ -96,6 +97,30 @@ fn turns_by_quarters_like_rotate_and_by_nothing_not_at_all() {
         let free = json!([{ "op": "rotate_free", "layerId": "body", "frameId": "rest", "degrees": degrees }]);
         assert_eq!(apply(&doc, free), doc, "{degrees}");
     }
+}
+
+#[test]
+fn turns_only_what_is_drawn_with_the_same_result() {
+    let doc = apply(
+        &blank(),
+        json!([
+            rect("body", (9, 5, 5, 9), 1),
+            rect("body", (12, 11, 5, 3), 2)
+        ]),
+    );
+    let turn = |area: Rect, pixels: &[u8]| {
+        Rotation::new(33.0, (12.0, 8.5), (1, 0)).draw(&Source {
+            pixels,
+            width: 24,
+            area,
+        })
+    };
+    let pixels = raster(&doc, "rest", "body");
+    let drawn = Rect::new(9, 5, 8, 9);
+    assert_eq!(opaque_area(pixels, 24, doc.canvas()), Some(drawn));
+    assert_eq!(turn(doc.canvas(), pixels), turn(drawn, pixels));
+    assert_eq!(opaque_area(&[0; 576], 24, doc.canvas()), None);
+    assert_eq!(turn(doc.canvas(), &[0; 576]), []);
 }
 
 #[test]

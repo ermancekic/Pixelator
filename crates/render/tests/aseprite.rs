@@ -9,7 +9,7 @@ use flate2::write::ZlibEncoder;
 use pixelator_engine::document::composite;
 use pixelator_engine::presets::style_preset;
 use pixelator_engine::types::{
-    AssetType, CreateDocumentInput, Pivot, PixelDocument, PixelStyle, ProjectStyle,
+    AssetType, CreateDocumentInput, Pivot, PixelDocument, PixelStyle, ProjectStyle, TagDirection,
 };
 use pixelator_render::aseprite::{document_from_aseprite, write_aseprite};
 use serde_json::{Value, json};
@@ -63,7 +63,8 @@ impl Build {
             body.extend((size as u32 + 16).to_le_bytes());
             body.extend(0xF1FA_u16.to_le_bytes());
             // As in files with many chunks, only the new field holds the count.
-            body.extend(0xFFFF_u16.to_le_bytes());
+            let old_count: u16 = if chunks.is_empty() { 0 } else { 0xFFFF };
+            body.extend(old_count.to_le_bytes());
             body.extend(duration.to_le_bytes());
             body.extend([0; 2]);
             body.extend((chunks.len() as u32).to_le_bytes());
@@ -218,6 +219,79 @@ fn keeps_layers_frames_tags_and_color_names_on_the_way_there_and_back() {
     let (back, notes) = read(&write_aseprite(&doc).unwrap());
     assert_eq!(notes, Vec::<String>::new());
     assert_eq!(back, doc);
+}
+
+/// A tags chunk with one tag over the first two frames.
+fn tag(name: &str, direction: u8, repeat: u16) -> Vec<u8> {
+    let head = [words(&[1]), vec![0; 8], words(&[0, 1]), vec![direction]].concat();
+    chunk(0x2018, &[&head, &words(&[repeat]), &[0; 10], &text(name)])
+}
+
+#[test]
+fn writes_how_often_a_tag_plays_as_aseprite_counts_it() {
+    let doc = create(CreateDocumentInput {
+        frames: Some(frames(&[("a", None), ("b", None), ("c", None)])),
+        ..input(2, 2)
+    });
+    // Aseprite counts each direction of a ping-pong, so there and back once is 2.
+    for (direction, looping, code, repeat) in [
+        ("forward", true, 0, 0),
+        ("forward", false, 0, 1),
+        ("reverse", false, 1, 1),
+        ("pingpong", true, 2, 0),
+        ("pingpong", false, 2, 2),
+    ] {
+        let tagged = paint(
+            &doc,
+            json!([{ "op": "set_tags", "tags": [{ "name": "swing", "from": 0, "to": 2, "direction": direction, "loop": looping }] }]),
+        );
+        let file = write_aseprite(&tagged).unwrap();
+        let name = file.windows(5).position(|part| part == b"swing").unwrap();
+        // Before the name: its length, ten empty bytes, the repeat count and the direction.
+        assert_eq!(
+            file[name - 15..name - 12],
+            [code, repeat, 0],
+            "{direction} {looping}"
+        );
+        let (back, notes) = read(&file);
+        assert_eq!(
+            (back.tags, notes),
+            (tagged.tags, Vec::new()),
+            "{direction} {looping}"
+        );
+    }
+}
+
+#[test]
+fn notes_a_playback_that_a_tag_cannot_keep() {
+    let count = "Tag swing plays once; its repeat count is not kept.";
+    let start = "Tag swing starts at its first frame instead of its last one.";
+    for (direction, repeat, expected, looping, notes) in [
+        (0, 3, TagDirection::Forward, false, vec![count]),
+        (1, 1, TagDirection::Reverse, false, vec![]),
+        // One way of a ping-pong is a plain playback.
+        (2, 1, TagDirection::Forward, false, vec![]),
+        (3, 1, TagDirection::Reverse, false, vec![]),
+        (2, 4, TagDirection::Pingpong, false, vec![count]),
+        (3, 0, TagDirection::Pingpong, true, vec![start]),
+        (3, 5, TagDirection::Pingpong, false, vec![start, count]),
+    ] {
+        let first = vec![
+            layer(3, 0, 0, "Base", 0, 255),
+            tag("swing", direction, repeat),
+        ];
+        let file = Build::new(32, (1, 1))
+            .frame(100, first)
+            .frame(100, Vec::new());
+        let (doc, found) = read(&file.bytes());
+        let tag = &doc.tags[0];
+        assert_eq!(
+            (tag.direction, tag.looping),
+            (expected, looping),
+            "{direction} {repeat}"
+        );
+        assert_eq!(found, notes, "{direction} {repeat}");
+    }
 }
 
 #[test]

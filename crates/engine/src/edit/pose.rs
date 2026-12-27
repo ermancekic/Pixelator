@@ -1,9 +1,9 @@
 //! Posing a figure: its parts lie on layers of their own and turn around joints, so that one drawing gives many frames.
 use std::collections::{HashMap, HashSet};
 
-use super::Edit;
+use super::{Edit, Target};
 use crate::errors::{AppError, AppResult};
-use crate::operations::{Draw, Pose, PoseMove, PosePart};
+use crate::operations::{Pose, PoseMove, PosePart};
 use crate::rotation::{Rotation, Source};
 use crate::rules::{MAX_FRAMES, MAX_LAYERS, coordinate, degrees, fail, turning_point};
 
@@ -132,7 +132,7 @@ impl Edit<'_> {
         Ok(())
     }
 
-    /// Makes these pixels everything a layer shows in a frame.
+    /// Makes these pixels everything a layer shows in a frame. pose has checked that the layer may change.
     fn replace_raster(
         &mut self,
         layer_id: &str,
@@ -140,7 +140,11 @@ impl Edit<'_> {
         pixels: &[(i64, i64, u8)],
     ) -> AppResult<()> {
         let canvas = self.doc.canvas();
-        let target = self.target(&Draw::on(layer_id), Some(frame_id))?;
+        let target = Target {
+            frame: self.frame_for(Some(frame_id), true)?,
+            layer: layer_id.to_string(),
+            clip: false,
+        };
         let mut raster = vec![0; canvas.width as usize * canvas.height as usize];
         let mut pen = self.pen(&target);
         for &(x, y, value) in pixels {

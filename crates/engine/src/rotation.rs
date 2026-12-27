@@ -1,6 +1,7 @@
 //! Turning pixel art by any angle without new colors. Each pixel of the result reads one point of the source, which is
 //! first refined nine times with Scale3x, so slanted edges come out as clean steps. `web/core/engine/rotation.ts` does the
 //! same; both count in whole numbers, so that they always pick the same pixel.
+use crate::document::opaque_area;
 use crate::types::Rect;
 
 /// Sine and cosine are counted in steps of 1/65536, positions in sixteenths of a pixel.
@@ -82,7 +83,8 @@ impl Rotation {
     /// Clockwise degrees around a point in canvas pixels; x + 0.5 is the middle of pixel x.
     pub fn new(degrees: f64, pivot: (f64, f64), shift: (i64, i64)) -> Self {
         let (sin, cos) = degrees.to_radians().sin_cos();
-        let parts = |value: f64| (value * PARTS as f64).round() as i64;
+        // Halves go up, like Math.round in the editor; f64::round takes negative ones down.
+        let parts = |value: f64| (value * PARTS as f64 + 0.5).floor() as i64;
         Self {
             sin: (sin * UNIT).round() as i64,
             cos: (cos * UNIT).round() as i64,
@@ -93,12 +95,17 @@ impl Rotation {
 
     /// Every opaque pixel of the turned source with its position, row by row.
     pub fn draw(&self, source: &Source) -> Vec<(i64, i64, u8)> {
+        // A limb is small and its layer mostly empty. Around the drawn pixels nothing shows either way.
+        let Some(area) = opaque_area(source.pixels, source.width, source.area) else {
+            return Vec::new();
+        };
+        let source = Source { area, ..*source };
         let Rect {
             x,
             y,
             width,
             height,
-        } = source.area;
+        } = area;
         let (px, py) = self.pivot;
         let corners = [
             (x, y),

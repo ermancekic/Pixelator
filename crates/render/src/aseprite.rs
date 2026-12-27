@@ -9,14 +9,14 @@ use flate2::read::ZlibDecoder;
 use flate2::write::ZlibEncoder;
 use indexmap::IndexSet;
 use pixelator_engine::color::rgb;
-use pixelator_engine::document::create_document;
+use pixelator_engine::document::{create_document, opaque_area};
 use pixelator_engine::errors::{AppError, AppResult};
 use pixelator_engine::rules::{
     MAX_CANVAS_PIXELS, MAX_COLOR_NAME, MAX_FRAME_MS, MAX_FRAMES, MAX_LAYERS, MAX_NAME,
     MIN_FRAME_MS, check_canvas_size,
 };
 use pixelator_engine::types::{
-    AnimationTagInput, AssetType, CreateDocumentInput, FrameInput, LayerInput, Pivot,
+    AnimationTag, AnimationTagInput, AssetType, CreateDocumentInput, FrameInput, LayerInput, Pivot,
     PixelDocument, ProjectStyle, Rect, TagDirection,
 };
 use pixelator_engine::validate::assert_document;
@@ -81,18 +81,13 @@ fn direction_code(direction: TagDirection) -> u8 {
     }
 }
 
-/// The smallest area with every opaque pixel of a raster.
-fn opaque_area(raster: &[u8], canvas: Rect) -> Option<Rect> {
-    let mut opaque = canvas
-        .points()
-        .zip(raster)
-        .filter(|(_, index)| **index != 0)
-        .map(|(point, _)| point);
-    let (x, y) = opaque.next()?;
-    let (x0, y0, x1, y1) = opaque.fold((x, y, x, y), |(x0, y0, x1, y1), (x, y)| {
-        (x0.min(x), y0.min(y), x1.max(x), y1.max(y))
-    });
-    Some(Rect::new(x0, y0, x1 - x0 + 1, y1 - y0 + 1))
+/// How often a tag plays: 0 for a loop. Each direction of a ping-pong counts, so there and back is 2.
+fn repeat_count(tag: &AnimationTag) -> u16 {
+    match (tag.looping, tag.direction) {
+        (true, _) => 0,
+        (false, TagDirection::Pingpong) => 2,
+        (false, _) => 1,
+    }
 }
 
 /// An indexed Aseprite file with every layer, frame, tag and palette name. The pivot has no place in the format.
@@ -159,7 +154,7 @@ pub fn write_aseprite(doc: &PixelDocument) -> AppResult<Vec<u8>> {
                         chunk.u16(tag.from as u16);
                         chunk.u16(tag.to as u16);
                         chunk.u8(direction_code(tag.direction));
-                        chunk.u16(u16::from(!tag.looping));
+                        chunk.u16(repeat_count(tag));
                         chunk.zeros(10);
                         chunk.text(&tag.name);
                     }
@@ -168,7 +163,7 @@ pub fn write_aseprite(doc: &PixelDocument) -> AppResult<Vec<u8>> {
         }
         for (index, layer) in doc.layers.iter().enumerate() {
             let raster = frame.raster(&layer.id);
-            let Some(area) = opaque_area(raster, doc.canvas()) else {
+            let Some(area) = opaque_area(raster, doc.width, doc.canvas()) else {
                 continue;
             };
             let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
@@ -630,11 +625,7 @@ impl Source {
         chunk.take(8)?;
         for number in 1..=count {
             let (from, to) = (i64::from(chunk.u16()?), i64::from(chunk.u16()?));
-            let direction = match chunk.u8()? {
-                1 => TagDirection::Reverse,
-                2 | 3 => TagDirection::Pingpong,
-                _ => TagDirection::Forward,
-            };
+            let direction = chunk.u8()?;
             let repeat = chunk.u16()?;
             chunk.take(10)?;
             let name = chunk.text()?;
@@ -644,6 +635,24 @@ impl Source {
                 &taken,
                 " ",
             );
+            let backwards = direction == 3;
+            // A ping-pong that plays once goes one way only.
+            let (direction, kept) = match (direction, repeat) {
+                (2, 1) => (TagDirection::Forward, 1),
+                (1, _) | (3, 1) => (TagDirection::Reverse, 1),
+                (2 | 3, _) => (TagDirection::Pingpong, 2),
+                _ => (TagDirection::Forward, 1),
+            };
+            if backwards && direction == TagDirection::Pingpong {
+                self.note(format!(
+                    "Tag {name} starts at its first frame instead of its last one."
+                ));
+            }
+            if repeat > kept {
+                self.note(format!(
+                    "Tag {name} plays once; its repeat count is not kept."
+                ));
+            }
             self.tags.push(AnimationTagInput {
                 name,
                 from,

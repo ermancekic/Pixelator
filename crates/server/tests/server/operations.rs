@@ -652,11 +652,24 @@ async fn shows_the_result_with_the_answer_and_records_only_frames_shown_in_full(
     let same = app.ok("apply_operations", same).await;
     assert!(images_of(&same).is_empty());
     assert_match(&same["data"]["shown"], &json!({ "note": ANY_STRING }));
-    let mut silent = batch(
+    let mut removal = batch(
         &same["data"]["revisionId"],
+        "removal",
+        "changes",
+        json!([{ "op": "remove_frame", "frameId": "b" }]),
+    );
+    removal["editScope"]["allowFrameChanges"] = json!(true);
+    let removal = app.ok("apply_operations", removal).await;
+    assert!(images_of(&removal).is_empty());
+    assert_match(
+        &removal["data"],
+        &json!({ "diff": { "changedFrames": ["b"] }, "shown": { "note": "No remaining frame changed, so there is nothing to show." } }),
+    );
+    let mut silent = batch(
+        &removal["data"]["revisionId"],
         "fourth",
         "full",
-        json!([square("b", 1)]),
+        json!([square("a", 1)]),
     );
     silent.as_object_mut().unwrap().remove("view");
     let silent = app.ok("apply_operations", silent).await;

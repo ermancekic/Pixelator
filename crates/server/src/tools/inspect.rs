@@ -256,7 +256,7 @@ pub fn show_result(
         let Some(changed) = result.diff.bounding_box.filter(|_| !frame_ids.is_empty()) else {
             return Ok(Images {
                 pngs: Vec::new(),
-                summary: json!({ "note": "No pixel changed, so there is nothing to show." }),
+                summary: json!({ "note": "No remaining frame changed, so there is nothing to show." }),
             });
         };
         input.frame_ids = Some(frame_ids);

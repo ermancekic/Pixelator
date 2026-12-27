@@ -1,8 +1,8 @@
 //! Godot's description of a sprite sheet: a SpriteFrames resource for an AnimatedSprite2D.
-use pixelator_engine::types::{AnimationTag, PixelDocument, TagDirection};
+use pixelator_engine::types::PixelDocument;
 
 use crate::export_layout::{SheetLayout, playback};
-use crate::export_plan::exported_tags;
+use crate::export_plan::exported_animations;
 use crate::tileset_formats::godot_string;
 
 /// Frames per second of every animation. Godot stores how long a frame shows as a multiple of 1 / speed, so with 10 a
@@ -12,22 +12,7 @@ const SPEED: f64 = 10.0;
 /// Godot 4 SpriteFrames resource (.tres): one animation per tag in its playback order, or "default" with every frame
 /// when the asset has no tags. The texture path is relative, which Godot resolves next to the .tres file.
 pub fn godot_sprite_frames(doc: &PixelDocument, image: &str, layout: &SheetLayout) -> String {
-    let frame_ids: Vec<&str> = layout
-        .cells
-        .iter()
-        .map(|cell| cell.frame_id.as_str())
-        .collect();
-    let tags = if doc.tags.is_empty() {
-        vec![AnimationTag {
-            name: "default".into(),
-            from: 0,
-            to: frame_ids.len() as i64 - 1,
-            direction: TagDirection::Forward,
-            looping: true,
-        }]
-    } else {
-        exported_tags(doc, &frame_ids)
-    };
+    let tags = exported_animations(doc, layout, "default");
     let regions = layout.cells.iter().enumerate().map(|(index, cell)| {
         format!(
             "[sub_resource type=\"AtlasTexture\" id=\"AtlasTexture_{index}\"]\natlas = ExtResource(\"1_texture\")\nregion = Rect2({}, {}, {}, {})\n",

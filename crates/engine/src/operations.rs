@@ -82,18 +82,6 @@ pub struct Draw {
     pub clip: Option<bool>,
 }
 
-impl Draw {
-    /// A single layer without further options.
-    pub(crate) fn on(layer_id: &str) -> Self {
-        Self {
-            layer_id: layer_id.to_string(),
-            frame_id: None,
-            frame_ids: None,
-            clip: None,
-        }
-    }
-}
-
 /// The color a shape is painted with; a pattern leaves gaps, which take the secondary color or stay as they are.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 pub struct Paint {

@@ -810,6 +810,26 @@ pub fn exported_tags(document: &PixelDocument, frame_ids: &[&str]) -> Vec<Animat
         .collect()
 }
 
+/// The animations an engine plays: the exported tags, or without any tag one loop of every frame under the given name.
+pub(crate) fn exported_animations(
+    document: &PixelDocument,
+    layout: &SheetLayout,
+    untagged: &str,
+) -> Vec<AnimationTag> {
+    if document.tags.is_empty() {
+        return vec![AnimationTag {
+            name: untagged.to_string(),
+            from: 0,
+            to: layout.cells.len() as i64 - 1,
+            direction: TagDirection::Forward,
+            looping: true,
+        }];
+    }
+    let cells = layout.cells.iter();
+    let frame_ids: Vec<&str> = cells.map(|cell| cell.frame_id.as_str()).collect();
+    exported_tags(document, &frame_ids)
+}
+
 /// Sheet metadata in Aseprite's JSON array format, which common engine importers read; rectangles address the image
 /// rendered at scale.
 fn sheet_manifest(
@@ -915,23 +935,8 @@ fn unity_sheet_manifest(
 ) -> Value {
     let mut manifest = unity_base(asset_id, revision_id, name, doc, pixels_per_unit);
     let pivot = unity_pivot(doc);
-    let frame_ids: Vec<&str> = layout
-        .cells
-        .iter()
-        .map(|cell| cell.frame_id.as_str())
-        .collect();
     let sprite_name = |frame_id: &str| format!("{name}_{frame_id}");
-    let clips = if doc.tags.is_empty() {
-        vec![AnimationTag {
-            name: name.to_string(),
-            from: 0,
-            to: frame_ids.len() as i64 - 1,
-            direction: TagDirection::Forward,
-            looping: true,
-        }]
-    } else {
-        exported_tags(doc, &frame_ids)
-    };
+    let clips = exported_animations(doc, layout, name);
     let len = layout.cells.len() as i64;
     let entries = [
         ("texture", json!(image)),

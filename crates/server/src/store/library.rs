@@ -25,10 +25,10 @@ fn is_blank(document: &PixelDocument) -> bool {
     })
 }
 
-/// The empty canvas of a new asset, with the project's style where the input leaves something open.
 /// The history entry of an asset that starts empty or as a copy.
 const CREATED: &str = "Asset created";
 
+/// The empty canvas of a new asset, with the project's style where the input leaves something open.
 fn new_document(style: &ProjectStyle, input: &CreateAssetInput) -> StoreResult<PixelDocument> {
     let width = input.width.unwrap_or(style.width);
     let height = input.height.unwrap_or(style.height);

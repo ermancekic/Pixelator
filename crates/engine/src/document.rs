@@ -9,7 +9,7 @@ use crate::presets::DEFAULT_PALETTE;
 use crate::rules::{DEFAULT_FRAME_MS, FIRST_FRAME_ID, MAX_FRAMES, MAX_LAYERS, check_canvas_size};
 use crate::types::{
     AnimationTag, AnimationTagInput, CreateDocumentInput, FrameInput, LayerInput, Pivot,
-    PixelDocument, PixelFrame, PixelLayer, TagDirection, TerrainMode, Tileset,
+    PixelDocument, PixelFrame, PixelLayer, Rect, TagDirection, TerrainMode, Tileset,
 };
 use crate::validate::{assert_document, check, tag_issue};
 
@@ -23,6 +23,18 @@ pub fn blank_raster(cells: usize) -> AppResult<Vec<u8>> {
     })?;
     raster.resize(cells, 0);
     Ok(raster)
+}
+
+/// The smallest part of an area that holds its opaque pixels, None without any. width is that of the whole raster.
+pub fn opaque_area(raster: &[u8], width: i64, area: Rect) -> Option<Rect> {
+    let mut opaque = area
+        .points()
+        .filter(|(x, y)| raster[(y * width + x) as usize] != 0);
+    let (x, y) = opaque.next()?;
+    let (x0, y0, x1, y1) = opaque.fold((x, y, x, y), |(x0, y0, x1, y1), (x, y)| {
+        (x0.min(x), y0.min(y), x1.max(x), y1.max(y))
+    });
+    Some(Rect::new(x0, y0, x1 - x0 + 1, y1 - y0 + 1))
 }
 
 pub(crate) fn normalize_tag(tag: &AnimationTagInput) -> AnimationTag {

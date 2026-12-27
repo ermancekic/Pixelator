@@ -109,6 +109,7 @@
     {"name":"turn an area by -22.5 degrees around a joint","ops":[{"op":"rotate_free","layerId":"body","frameId":"f1","degrees":-22.5,"pivot":[4.5,7],"rect":{"x":3,"y":2,"width":5,"height":6},"clip":true}],"result":"af63d036"},
     {"name":"turn an area by 45 degrees","ops":[{"op":"rotate_free","layerId":"body","frameId":"f1","degrees":45,"rect":{"x":4,"y":3,"width":6,"height":6}}],"result":"5be29edc"},
     {"name":"turn an area by a small angle","ops":[{"op":"rotate_free","layerId":"body","frameId":"f1","degrees":7.3,"pivot":[6.25,5.0625],"rect":{"x":3,"y":2,"width":7,"height":7}}],"result":"41ba39a7"},
+    {"name":"turn around a point between two sixteenths of a pixel","ops":[{"op":"rotate_free","layerId":"body","frameId":"f1","degrees":-315,"pivot":[11.21875,-1.03125],"clip":true}],"result":"6ee1f49d"},
     {"name":"turn by nothing","ops":[{"op":"rotate_free","layerId":"body","frameId":"f1","degrees":0}],"result":"e9a3b963"},
     {"name":"turn by a half turn","ops":[{"op":"rotate_free","layerId":"body","frameId":"f1","degrees":180,"rect":{"x":2,"y":1,"width":6,"height":6}}],"result":"46b05411"},
     {"name":"turn beyond the canvas","ops":[{"op":"rotate_free","layerId":"body","frameId":"f1","degrees":90}],"result":"OUT_OF_BOUNDS: operations[0] (rotate_free): Operation would clip an opaque pixel at (8, -1); the canvas is 16×12."},

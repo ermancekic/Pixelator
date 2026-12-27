@@ -2,6 +2,17 @@
 
 The first version is implemented locally and runs on a shared raster engine for the browser and MCP. This verification covers the state as of 17 October 2026; it is not a general guarantee for every subject or agent model.
 
+## Addendum: Review of the additions of 27 December
+
+A separate agent reviewed the six commits below on the same day; its nine findings are fixed. **285 Rust tests and 885 editor tests**, Clippy, the formatting and type checks passed.
+
+- **Tags in Aseprite files:** a ping-pong tag that does not loop is now written to play there and back; before, Aseprite would have played it one way. The import reads the same count and notes a repeat count or a start at the last frame that a tag cannot keep.
+- **Speed of `pose`:** only the drawn part of a layer is turned. Eight small parts in twelve frames, applied by the engine in a release build: 256×256 from 839 to 44 ms, 512×512 from 3.2 to 0.17 s, 1024×1024 from 13 to 0.7 s, with the same pixels. The service answers nothing else during that time.
+- **Twin engines:** a pivot at a negative position exactly between two sixteenths of a pixel was rounded differently in Rust and TypeScript. The review found it with 6,000 random operations; it is a shared case now.
+- **Smaller ones:** two messages, a misplaced comment and two pieces of duplicated or needless code.
+
+The review also changed about 1.7 million bytes of an Aseprite file with a tilemap at random, without a crash, and compared the order of tile flips with Aseprite's source.
+
 ## Addendum: Aseprite files, free rotation and poses
 
 On 27 December 2026, **282 Rust tests and 884 editor tests**, Clippy, the formatting and type checks passed. Newly tested: reading and writing Aseprite files, also cut off at every length and with every byte changed; `rotate_free` in both engines; `pose`.
