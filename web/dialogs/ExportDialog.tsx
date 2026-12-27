@@ -63,6 +63,7 @@ const FORMATS: { id: ExportFormat; icon: string; title: string; description: str
   },
   { id: 'tileset', icon: 'tile', title: msg('Tileset'), description: msg('Für Tiled, Godot und Unity') },
   { id: 'unity', icon: 'cube', title: msg('Unity'), description: msg('Bild mit Import-Einstellungen und Pivot') },
+  { id: 'godot', icon: 'film', title: msg('Godot'), description: msg('Sheet mit SpriteFrames für AnimatedSprite2D') },
   {
     id: 'palette',
     icon: 'palette',
@@ -82,7 +83,7 @@ const TILE_TARGETS: { id: TilesetTarget; label: string }[] = [
   { id: 'tres', label: 'Godot .tres' },
   { id: 'unity', label: 'Unity' },
 ];
-/** Files shown as text next to the image; Unity manifests are only listed. */
+/** Files shown as text next to the image, unless the plan only lists them. */
 const TEXT_PREVIEWS: ExportKey[] = ['tsx', 'tsj', 'tres', 'gpl', 'hex', 'pal'];
 const loadOptions = (): Options => {
   try {
@@ -125,6 +126,7 @@ export function ExportDialog({
     if (format === 'gif') return animated && !gifTooLarge;
     if (format === 'sheet') return animated;
     if (format === 'tileset') return tiles;
+    if (format === 'godot') return animated && !tiles;
     return format !== 'unity' || !tiles;
   };
   const [selected, setFormat] = useState<ExportFormat>(initialFormat ?? (tiles ? 'tileset' : 'png'));
@@ -158,6 +160,7 @@ export function ExportDialog({
     if (format === 'gif') return { format, tag: picked.tag, scale };
     if (format === 'sheet') return { format, ...picked, scale, sheetJson: options.sheetJson };
     if (format === 'unity') return animated ? { format, ...picked } : { format };
+    if (format === 'godot') return { format, ...picked };
     if (format === 'tileset')
       return { format, extrude: options.extrude, spacing: options.spacing, targets: options.targets };
     if (format === 'palette') return { format, palette: options.palette };
@@ -181,6 +184,7 @@ export function ExportDialog({
       if (file.key === 'sheet-json') return 'Aseprite JSON';
       if (format === 'tileset') return TILE_TARGETS.find(item => item.id === file.key)?.label;
       if (file.key === 'unity') return t('Import-Einstellungen');
+      if (file.key === 'tres') return 'SpriteFrames';
       return t(doc.palette.length === 2 ? '1 Farbe' : '{count} Farben', { count: doc.palette.length - 1 });
     };
     const textFile = files.find(file => TEXT_PREVIEWS.includes(file.key));
@@ -193,7 +197,7 @@ export function ExportDialog({
       })),
       ...(first.kind === 'image' ? { image: first } : {}),
       ...(first.kind === 'gif' ? { animation: first } : {}),
-      ...(textFile && body
+      ...(textFile && body && body.kind !== 'listed'
         ? {
             text: {
               name: textFile.name,
@@ -261,7 +265,7 @@ export function ExportDialog({
                   ? t('GIF erlaubt höchstens 65535 Pixel pro Seite.')
                   : item.id === 'tileset'
                     ? t('Kein Kachelraster')
-                    : item.id === 'unity'
+                    : item.id === 'unity' || (item.id === 'godot' && tiles)
                       ? t('Im Tileset-Export enthalten')
                       : t('Nur für Animationen');
               return (
@@ -306,38 +310,40 @@ export function ExportDialog({
                   />
                 </Field>
               )}
-              {(format === 'sheet' || format === 'gif' || (format === 'unity' && animated)) && doc.tags.length > 0 && (
-                <Field label={t('Frames')}>
-                  <Segments
-                    value={tag}
-                    options={[
-                      { value: '', label: t('Alle') },
-                      ...doc.tags.map(item => ({ value: item.name, label: item.name })),
-                    ]}
-                    onChange={value => set({ tag: value })}
-                  />
-                </Field>
-              )}
-              {(format === 'sheet' || (format === 'unity' && animated)) && frameIds.length > 1 && (
-                <Field label={t('Spalten')}>
-                  <input
-                    type="number"
-                    min="1"
-                    max={frameIds.length}
-                    step={1}
-                    value={columns}
-                    onChange={event => {
-                      const value = Number(event.target.value);
-                      if (Number.isInteger(value) && value >= 1 && value <= frameIds.length) set({ columns: value });
-                    }}
-                  />
-                  <span className="export-hint">
-                    {t(Math.ceil(frameIds.length / columns) === 1 ? '1 Zeile' : '{rows} Zeilen', {
-                      rows: Math.ceil(frameIds.length / columns),
-                    })}
-                  </span>
-                </Field>
-              )}
+              {(format === 'sheet' || format === 'gif' || format === 'godot' || (format === 'unity' && animated)) &&
+                doc.tags.length > 0 && (
+                  <Field label={t('Frames')}>
+                    <Segments
+                      value={tag}
+                      options={[
+                        { value: '', label: t('Alle') },
+                        ...doc.tags.map(item => ({ value: item.name, label: item.name })),
+                      ]}
+                      onChange={value => set({ tag: value })}
+                    />
+                  </Field>
+                )}
+              {(format === 'sheet' || format === 'godot' || (format === 'unity' && animated)) &&
+                frameIds.length > 1 && (
+                  <Field label={t('Spalten')}>
+                    <input
+                      type="number"
+                      min="1"
+                      max={frameIds.length}
+                      step={1}
+                      value={columns}
+                      onChange={event => {
+                        const value = Number(event.target.value);
+                        if (Number.isInteger(value) && value >= 1 && value <= frameIds.length) set({ columns: value });
+                      }}
+                    />
+                    <span className="export-hint">
+                      {t(Math.ceil(frameIds.length / columns) === 1 ? '1 Zeile' : '{rows} Zeilen', {
+                        rows: Math.ceil(frameIds.length / columns),
+                      })}
+                    </span>
+                  </Field>
+                )}
               {format === 'sheet' && (
                 <Field label={t('Dateien')}>
                   <label className="export-check">
@@ -405,6 +411,13 @@ export function ExportDialog({
                         'Animationen werden als Sprite-Sheet mit einem Sprite pro Frame und einem Clip pro Tag beschrieben.',
                       )
                     : t('Ein Sprite mit Point-Filter, ohne Kompression, mit Pivot.')}
+                </p>
+              )}
+              {format === 'godot' && (
+                <p className="export-hint">
+                  {t(
+                    'Eine Animation pro Tag, mit Dauer, Richtung und Loop. Beide Dateien im selben Ordner ablegen und die .tres einem AnimatedSprite2D zuweisen.',
+                  )}
                 </p>
               )}
               {format === 'tileset' && (

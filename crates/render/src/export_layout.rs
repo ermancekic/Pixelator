@@ -182,16 +182,22 @@ pub fn frames_for(document: &PixelDocument, tag_name: Option<&str>) -> AppResult
 /// Frame order of an animated GIF: all frames or one tag, played in the tag's direction.
 pub fn gif_frame_ids(document: &PixelDocument, tag_name: Option<&str>) -> AppResult<Vec<String>> {
     let tag = tag_name.and_then(|name| document.tags.iter().find(|tag| tag.name == name));
-    let mut ids = frames_for(document, tag_name)?;
-    match tag.map(|tag| tag.direction) {
-        Some(TagDirection::Reverse) => ids.reverse(),
-        Some(TagDirection::Pingpong) if ids.len() > 2 => {
-            let back: Vec<String> = ids[1..ids.len() - 1].iter().rev().cloned().collect();
-            ids.extend(back);
+    let ids = frames_for(document, tag_name)?;
+    let direction = tag.map_or(TagDirection::Forward, |tag| tag.direction);
+    Ok(playback(ids, direction))
+}
+
+/// Frames given in timeline order, as one round of a tag's direction plays them.
+pub(crate) fn playback<T: Clone>(mut frames: Vec<T>, direction: TagDirection) -> Vec<T> {
+    match direction {
+        TagDirection::Reverse => frames.reverse(),
+        TagDirection::Pingpong if frames.len() > 2 => {
+            let back: Vec<T> = frames[1..frames.len() - 1].iter().rev().cloned().collect();
+            frames.extend(back);
         }
         _ => {}
     }
-    Ok(ids)
+    frames
 }
 
 /// #RRGGBB as opaque RGBA bytes.

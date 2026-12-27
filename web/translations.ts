@@ -607,6 +607,10 @@ export const EN: Record<string, string> = {
   'Umschalt: hinzufügen · Alt: abziehen': 'Shift: add · Alt: subtract',
   Unbekannt: 'Unknown',
   Unity: 'Unity',
+  Godot: 'Godot',
+  'Sheet mit SpriteFrames für AnimatedSprite2D': 'Sheet with SpriteFrames for AnimatedSprite2D',
+  'Eine Animation pro Tag, mit Dauer, Richtung und Loop. Beide Dateien im selben Ordner ablegen und die .tres einem AnimatedSprite2D zuweisen.':
+    'One animation per tag, with durations, direction and loop. Keep both files in the same folder and assign the .tres to an AnimatedSprite2D.',
   Unten: 'Bottom',
   unten: 'bottom',
   'Unten links': 'Bottom left',

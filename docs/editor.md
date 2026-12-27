@@ -49,10 +49,13 @@ The project button at the top of the library opens the project overview. It show
 | Animated GIF | Size, tag (with direction and loop) | `.gif` |
 | Tileset | Tiled `.tsx`/`.tsj`, Godot `.tres`, Unity; extrude, spacing | `.tileset.png` and the selected descriptions |
 | Unity | Tag and columns for animations | Image or sheet and `.unity.json` (for tilesets, in the tileset export) |
+| Godot | Tag and columns | `.sheet.png` and a `.tres` with SpriteFrames for an AnimatedSprite2D (for tilesets, in the tileset export) |
 | Palette | GIMP, JASC, Hex | `.gpl`, `.pal`, `.hex` |
 | Project file | – | `.pixelator.json` with history |
 
-Multiple files are downloaded one after another; each file is also linked individually at the bottom. The window remembers the last settings. Sheet and GIF export need at least two frames, the tileset export needs a tile grid. Unity metadata stays at 1×.
+Multiple files are downloaded one after another; each file is also linked individually at the bottom. The window remembers the last settings. Sheet, GIF and Godot export need at least two frames, the tileset export needs a tile grid. Unity and Godot files stay at 1×.
+
+The Godot `.tres` has one animation per tag, in its direction and with its loop flag, or `default` without tags. Keep it next to its image.
 
 ## Preview and reference image
 

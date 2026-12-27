@@ -15,6 +15,7 @@ use crate::export_layout::{
     SheetLayout, SheetOptions, frames_for, gif_frame_ids, sheet_layout, sheet_raster, tag_frames,
 };
 use crate::palette_formats::{PaletteFormat, write_palette};
+use crate::sprite_frames::godot_sprite_frames;
 use crate::tileset_formats::{
     TilesetExportOptions, TilesetLayout, godot_tileset, tiled_tileset, tiled_tileset_xml,
     tileset_layout, tileset_rgba, unity_tileset_manifest,
@@ -115,6 +116,7 @@ pub enum ExportFormat {
     Sheet,
     Gif,
     Unity,
+    Godot,
     Tileset,
     Palette,
     Project,
@@ -306,6 +308,9 @@ enum Render {
         image: String,
     },
     UnitySprite,
+    SpriteFrames {
+        image: String,
+    },
     TilesetImage {
         layout: TilesetLayout,
     },
@@ -334,7 +339,7 @@ pub struct ExportFile<'a> {
     pub key: ExportKey,
     pub name: String,
     pub mime: &'static str,
-    /// Written at 1× whatever scale was asked (Unity textures), so its link drops scale.
+    /// Written at 1× whatever scale was asked (Unity and Godot textures), so its link drops scale.
     pub unscaled: bool,
     subject: ExportSubject<'a>,
     options: ExportOptions,
@@ -418,6 +423,9 @@ impl<'a> ExportFile<'a> {
                 document,
                 options.pixels_per_unit,
             )),
+            Render::SpriteFrames { image } => {
+                ExportContent::Text(godot_sprite_frames(document, image, &sheet()?))
+            }
             Render::TilesetImage { layout } => ExportContent::Image(ImageContent {
                 width: layout.image_width,
                 height: layout.image_height,
@@ -602,6 +610,17 @@ pub fn plan_export<'a>(
                 ]
             }
         }
+        ExportFormat::Godot => {
+            if document.tileset.is_some() {
+                tileset_files(&[TilesetTarget::Tres])?
+            } else {
+                // At 1× like the Unity texture, so the regions always match the image.
+                let texture = file(ExportKey::Sheet, Render::SheetImage { scale: 1 }, true);
+                let image = texture.name.clone();
+                let frames = file(ExportKey::Tres, Render::SpriteFrames { image }, false);
+                vec![texture, frames]
+            }
+        }
         ExportFormat::Tileset => tileset_files(request.targets.as_deref().unwrap_or_default())?,
         ExportFormat::Palette => {
             let format = request.palette.unwrap_or(PaletteFormat::Gpl);
@@ -646,10 +665,7 @@ fn file_source(key: ExportKey, options: &ExportOptions) -> ExportRequest {
             targets: Some(vec![TilesetTarget::Tsx]),
             ..request(ExportFormat::Tileset)
         },
-        ExportKey::Tres => ExportRequest {
-            targets: Some(vec![TilesetTarget::Tres]),
-            ..request(ExportFormat::Tileset)
-        },
+        ExportKey::Tres => request(ExportFormat::Godot),
     }
 }
 

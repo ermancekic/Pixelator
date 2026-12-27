@@ -203,6 +203,21 @@ fn lists_the_files_each_format_writes_for_the_asset_at_hand() {
         ["tileset", "unity"]
     );
     assert_eq!(
+        listed(&plan(&walk, json!({ "format": "godot" }))),
+        [
+            row("sheet", "Hero_Knight_1.sheet.png", "image/png"),
+            row("tres", "Hero_Knight_1.tres", "text/plain; charset=utf-8"),
+        ]
+    );
+    assert_eq!(
+        keys(&plan(&still, json!({ "format": "godot" }))),
+        ["sheet", "tres"]
+    );
+    assert_eq!(
+        keys(&plan(&tiles, json!({ "format": "godot" }))),
+        ["tileset", "tres"]
+    );
+    assert_eq!(
         listed(&plan(
             &tiles,
             json!({ "format": "tileset", "targets": ["tsj", "tsx", "tres", "unity"] })
@@ -743,5 +758,95 @@ fn writes_palette_files_under_the_asset_name() {
             .take(4)
             .collect::<Vec<_>>(),
         ["JASC-PAL", "0100", "4", "15 56 15"]
+    );
+}
+
+#[test]
+fn describes_a_sheet_as_godot_sprite_frames_with_one_animation_per_tag() {
+    let doc = create(CreateDocumentInput {
+        palette: Some(palette()),
+        frames: Some(frames(&[
+            ("a", Some(120)),
+            ("b", Some(80)),
+            ("c", Some(1000)),
+        ])),
+        ..input(4, 2)
+    });
+    let text = |document: &PixelDocument, options: Value| {
+        let mut request = json!({ "format": "godot", "scale": 4 });
+        request
+            .as_object_mut()
+            .unwrap()
+            .extend(options.as_object().unwrap().clone());
+        let files = plan(document, request);
+        assert_eq!((image(&files[0]).scale, files[0].unscaled), (1, true));
+        match files[1].content().unwrap() {
+            ExportContent::Text(text) => text,
+            other => panic!("no text: {other:?}"),
+        }
+    };
+    // Each animation as its name, loop flag, and the region index and duration of every frame.
+    let animations = |text: &str| {
+        let list = text.split_once("animations = ").unwrap().1;
+        list.split("\"frames\": ")
+            .skip(1)
+            .map(|animation| {
+                let field = |name: &str| {
+                    let rest = animation.split_once(&format!("\"{name}\": ")).unwrap().1;
+                    rest.split(['\n', ',']).next().unwrap().to_string()
+                };
+                let frames: Vec<String> = animation
+                    .split("\"duration\": ")
+                    .skip(1)
+                    .map(|frame| {
+                        let duration = frame.split(',').next().unwrap();
+                        let region = frame.split_once("AtlasTexture_").unwrap().1;
+                        format!("{}:{duration}", region.split('"').next().unwrap())
+                    })
+                    .collect();
+                format!(
+                    "{} {} {} {}",
+                    field("name"),
+                    field("loop"),
+                    field("speed"),
+                    frames.join(" ")
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+
+    let untagged = text(&doc, json!({ "columns": 2 }));
+    assert!(untagged.starts_with("[gd_resource type=\"SpriteFrames\" load_steps=5 format=3]\n\n[ext_resource type=\"Texture2D\" path=\"Hero_Knight_1.sheet.png\" id=\"1_texture\"]\n"), "{untagged}");
+    for region in ["0, 0, 4, 2", "4, 0, 4, 2", "0, 2, 4, 2"] {
+        assert!(
+            untagged.contains(&format!("region = Rect2({region})")),
+            "{region}"
+        );
+    }
+    assert_eq!(
+        animations(&untagged),
+        ["&\"default\" true 10.0 0:1.2 1:0.8 2:10.0"]
+    );
+
+    let tagged = paint(
+        &doc,
+        json!([{ "op": "set_tags", "tags": [
+            { "name": "walk \"fast\"", "from": 0, "to": 1 },
+            { "name": "swing", "from": 0, "to": 2, "direction": "pingpong" },
+            { "name": "fall", "from": 1, "to": 2, "direction": "reverse", "loop": false },
+        ] }]),
+    );
+    assert_eq!(
+        animations(&text(&tagged, json!({}))),
+        [
+            "&\"walk \\\"fast\\\"\" true 10.0 0:1.2 1:0.8",
+            "&\"swing\" true 10.0 0:1.2 1:0.8 2:10.0 1:0.8",
+            "&\"fall\" false 10.0 2:10.0 1:0.8",
+        ]
+    );
+    // One tag: its frames are the whole sheet, so its regions start at 0.
+    assert_eq!(
+        animations(&text(&tagged, json!({ "tag": "fall" }))),
+        ["&\"fall\" false 10.0 1:10.0 0:0.8"]
     );
 }

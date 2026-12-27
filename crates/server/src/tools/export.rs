@@ -48,7 +48,7 @@ impl Format {
                 ExportFormat::Tileset,
                 Some(vec![TilesetTarget::Tsj, TilesetTarget::Tsx]),
             ),
-            Format::Godot => (ExportFormat::Tileset, Some(vec![TilesetTarget::Tres])),
+            Format::Godot => (ExportFormat::Godot, None),
         };
         ExportRequest {
             targets,

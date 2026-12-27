@@ -8,6 +8,7 @@ pub mod images;
 pub mod inspect;
 pub mod palette_formats;
 pub mod png_codec;
+pub mod sprite_frames;
 pub mod tileset_formats;
 
 use pixelator_engine::errors::AppError;

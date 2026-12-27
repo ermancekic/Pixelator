@@ -103,6 +103,12 @@ describe('export plan', () => {
     ]);
     expect(keys(plan(walk(), { format: 'unity' }))).toEqual(['sheet', 'unity']);
     expect(keys(plan(tiles(), { format: 'unity' }))).toEqual(['tileset', 'unity']);
+    expect(listed(plan(walk(), { format: 'godot' }))).toEqual([
+      ['sheet', 'Hero_Knight_1.sheet.png'],
+      ['tres', 'Hero_Knight_1.tres'],
+    ]);
+    expect(keys(plan(still(), { format: 'godot' }))).toEqual(['sheet', 'tres']);
+    expect(keys(plan(tiles(), { format: 'godot' }))).toEqual(['tileset', 'tres']);
     expect(listed(plan(tiles(), { format: 'tileset', targets: ['tsj', 'tsx', 'tres', 'unity'] }))).toEqual([
       ['tileset', 'Hero_Knight_1.tileset.png'],
       ['tsj', 'Hero_Knight_1.tsj'],

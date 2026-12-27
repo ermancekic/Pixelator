@@ -483,7 +483,7 @@ fn godot_mode(mode: TerrainMode) -> i64 {
     }
 }
 
-fn godot_string(value: &str) -> String {
+pub(crate) fn godot_string(value: &str) -> String {
     format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
 }
 

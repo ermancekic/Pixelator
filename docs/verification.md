@@ -2,6 +2,27 @@
 
 The first version is implemented locally and runs on a shared raster engine for the browser and MCP. This verification covers the state as of 17 October 2026; it is not a general guarantee for every subject or agent model.
 
+## Addendum: Less context, result views, mirroring and Godot animations
+
+On 27 December 2026, **266 Rust tests and 873 editor tests**, Clippy, the formatting and type checks passed. Newly tested: tool answers that come once; the limits `tools/list` leaves out are still checked; `mirror` in both engines; `view` in `apply_operations`, also for a repeated request and an image that cannot be recorded; `motion` in `validate_asset`; the Godot export of animations.
+
+**Context for agents** (characters over MCP, a 32×32 asset with four frames in the `16-bit` preset):
+
+| Answer | Before | After |
+| --- | --- | --- |
+| `tools/list` | 65,551 | 60,074 |
+| `get_workflow` | 63,324 | 32,983 |
+| `start_run` | 25,388 | 661 |
+| `inspect_asset`, one copy of the text | 3,868 | 2,867 |
+
+Until the first pixel that is 154,263 before and 93,718 after. Part of it is the second copy as `structuredContent`, which only counts in clients that hand both copies to the model; Claude Code showed one. There it is about 109,000 before and 92,000 after.
+
+**Godot 4.5** (headless, official Windows release): a four-frame knight drawn over MCP and exported with `format: "godot"` loaded as SpriteFrames. Both animations had the right frames, durations (120, 80, 120, 200 ms), ping-pong order and loop flags, and a frame's pixels matched.
+
+**Browser** (Chromium, separate instance and data folder): the export window lists Godot for an animation, shows the sheet and downloads both files; no console errors.
+
+**Not verified:** whether agents draw better or cheaper with `view` and `mirror`. The [comparison procedure](benchmark.md) has not been run for this change.
+
 ## Addendum: Aids for better agent-drawn assets
 
 On 9 November 2026, on top of the 6 November changes below, **268 tests in 17 files**, the TypeScript check and the production build passed. Newly tested: batch errors that name the failing operation; drawing on several frames; `stamp` from another asset; palette role names and ramps; detail views, silhouette, brightness, backgrounds, coordinate rulers and contact sheets; inspections that add up per revision; run quality budgets; packed revision storage and its compaction.

@@ -25,7 +25,7 @@ export type ExportKey =
   | 'tsx'
   | 'tres';
 /** What an export produces; one format can write several files. */
-export type ExportFormat = 'png' | 'sheet' | 'gif' | 'unity' | 'tileset' | 'palette' | 'project';
+export type ExportFormat = 'png' | 'sheet' | 'gif' | 'unity' | 'godot' | 'tileset' | 'palette' | 'project';
 export type TilesetTarget = 'tsx' | 'tsj' | 'tres' | 'unity';
 /** Options of the download route, in the order its links list them. */
 export interface ExportOptions {
@@ -73,7 +73,7 @@ export type ExportContent =
 export interface ExportFile {
   key: ExportKey;
   name: string;
-  /** Written at 1× whatever scale was asked (Unity textures), so its link drops scale. */
+  /** Written at 1× whatever scale was asked (Unity and Godot textures), so its link drops scale. */
   unscaled?: true;
   /** Renders the file. Frame and tag options are checked here; the tile grid is checked while planning. */
   content(): ExportContent;
@@ -154,6 +154,8 @@ export function planExport({ asset, revision }: ExportSubject, request: ExportRe
           : file('png', () => frameImage(undefined, 1), true),
         listed('unity'),
       ];
+    case 'godot':
+      return document.tileset ? tilesetFiles(['tres']) : [file('sheet', () => sheetImage(1), true), listed('tres')];
     case 'tileset':
       return tilesetFiles(request.targets ?? []);
     case 'palette': {
