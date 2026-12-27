@@ -2,6 +2,7 @@ node_modules/
 dist/
 data/
 artifacts/
+brag-output*/
 *.sqlite*
 *.log
 .env
