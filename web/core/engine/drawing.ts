@@ -8,6 +8,7 @@ import { fail, inside, integer, requireValue } from './checks.js';
 import { compositeIndices } from './document.js';
 import type { Edit } from './edit.js';
 import { fillRegion, visitShape } from './regions.js';
+import { rotated } from './rotation.js';
 
 type Op = DrawingOperation['op'];
 type Drawing<K extends Op> = Extract<DrawingOperation, { op: K }>;
@@ -334,6 +335,27 @@ function outline(edit: Edit, operation: Drawing<'outline'>): void {
     }
 }
 
+/** Lifts an area, turns it by any angle around a pivot, by default its middle, and draws it over what lies there. */
+function rotateFree(edit: Edit, operation: Drawing<'rotate_free'>): void {
+  const target = edit.target(operation);
+  const area = operation.rect === undefined ? edit.canvas : edit.rect(operation.rect);
+  const { degrees, pivot = [area.x + area.width / 2, area.y + area.height / 2] } = operation;
+  const { width, height } = edit.canvas;
+  requireOption(
+    typeof degrees === 'number' && degrees >= -360 && degrees <= 360,
+    'degrees must be a number from -360 to 360.',
+  );
+  const near = (value: unknown, size: number) => typeof value === 'number' && value >= -size && value <= 2 * size;
+  requireOption(
+    Array.isArray(pivot) && pivot.length === 2 && near(pivot[0], width) && near(pivot[1], height),
+    'pivot must be [x, y], at most one canvas size beyond the canvas.',
+  );
+  const pixels = rotated({ pixels: target.pixels, width, area }, degrees, pivot);
+  for (let y = area.y; y < area.y + area.height; y++)
+    for (let x = area.x; x < area.x + area.width; x++) edit.write(target, x, y, 0);
+  for (const [x, y, value] of pixels) edit.write(target, x, y, value);
+}
+
 /** Copies one half onto the opposite one, mirrored. The middle line of an odd size has no counterpart and stays. */
 function mirror(edit: Edit, operation: Drawing<'mirror'>): void {
   const target = edit.target(operation);
@@ -389,6 +411,7 @@ const DRAWING: { [K in Op]: (edit: Edit, operation: DrawingOperation & { op: K }
   flip: transform,
   mirror,
   rotate: transform,
+  rotate_free: rotateFree,
   replace,
   outline,
   shift,

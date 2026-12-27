@@ -14,7 +14,7 @@ use crate::types::{
 pub enum Operation {
     /// Draws on a layer, once per target frame.
     Draw(Draw, DrawOp),
-    /// Changes layers, frames, tags, the palette, the canvas or tiles.
+    /// Changes layers, frames, tags, the palette, the canvas or tiles, or poses several layers at once.
     Structure(StructureOp),
 }
 
@@ -80,6 +80,18 @@ pub struct Draw {
     pub frame_ids: Option<FrameIds>,
     #[serde(default)]
     pub clip: Option<bool>,
+}
+
+impl Draw {
+    /// A single layer without further options.
+    pub(crate) fn on(layer_id: &str) -> Self {
+        Self {
+            layer_id: layer_id.to_string(),
+            frame_id: None,
+            frame_ids: None,
+            clip: None,
+        }
+    }
 }
 
 /// The color a shape is painted with; a pattern leaves gaps, which take the secondary color or stay as they are.
@@ -298,6 +310,13 @@ pub enum DrawOp {
         #[serde(default)]
         rect: Option<Rect>,
     },
+    RotateFree {
+        degrees: f64,
+        #[serde(default)]
+        pivot: Option<(f64, f64)>,
+        #[serde(default)]
+        rect: Option<Rect>,
+    },
     Replace {
         from: i64,
         to: i64,
@@ -317,10 +336,28 @@ pub enum DrawOp {
 
 impl DrawOp {
     /// Every name of a drawing operation; any other name is one of a structure operation.
-    pub const NAMES: [&'static str; 20] = [
-        "pixels", "patch", "rows", "line", "rect", "ellipse", "polygon", "curve", "fill",
-        "gradient", "move", "copy", "flip", "mirror", "rotate", "replace", "outline", "shift",
-        "autotile", "stamp",
+    pub const NAMES: [&'static str; 21] = [
+        "pixels",
+        "patch",
+        "rows",
+        "line",
+        "rect",
+        "ellipse",
+        "polygon",
+        "curve",
+        "fill",
+        "gradient",
+        "move",
+        "copy",
+        "flip",
+        "mirror",
+        "rotate",
+        "rotate_free",
+        "replace",
+        "outline",
+        "shift",
+        "autotile",
+        "stamp",
     ];
 
     pub fn name(&self) -> &'static str {
@@ -340,6 +377,7 @@ impl DrawOp {
             DrawOp::Flip { .. } => "flip",
             DrawOp::Mirror { .. } => "mirror",
             DrawOp::Rotate { .. } => "rotate",
+            DrawOp::RotateFree { .. } => "rotate_free",
             DrawOp::Replace { .. } => "replace",
             DrawOp::Outline(_) => "outline",
             DrawOp::Shift { .. } => "shift",
@@ -376,6 +414,40 @@ pub struct TileInfoInput {
     pub collision: Patch<Vec<Rect>>,
     #[serde(default)]
     pub terrain: Patch<Vec<i64>>,
+}
+
+/// A part of a figure: a layer that turns around a joint and follows its parent.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PosePart {
+    pub layer_id: String,
+    pub joint: (f64, f64),
+    #[serde(default)]
+    pub parent: Option<String>,
+}
+
+/// How a part turns and moves in one frame, on top of what its parents do.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PoseMove {
+    pub layer_id: String,
+    #[serde(default)]
+    pub degrees: Option<f64>,
+    #[serde(default)]
+    pub dx: Option<i64>,
+    #[serde(default)]
+    pub dy: Option<i64>,
+}
+
+/// One frame to draw; ground is the canvas row that the lowest pixel of the figure stands on.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Pose {
+    pub frame_id: String,
+    #[serde(default)]
+    pub moves: Vec<PoseMove>,
+    #[serde(default)]
+    pub ground: Option<i64>,
 }
 
 /// What a structure operation changes.
@@ -488,6 +560,13 @@ pub enum StructureOp {
         terrains: Option<Vec<TerrainType>>,
     },
     RemoveTileset {},
+    /// Draws the parts of a figure into other frames, turned around their joints.
+    #[serde(rename_all = "camelCase")]
+    Pose {
+        source_frame_id: String,
+        parts: Vec<PosePart>,
+        poses: Vec<Pose>,
+    },
     TileProperties {
         tiles: Vec<TileInfoInput>,
     },
@@ -514,6 +593,7 @@ impl StructureOp {
             StructureOp::Pivot { .. } => "pivot",
             StructureOp::Tileset { .. } => "tileset",
             StructureOp::RemoveTileset { .. } => "remove_tileset",
+            StructureOp::Pose { .. } => "pose",
             StructureOp::TileProperties { .. } => "tile_properties",
         }
     }

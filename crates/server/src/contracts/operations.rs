@@ -39,6 +39,13 @@ fn patterned(mut fields: Vec<(&'static str, Schema)>) -> Vec<(&'static str, Sche
     fields.push(("secondary", color().optional()));
     fields
 }
+/// [x, y] in canvas pixels, also between them.
+fn point() -> Schema {
+    tuple(vec![number(..), number(..)])
+}
+fn degrees() -> Schema {
+    number(-360.0..=360.0)
+}
 fn op(op: &'static str, fields: Vec<(&'static str, Schema)>) -> Schema {
     let mut all = vec![("op", literal(op))];
     all.extend(fields);
@@ -119,6 +126,8 @@ pub fn operation() -> Schema {
                 .describe("Make the layer (or rect) symmetric: copy the half named by from, mirrored, onto the opposite half and overwrite it, including with transparent pixels. Draw one half of a front-facing character, shield, door or emblem, then mirror it. The axis is the middle of rect; the middle column or row of an odd size stays."),
             draw("rotate", vec![("turns", union(vec![literal(1), literal(2), literal(3)])), ("rect", area())])
                 .describe("Rotate the layer (or rect) clockwise by quarter turns, anchored at its top-left; a non-square area changes its footprint."),
+            draw("rotate_free", vec![("degrees", degrees()), ("pivot", point().optional()), ("rect", area())])
+                .describe("Turn the layer (or rect) clockwise by any angle around pivot and draw it over what lies there, e.g. a raised sword or a tilted head. Uses only the colors it finds; slanted edges stay clean steps. pivot is [x, y] in canvas pixels, x + 0.5 being the middle of pixel x; default: the middle of rect. Turn a straight drawing once instead of turning a result again, which wears it down."),
             draw("replace", vec![("from", color()), ("to", color()), ("rect", area())])
                 .describe("Recolor every pixel of palette index from to index to, inside rect or the edit scope."),
             draw(
@@ -207,6 +216,36 @@ pub fn operation() -> Schema {
             )
             .describe("Set the tile grid (canvas must be a multiple of the tile size; a new size drops tile metadata), the terrain mode and up to 8 terrains."),
             op("remove_tileset", vec![]),
+            op(
+                "pose",
+                vec![
+                    ("sourceFrameId", id()),
+                    (
+                        "parts",
+                        list(object(vec![("layerId", id()), ("joint", point()), ("parent", id().optional())]), 1..=MAX_LAYERS)
+                            .describe("Layers that move, each with the point it turns around and the layer it hangs on, parents first."),
+                    ),
+                    (
+                        "poses",
+                        list(
+                            object(vec![
+                                ("frameId", id()),
+                                (
+                                    "moves",
+                                    list(
+                                        object(vec![("layerId", id()), ("degrees", degrees().optional()), ("dx", offset().optional()), ("dy", offset().optional())]),
+                                        ..=MAX_LAYERS,
+                                    )
+                                    .optional(),
+                                ),
+                                ("ground", coordinate().optional().describe("Canvas row the lowest pixel of the parts stands on in this frame.")),
+                            ]),
+                            1..=MAX_FRAMES,
+                        ),
+                    ),
+                ],
+            )
+            .describe("Draw a figure once with its limbs on layers of their own, then get every frame of a walk or an attack from it: each pose replaces the part layers of its frame with those of sourceFrameId, turned clockwise by degrees around their joints and moved by dx/dy. Parts follow their parent. Other layers and the frames' order stay; the frames must exist. Draw each part whole, also where a neighbor covers it, so that no gap opens at a joint."),
             op(
                 "tile_properties",
                 vec![(

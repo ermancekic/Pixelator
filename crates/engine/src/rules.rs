@@ -4,7 +4,7 @@ use std::hash::Hash;
 use std::ops::RangeInclusive;
 
 use crate::errors::{AppError, AppResult};
-use crate::types::Pivot;
+use crate::types::{Pivot, Rect};
 
 pub const MAX_ID: usize = 100;
 pub const MAX_NAME: usize = 160;
@@ -111,6 +111,29 @@ pub(crate) fn canvas_size(width: i64, height: i64) -> bool {
 /// Whether a pivot lies within the canvas edges.
 pub(crate) fn pivot_inside(pivot: Pivot, width: i64, height: i64) -> bool {
     (0.0..=width as f64).contains(&pivot.x) && (0.0..=height as f64).contains(&pivot.y)
+}
+
+/// Clockwise degrees of a turn.
+pub(crate) fn degrees(value: f64) -> AppResult<f64> {
+    if (-360.0..=360.0).contains(&value) {
+        return Ok(value);
+    }
+    fail(
+        "INVALID_OPERATION",
+        "degrees must be a number from -360 to 360.",
+    )
+}
+
+/// A point to turn around, on the canvas or at most one canvas size beyond it.
+pub(crate) fn turning_point(name: &str, (x, y): (f64, f64), canvas: Rect) -> AppResult<(f64, f64)> {
+    let near = |value: f64, size: i64| (-size as f64..=2.0 * size as f64).contains(&value);
+    if near(x, canvas.width) && near(y, canvas.height) {
+        return Ok((x, y));
+    }
+    fail(
+        "INVALID_OPERATION",
+        format!("{name} must be [x, y], at most one canvas size beyond the canvas."),
+    )
 }
 
 pub(crate) fn fail<T>(code: &str, message: impl Into<String>) -> AppResult<T> {

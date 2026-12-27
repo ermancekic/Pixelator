@@ -9,7 +9,8 @@ use crate::color::nearest_color;
 use crate::document::composite_indices;
 use crate::errors::{AppError, AppResult, require};
 use crate::operations::{Axis, ColorMatch, Side, Stamp, StampMode};
-use crate::rules::coordinate;
+use crate::rotation::{Rotation, Source};
+use crate::rules::{coordinate, degrees, turning_point};
 use crate::types::Rect;
 
 pub(super) enum Transform {
@@ -63,6 +64,36 @@ impl Edit<'_> {
                 area.y + to_y,
                 source[(from_y * width + from_x) as usize],
             )?;
+        }
+        Ok(())
+    }
+
+    /// Lifts an area, turns it by any angle around a pivot, by default its middle, and draws it over what lies there.
+    pub(super) fn rotate_free(
+        &mut self,
+        target: &Target,
+        angle: f64,
+        pivot: Option<(f64, f64)>,
+        rect: Option<Rect>,
+    ) -> AppResult<()> {
+        let area = self.area_or_canvas(rect)?;
+        let angle = degrees(angle)?;
+        let middle = (
+            area.x as f64 + area.width as f64 / 2.0,
+            area.y as f64 + area.height as f64 / 2.0,
+        );
+        let pivot = turning_point("pivot", pivot.unwrap_or(middle), self.doc.canvas())?;
+        let pixels = Rotation::new(angle, pivot, (0, 0)).draw(&Source {
+            pixels: self.pixels(target),
+            width: self.doc.width,
+            area,
+        });
+        let mut pen = self.pen(target);
+        for (x, y) in area.points() {
+            pen.write(x, y, 0)?;
+        }
+        for (x, y, value) in pixels {
+            pen.write(x, y, value)?;
         }
         Ok(())
     }

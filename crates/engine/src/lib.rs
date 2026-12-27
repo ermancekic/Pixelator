@@ -9,6 +9,7 @@ pub mod operations;
 pub mod paint;
 pub mod presets;
 pub mod raster_text;
+pub mod rotation;
 pub mod rules;
 pub mod tiles;
 pub mod types;

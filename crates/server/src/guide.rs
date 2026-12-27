@@ -5,7 +5,7 @@ pub const WORKFLOW: &str = include_str!("../../../skills/pixel-artist/SKILL.md")
 pub const WORKFLOW_URI: &str = "pixelator://workflow";
 pub const ARTIST_GUIDE_TEXT: &str =
     include_str!("../../../skills/pixel-artist/references/artist-guide.md");
-pub const ARTIST_GUIDE_VERSION: &str = "2026-12-21.1";
+pub const ARTIST_GUIDE_VERSION: &str = "2026-12-27.1";
 pub const ARTIST_GUIDE_URI: &str = "pixelator://artist-guide";
 
 /// Names the guide without its text, for answers to agents that have just read it.

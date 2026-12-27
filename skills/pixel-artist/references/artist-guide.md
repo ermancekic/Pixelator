@@ -1,6 +1,6 @@
 # Pixelator Artist Guide
 
-Version: 2026-12-21.1. Apply this guide to every Pixelator creation, variant, edit and visual review. These are working defaults, not a mandate to change the requested aesthetic. Explicit user direction and the saved project/asset style take precedence; explain relevant departures in the review. A local edit must stay local even when unrelated art could be improved.
+Version: 2026-12-27.1. Apply this guide to every Pixelator creation, variant, edit and visual review. These are working defaults, not a mandate to change the requested aesthetic. Explicit user direction and the saved project/asset style take precedence; explain relevant departures in the review. A local edit must stay local even when unrelated art could be improved.
 
 ## Design for the game
 
@@ -48,6 +48,8 @@ These are Pixelator's own starting points, distilled from the principles above; 
 **Outline.** One weight per asset family. A full dark outline suits sprites that move over busy backgrounds; a selective outline uses a darker tone of the neighboring material and is lighter on lit edges; backgrounds need none. `outline` with `corners: false` draws the thin line; remove doubled corner pixels afterwards.
 
 **Animation budget.** Idle: 2–4 frames of 200–400 ms; the upper body moves one pixel, the feet stay. Walk: 4 frames (contact, passing, contact, passing), 6–8 for large sprites, 80–140 ms each. Attack: anticipation held 120–200 ms, strike 40–80 ms, impact held 100–160 ms, recovery. Hit: 2 frames. Effects: 4–6 frames that shrink toward the end. Put what all frames share on every frame at once with `frameIds`, draw the key poses, then the in-betweens.
+
+**Posed limbs.** From about 24 px on, a figure can be drawn once and posed: torso, head, arms, thighs and shins on layers of their own, each drawn whole with a rounded end around its joint, far limbs one ramp shade darker. `pose` turns them; degrees are clockwise, so in a side view facing right a leg swings forward with negative degrees and a shin bends back with positive ones (mirror the signs facing left). A walk of six frames: thigh -28, -14, 5, 26, 15, -25 and shin 5, 10, 5, 10, 60, 75; the other leg runs three frames later, each arm swings against the leg of its side at half its angle, and `ground` holds the feet on their row. A strike: arm back and up (anticipation), then past the target in one frame, the torso leaning 5-8 degrees along. Polish the result by hand: faces, hands, cloth and any pixel that a turn left rough. Smaller figures lose their shape when turned; move their limbs by whole pixels with `dx`/`dy` instead.
 
 **Family consistency.** Before drawing and before finishing, view the asset next to its siblings with `inspect_assets`: same head-to-body ratio, outline weight, number of tones per material, light direction and saturation. Reuse shared parts with `stamp` and `sourceAssetId` instead of redrawing them.
 

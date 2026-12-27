@@ -627,6 +627,21 @@ describe('moving, turning and stamping', () => {
     expect(mirrored('left', 3)).toEqual([1, 2, 1, 0, 2, 2, 2, 0]);
   });
 
+  it('turns a drawing by any angle around a pivot, without new colors', () => {
+    const doc = run(make(9, 9), [
+      { op: 'rect', layerId: 'base', x: 4, y: 1, width: 1, height: 7, color: 1 },
+      { op: 'pixels', layerId: 'base', points: [[4, 1, 2]] },
+    ]);
+    const turned = (degrees: number, pivot?: [number, number]) =>
+      run(doc, [{ op: 'rotate_free', layerId: 'base', degrees, pivot }]);
+    expect(turned(0)).toEqual(doc);
+    const diagonal = turned(45);
+    for (let i = 2; i <= 6; i++) expect(get(diagonal, 8 - i, i)).toBe(i === 2 ? 2 : 1);
+    expect(new Set(cel(diagonal, 0))).toEqual(new Set([0, 1, 2]));
+    expect(get(turned(90, [4.5, 4.5]), 7, 4)).toBe(2);
+    expect(() => turned(400)).toThrow('degrees must be a number from -360 to 360.');
+  });
+
   it('offsets a region with wrap-around', () => {
     const doc = run(make(4, 1), [
       points([

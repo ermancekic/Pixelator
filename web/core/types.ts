@@ -238,6 +238,7 @@ export type DrawingOperation =
   | (DrawingBase & { op: 'flip'; axis: 'x' | 'y'; rect?: Rect })
   | (DrawingBase & { op: 'mirror'; from: 'left' | 'right' | 'top' | 'bottom'; rect?: Rect })
   | (DrawingBase & { op: 'rotate'; turns: 1 | 2 | 3; rect?: Rect })
+  | (DrawingBase & { op: 'rotate_free'; degrees: number; pivot?: [number, number]; rect?: Rect })
   | (DrawingBase & { op: 'replace'; from: number; to: number; rect?: Rect })
   | (DrawingBase & {
       op: 'outline';
@@ -290,6 +291,16 @@ export type Operation =
   | { op: 'pivot'; x: number; y: number }
   | { op: 'tileset'; tileWidth?: number; tileHeight?: number; terrainMode?: TerrainMode; terrains?: TerrainType[] }
   | { op: 'remove_tileset' }
+  | {
+      op: 'pose';
+      sourceFrameId: string;
+      parts: { layerId: string; joint: [number, number]; parent?: string }[];
+      poses: {
+        frameId: string;
+        moves?: { layerId: string; degrees?: number; dx?: number; dy?: number }[];
+        ground?: number;
+      }[];
+    }
   | { op: 'tile_properties'; tiles: TileInfoInput[] };
 export interface ApplyResult {
   asset: Asset;

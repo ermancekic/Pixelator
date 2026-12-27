@@ -2,6 +2,25 @@
 
 The first version is implemented locally and runs on a shared raster engine for the browser and MCP. This verification covers the state as of 17 October 2026; it is not a general guarantee for every subject or agent model.
 
+## Addendum: Aseprite files, free rotation and poses
+
+On 27 December 2026, **282 Rust tests and 884 editor tests**, Clippy, the formatting and type checks passed. Newly tested: reading and writing Aseprite files, also cut off at every length and with every byte changed; `rotate_free` in both engines; `pose`.
+
+**Aseprite import**, visible pixels compared with images made by others:
+
+- The ten files of [aseprite/tests](https://github.com/aseprite/tests): nine match the rendering of LibreSprite 1.3 in every frame. In `groups3abc`, LibreSprite shows a layer of a hidden group, because it does not know groups; the import hides it like Aseprite.
+- The test files of [asefile](https://github.com/alpine-alpaca/asefile) with an expected image: all that an asset can hold match, among them old palettes, backgrounds, linked cels, grayscale and tilemaps with several tilesets. One with a blend mode differs, as its note says. Files with semi-transparent pixels or more than 255 colors are refused.
+
+**Aseprite export:** LibreSprite read the export of each of the ten files and rendered the same pixels; importing it again gave the same layers, frames, tags and palette. In the editor (Chromium), a file with groups and tags was opened through “Import image” and exported again, without console errors.
+
+**Rotation:** the rounded sines and cosines of 72,001 angles are the same in Rust and JavaScript. Turning 512×512 pixels takes about 40 ms, the largest canvas (4096×4096) about two seconds.
+
+**Poses:** a 48-pixel knight, drawn once on eight layers, gave a six-frame walk and a four-frame strike in one operation, with the feet on the same row in all frames. The angles of the walk are those in the Artist Guide. At 16 pixels, turned legs became hard to read while moved ones stayed clear, hence the advice there.
+
+**Context for agents:** `tools/list` 63,239 and `get_workflow` 34,395 characters, `start_run` unchanged. Until the first pixel that is 98,295, after 93,718 before this change and 154,263 before the one below.
+
+**Not verified:** exported files in Aseprite itself and in Unity's importer; flipped tiles of a tilemap in a file made by Aseprite; whether agents animate better with `pose`.
+
 ## Addendum: Less context, result views, mirroring and Godot animations
 
 On 27 December 2026, **266 Rust tests and 873 editor tests**, Clippy, the formatting and type checks passed. Newly tested: tool answers that come once; the limits `tools/list` leaves out are still checked; `mirror` in both engines; `view` in `apply_operations`, also for a repeated request and an image that cannot be recorded; `motion` in `validate_asset`; the Godot export of animations.

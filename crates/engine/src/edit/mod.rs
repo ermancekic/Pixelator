@@ -5,6 +5,7 @@ mod diff;
 mod draw;
 mod palette;
 mod pen;
+mod pose;
 mod structure;
 mod tiles;
 mod transform;
@@ -240,6 +241,11 @@ impl<'a> Edit<'a> {
             DrawOp::Rotate { turns, rect } => {
                 self.transform(target, *rect, Transform::Rotate(*turns))
             }
+            DrawOp::RotateFree {
+                degrees,
+                pivot,
+                rect,
+            } => self.rotate_free(target, *degrees, *pivot, *rect),
             DrawOp::Replace { from, to, rect } => self.replace(target, *from, *to, *rect),
             DrawOp::Outline(outline) => self.outline(target, outline),
             DrawOp::Shift { dx, dy, rect } => self.shift(target, *dx, *dy, *rect),
@@ -315,6 +321,11 @@ impl<'a> Edit<'a> {
                 terrains.as_deref(),
             ),
             StructureOp::RemoveTileset {} => self.remove_tileset(),
+            StructureOp::Pose {
+                source_frame_id,
+                parts,
+                poses,
+            } => self.pose(source_frame_id, parts, poses),
             StructureOp::TileProperties { tiles } => self.tile_properties(tiles),
         }
     }

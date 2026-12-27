@@ -701,3 +701,46 @@ async fn counts_the_motion_of_an_animation_when_it_is_checked() {
         ] }]),
     );
 }
+
+#[tokio::test]
+async fn poses_a_figure_over_mcp_and_names_what_a_request_gets_wrong() {
+    let app = TestApp::open();
+    let (project, _) = setup(&app).await;
+    let made = app
+        .ok(
+            "create_asset",
+            json!({
+                "projectId": project.id, "name": "Arm", "type": "character", "width": 16, "height": 16,
+                "layers": [{ "id": "arm", "name": "Arm" }], "frames": [{ "id": "rest" }, { "id": "up" }],
+            }),
+        )
+        .await["data"]
+        .clone();
+    let request = |request: &str, moves: Value| {
+        json!({
+            "assetId": made["asset"]["id"], "expectedRevision": made["revision"]["id"], "requestId": request, "editScope": { "layerIds": ["arm"] },
+            "operations": [
+                { "op": "rect", "layerId": "arm", "frameId": "rest", "x": 7, "y": 8, "width": 2, "height": 6, "color": 1 },
+                { "op": "pose", "sourceFrameId": "rest", "parts": [{ "layerId": "arm", "joint": [8, 8.0] }], "poses": [{ "frameId": "up", "moves": moves }] },
+            ],
+        })
+    };
+    let wrong = request("wrong", json!([{ "layerId": "arm", "degrees": 720 }]));
+    let error = invalid_input(&app, "apply_operations", wrong).await;
+    assert!(
+        error.contains("degrees") && error.contains("-360 to 360"),
+        "{error}"
+    );
+    let posed = request("posed", json!([{ "layerId": "arm", "degrees": 180 }]));
+    let posed = app.ok("apply_operations", posed).await["data"].clone();
+    assert_match(&posed["diff"], &json!({ "changedFrames": ["rest", "up"] }));
+    let up = app
+        .ok("read_pixels", json!({ "assetId": made["asset"]["id"], "frameId": "up", "rect": { "x": 6, "y": 1, "width": 4, "height": 8 } }))
+        .await;
+    assert_eq!(
+        up["data"]["rows"],
+        json!([
+            "....", ".11.", ".11.", ".11.", ".11.", ".11.", ".11.", "...."
+        ])
+    );
+}

@@ -61,7 +61,8 @@ An agent draws a tree, one MCP drawing operation after the other. [Watch any spr
 **For AI agents**
 
 - 25 MCP tools over HTTP, or headless over stdio without editor or Node.js
-- Drawing: character rows, Bézier curves, gradients, ramp-shaded outlines, stamps from other assets
+- Drawing: character rows, Bézier curves, gradients, ramp-shaded outlines, mirroring, free rotation, stamps from other assets
+- Animation frames from one drawing with posed limbs
 - Looking: PNG views with zoom, coordinate grid, silhouette, brightness and before/after comparison
 - Artist Guide, runs with reviews and quality levels, named palette colors with shading ramps
 
