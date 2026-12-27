@@ -334,6 +334,27 @@ function outline(edit: Edit, operation: Drawing<'outline'>): void {
     }
 }
 
+/** Copies one half onto the opposite one, mirrored. The middle line of an odd size has no counterpart and stays. */
+function mirror(edit: Edit, operation: Drawing<'mirror'>): void {
+  const target = edit.target(operation);
+  const area = operation.rect === undefined ? edit.canvas : edit.rect(operation.rect);
+  const { from } = operation;
+  const across = from === 'left' || from === 'right';
+  requireOption(across || from === 'top' || from === 'bottom', 'Mirror from must be left, right, top or bottom.');
+  const right = area.x + area.width - 1;
+  const bottom = area.y + area.height - 1;
+  const width = across ? Math.floor(area.width / 2) : area.width;
+  const height = across ? area.height : Math.floor(area.height / 2);
+  const left = from === 'left' ? right - width + 1 : area.x;
+  const top = from === 'top' ? bottom - height + 1 : area.y;
+  const source = edit.snapshot(target.pixels);
+  for (let y = top; y < top + height; y++)
+    for (let x = left; x < left + width; x++) {
+      const [fromX, fromY] = across ? [area.x + right - x, y] : [x, area.y + bottom - y];
+      edit.write(target, x, y, source[fromY * edit.canvas.width + fromX]);
+    }
+}
+
 /** Offsets with wrap-around, like an image offset filter, to bring tile edges into the middle. */
 function shift(edit: Edit, operation: Drawing<'shift'>): void {
   const target = edit.target(operation);
@@ -366,6 +387,7 @@ const DRAWING: { [K in Op]: (edit: Edit, operation: DrawingOperation & { op: K }
   move: transform,
   copy: transform,
   flip: transform,
+  mirror,
   rotate: transform,
   replace,
   outline,

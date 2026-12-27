@@ -1,4 +1,4 @@
-//! Moving, copying, flipping, rotating and stamping regions.
+//! Moving, copying, flipping, mirroring, rotating and stamping regions.
 use std::borrow::Cow;
 
 use indexmap::IndexSet;
@@ -8,7 +8,7 @@ use super::{Edit, Target};
 use crate::color::nearest_color;
 use crate::document::composite_indices;
 use crate::errors::{AppError, AppResult, require};
-use crate::operations::{Axis, ColorMatch, Stamp, StampMode};
+use crate::operations::{Axis, ColorMatch, Side, Stamp, StampMode};
 use crate::rules::coordinate;
 use crate::types::Rect;
 
@@ -63,6 +63,36 @@ impl Edit<'_> {
                 area.y + to_y,
                 source[(from_y * width + from_x) as usize],
             )?;
+        }
+        Ok(())
+    }
+
+    /// Copies one half onto the opposite one, mirrored. The middle line of an odd size has no counterpart and stays, and
+    /// only the other half is written, so the drawn one may lie outside the edit scope.
+    pub(super) fn mirror(
+        &mut self,
+        target: &Target,
+        from: Side,
+        rect: Option<Rect>,
+    ) -> AppResult<()> {
+        let area = self.area_or_canvas(rect)?;
+        let (right, bottom) = (area.x + area.width - 1, area.y + area.height - 1);
+        let (half_width, half_height) = (area.width / 2, area.height / 2);
+        let other = match from {
+            Side::Left => Rect::new(right - half_width + 1, area.y, half_width, area.height),
+            Side::Right => Rect::new(area.x, area.y, half_width, area.height),
+            Side::Top => Rect::new(area.x, bottom - half_height + 1, area.width, half_height),
+            Side::Bottom => Rect::new(area.x, area.y, area.width, half_height),
+        };
+        let source = self.pixels(target).to_vec();
+        let width = self.doc.width;
+        let mut pen = self.pen(target);
+        for (x, y) in other.points() {
+            let (from_x, from_y) = match from {
+                Side::Left | Side::Right => (area.x + right - x, y),
+                Side::Top | Side::Bottom => (x, area.y + bottom - y),
+            };
+            pen.write(x, y, source[(from_y * width + from_x) as usize])?;
         }
         Ok(())
     }

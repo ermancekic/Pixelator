@@ -236,6 +236,7 @@ impl<'a> Edit<'a> {
                 self.transform(target, *rect, Transform::Copy(*dx, *dy))
             }
             DrawOp::Flip { axis, rect } => self.transform(target, *rect, Transform::Flip(*axis)),
+            DrawOp::Mirror { from, rect } => self.mirror(target, *from, *rect),
             DrawOp::Rotate { turns, rect } => {
                 self.transform(target, *rect, Transform::Rotate(*turns))
             }

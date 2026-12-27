@@ -115,6 +115,8 @@ pub fn operation() -> Schema {
                 .describe("Copy the layer content (or rect) by dx/dy, overwriting the destination including with transparent pixels. Use stamp to keep what lies under transparency."),
             draw("flip", vec![("axis", choice(["x", "y"])), ("rect", area())])
                 .describe("Mirror the layer (or rect) in place: axis x swaps left and right, y swaps top and bottom."),
+            draw("mirror", vec![("from", choice(["left", "right", "top", "bottom"])), ("rect", area())])
+                .describe("Make the layer (or rect) symmetric: copy the half named by from, mirrored, onto the opposite half and overwrite it, including with transparent pixels. Draw one half of a front-facing character, shield, door or emblem, then mirror it. The axis is the middle of rect; the middle column or row of an odd size stays."),
             draw("rotate", vec![("turns", union(vec![literal(1), literal(2), literal(3)])), ("rect", area())])
                 .describe("Rotate the layer (or rect) clockwise by quarter turns, anchored at its top-left; a non-square area changes its footprint."),
             draw("replace", vec![("from", color()), ("to", color()), ("rect", area())])

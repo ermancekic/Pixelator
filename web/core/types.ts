@@ -232,6 +232,7 @@ export type DrawingOperation =
     })
   | (DrawingBase & { op: 'move' | 'copy'; dx: number; dy: number; rect?: Rect })
   | (DrawingBase & { op: 'flip'; axis: 'x' | 'y'; rect?: Rect })
+  | (DrawingBase & { op: 'mirror'; from: 'left' | 'right' | 'top' | 'bottom'; rect?: Rect })
   | (DrawingBase & { op: 'rotate'; turns: 1 | 2 | 3; rect?: Rect })
   | (DrawingBase & { op: 'replace'; from: number; to: number; rect?: Rect })
   | (DrawingBase & {

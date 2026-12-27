@@ -254,6 +254,36 @@ fn flips_a_selection_and_rotates_clockwise_at_its_origin_into_swapped_dimensions
 }
 
 #[test]
+fn mirrors_one_half_onto_the_other_and_keeps_the_middle_of_an_odd_size() {
+    let doc = run(&make(4, 4), vec![op(json!({ "op": "patch", "layerId": "base", "x": 0, "y": 0, "width": 4, "height": 3, "pixels": [1, 2, 3, 0, 2, 2, 0, 0, 0, 0, 3, 1] }))]).unwrap().document;
+    let mirrored = |from: &str, area: Value| {
+        let operation = json!({ "op": "mirror", "layerId": "base", "from": from, "rect": area });
+        let result = run(&doc, vec![op(operation)]).unwrap();
+        cel(&result.document, 0, 0)[0..12].to_vec()
+    };
+    let rows = json!({ "x": 0, "y": 0, "width": 4, "height": 3 });
+    assert_eq!(
+        mirrored("left", rows.clone()),
+        [1, 2, 2, 1, 2, 2, 2, 2, 0, 0, 0, 0]
+    );
+    assert_eq!(
+        mirrored("right", rows.clone()),
+        [0, 3, 3, 0, 0, 0, 0, 0, 1, 3, 3, 1]
+    );
+    assert_eq!(
+        mirrored("top", rows.clone()),
+        [1, 2, 3, 0, 2, 2, 0, 0, 1, 2, 3, 0]
+    );
+    assert_eq!(
+        mirrored("bottom", rows),
+        [0, 0, 3, 1, 2, 2, 0, 0, 0, 0, 3, 1]
+    );
+    // Three columns: the second one is the axis.
+    let odd = json!({ "x": 0, "y": 0, "width": 3, "height": 1 });
+    assert_eq!(mirrored("left", odd)[0..4], [1, 2, 1, 0]);
+}
+
+#[test]
 fn adds_edits_reorders_and_removes_layers_using_one_full_scope_batch() {
     let result = run_in(
         &make(4, 4),

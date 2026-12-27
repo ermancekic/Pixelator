@@ -614,6 +614,19 @@ describe('moving, turning and stamping', () => {
     expect(cel(verticalFlip, 0).slice(0, 4)).toEqual([2, 1, 0, 0]);
   });
 
+  it('mirrors one half onto the other and keeps the middle of an odd size', () => {
+    const doc = run(make(), [
+      { op: 'patch', layerId: 'base', x: 0, y: 0, width: 4, height: 2, pixels: [1, 2, 3, 0, 2, 2, 0, 0] },
+    ]);
+    const mirrored = (from: 'left' | 'right' | 'top' | 'bottom', width: number) =>
+      cel(run(doc, [{ op: 'mirror', layerId: 'base', from, rect: { x: 0, y: 0, width, height: 2 } }]), 0).slice(0, 8);
+    expect(mirrored('left', 4)).toEqual([1, 2, 2, 1, 2, 2, 2, 2]);
+    expect(mirrored('right', 4)).toEqual([0, 3, 3, 0, 0, 0, 0, 0]);
+    expect(mirrored('top', 4)).toEqual([1, 2, 3, 0, 1, 2, 3, 0]);
+    expect(mirrored('bottom', 4)).toEqual([2, 2, 0, 0, 2, 2, 0, 0]);
+    expect(mirrored('left', 3)).toEqual([1, 2, 1, 0, 2, 2, 2, 0]);
+  });
+
   it('offsets a region with wrap-around', () => {
     const doc = run(make(4, 1), [
       points([

@@ -226,6 +226,16 @@ pub struct Autotile {
     pub terrain: Option<i64>,
 }
 
+/// The half that a mirror operation copies onto the opposite one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Side {
+    Left,
+    Right,
+    Top,
+    Bottom,
+}
+
 /// What a drawing operation does with its target.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
@@ -278,6 +288,11 @@ pub enum DrawOp {
         #[serde(default)]
         rect: Option<Rect>,
     },
+    Mirror {
+        from: Side,
+        #[serde(default)]
+        rect: Option<Rect>,
+    },
     Rotate {
         turns: i64,
         #[serde(default)]
@@ -302,10 +317,10 @@ pub enum DrawOp {
 
 impl DrawOp {
     /// Every name of a drawing operation; any other name is one of a structure operation.
-    pub const NAMES: [&'static str; 19] = [
+    pub const NAMES: [&'static str; 20] = [
         "pixels", "patch", "rows", "line", "rect", "ellipse", "polygon", "curve", "fill",
-        "gradient", "move", "copy", "flip", "rotate", "replace", "outline", "shift", "autotile",
-        "stamp",
+        "gradient", "move", "copy", "flip", "mirror", "rotate", "replace", "outline", "shift",
+        "autotile", "stamp",
     ];
 
     pub fn name(&self) -> &'static str {
@@ -323,6 +338,7 @@ impl DrawOp {
             DrawOp::Move { .. } => "move",
             DrawOp::Copy { .. } => "copy",
             DrawOp::Flip { .. } => "flip",
+            DrawOp::Mirror { .. } => "mirror",
             DrawOp::Rotate { .. } => "rotate",
             DrawOp::Replace { .. } => "replace",
             DrawOp::Outline(_) => "outline",
