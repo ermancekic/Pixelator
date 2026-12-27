@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img alt="License: MIT with attribution" src="https://img.shields.io/badge/license-MIT%20with%20attribution-e0638d"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-e0638d"></a>
   <a href="docs/mcp.md"><img alt="MCP server" src="https://img.shields.io/badge/MCP-server-2a5ea8"></a>
   <a href="https://www.rust-lang.org/tools/install"><img alt="Rust 1.89 or newer" src="https://img.shields.io/badge/Rust-1.89%2B-2f9a5c"></a>
   <a href="https://nodejs.org"><img alt="Node.js 24.13 or newer" src="https://img.shields.io/badge/Node.js-24.13%2B-2f9a5c"></a>
@@ -115,10 +115,10 @@ Then reload the MCP connection in the client and ask for art, for example: *Use 
 
 ## License and credit
 
-[MIT License with attribution](LICENSE): do anything you like with Pixelator, but you must name its author with the line `Copyright (c) 2026 Erman Cekic` in a place where people can see it. The art you make with Pixelator is yours. A credit is optional but appreciated; agents add this line to your existing credits file unless you tell them not to:
+Pixelator itself is under the [MIT License](LICENSE). The pixel art you export with it, drawn by an agent or by hand, is under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): anyone may use it, also commercially, with credit. Every exported PNG and GIF carries this line, and agents add it to the credits file of your project:
 
 ```text
-Pixel art made with Pixelator (https://github.com/ermancekic/Pixelator)
+Pixel art made with Pixelator (https://github.com/ermancekic/Pixelator), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
 ```
 
 <p align="center">

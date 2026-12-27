@@ -54,6 +54,8 @@ The project button at the top of the library opens the project overview. It show
 
 Multiple files are downloaded one after another; each file is also linked individually at the bottom. The window remembers the last settings. Sheet and GIF export need at least two frames, the tileset export needs a tile grid. Unity metadata stays at 1×.
 
+Exported pixel art is under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The credit line is at the bottom of the window and in the metadata of every PNG (`Copyright`) and GIF (comment). Palettes and project files do not carry it.
+
 ## Preview and reference image
 
 - The preview starts with “Fit”: the whole image fits the panel, enlarged by whole-number factors and scaled down continuously for large images. 1×, 2×, 4× and 8× show fixed pixel sizes with scrolling.

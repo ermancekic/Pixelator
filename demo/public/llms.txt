@@ -1,6 +1,6 @@
 # Pixelator
 
-> Free, open-source (MIT with attribution) pixel art editor with a built-in MCP server. AI agents such as Claude Code, Codex and Antigravity draw sprites, tilesets, animations and backgrounds with it, pixel by pixel. People edit the same projects in the editor. It runs locally.
+> Free, open-source (MIT) pixel art editor with a built-in MCP server. AI agents such as Claude Code, Codex and Antigravity draw sprites, tilesets, animations and backgrounds with it, pixel by pixel. People edit the same projects in the editor. It runs locally.
 
 - It needs no Aseprite, no account and no API key. It is no image generator: agents place pixels with drawing operations, look at PNG renderings and correct them.
 - 25 MCP tools over HTTP (`http://127.0.0.1:4317/mcp`) while the editor runs, or headless over stdio (`pixelator stdio`) without editor, port or Node.js.
@@ -26,6 +26,6 @@ Other MCP clients take the executable as command and `["stdio"]` as args. macOS 
 ## Examples
 
 - [Demo](https://ermancekic.github.io/Pixelator/): a browser game drawn by AI agents through Pixelator, with a replay of every MCP call
-- [Polar Harbor](https://ermancekic.github.io/Pixelator/#world): a town with day and night, made of an asset pack that seven agents drew at the same time; [the pack as a download](https://ermancekic.github.io/Pixelator/polar-harbor.zip) with PNG, Aseprite JSON, Tiled and Godot files (MIT with attribution)
+- [Polar Harbor](https://ermancekic.github.io/Pixelator/#world): a town with day and night, made of an asset pack that seven agents drew at the same time; [the pack as a download](https://ermancekic.github.io/Pixelator/polar-harbor.zip) with PNG, Aseprite JSON, Tiled and Godot files (CC BY 4.0)
 - [Horse Benchmark results](https://raw.githubusercontent.com/ermancekic/Pixelator/main/docs/horse-benchmark-results.md): the same pixel art prompt drawn by language models from OpenAI, Anthropic and Google, with time and cost
 - [Horse Benchmark prompt and rules](https://raw.githubusercontent.com/ermancekic/Pixelator/main/docs/horse-benchmark.md)

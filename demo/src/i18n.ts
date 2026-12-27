@@ -42,7 +42,7 @@ export const DE: Record<string, string> = {
   packDownload: 'Pack herunterladen',
   packMore: 'Alle zeigen',
   packNote:
-    'Ein achter Agent hat jedes Asset geprüft und nachgebessert, was noch nicht gut genug war. Der Download enthält PNG mit Aseprite-JSON, Tilesets für Tiled und Godot und eine Projektdatei für Pixelator. MIT-Lizenz mit Namensnennung.',
+    'Ein achter Agent hat jedes Asset geprüft und nachgebessert, was noch nicht gut genug war. Der Download enthält PNG mit Aseprite-JSON, Tilesets für Tiled und Godot und eine Projektdatei für Pixelator. CC BY 4.0.',
   artist1: 'Boden und Natur',
   artist2: 'Häuser und Läden',
   artist3: 'Stadt und Verkehr',
@@ -90,7 +90,7 @@ export const DE: Record<string, string> = {
   faq3a: 'PNG, GIF, Sprite-Sheets mit Aseprite-JSON, Tilesets für Tiled, Godot und Unity, Paletten.',
   faq4q: 'Muss der Editor offen sein?',
   faq4a: 'Nein. Mit „pixelator stdio“ zeichnet der Agent ohne ihn.',
-  license: 'MIT-Lizenz mit Namensnennung',
+  license: 'MIT-Lizenz',
   source: 'Quellcode',
   backToGame: 'Spiel',
 };

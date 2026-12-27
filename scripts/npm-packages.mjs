@@ -20,7 +20,7 @@ const platforms = [
 ];
 const shared = {
   version,
-  license: 'SEE LICENSE IN LICENSE',
+  license: 'MIT',
   author: 'Erman Cekic',
   homepage: 'https://ermancekic.github.io/Pixelator/',
   repository: { type: 'git', url: 'git+https://github.com/ermancekic/Pixelator.git' },

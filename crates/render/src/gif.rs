@@ -4,6 +4,8 @@ use std::iter::repeat_n;
 use pixelator_engine::color::rgb;
 use pixelator_engine::errors::{AppError, AppResult};
 
+use crate::credit::CREDIT;
+
 /// One image of an animated GIF before enlarging: palette indices (0 is transparent) and its display time in hundredths
 /// of a second.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -156,7 +158,7 @@ pub(crate) fn dimensions(width: i64, height: i64, scale: i64) -> AppResult<(i64,
 }
 
 /// GIF89a with one global palette, binary transparency at index 0 and full-frame redraws (disposal 2), enlarged by
-/// nearest neighbor.
+/// nearest neighbor. The credit line is its comment.
 pub fn encode_gif(
     width: i64,
     height: i64,
@@ -191,6 +193,12 @@ pub fn encode_gif(
         out.extend_from_slice(b"NETSCAPE2.0");
         out.extend_from_slice(&[0x03, 0x01, 0, 0, 0]);
     }
+    out.extend_from_slice(&[0x21, 0xfe]);
+    for block in CREDIT.as_bytes().chunks(255) {
+        out.push(block.len() as u8);
+        out.extend_from_slice(block);
+    }
+    out.push(0);
     let mut table = CodeTable::new();
     for frame in frames {
         out.extend_from_slice(&[0x21, 0xf9, 0x04, (2 << 2) | 1]);

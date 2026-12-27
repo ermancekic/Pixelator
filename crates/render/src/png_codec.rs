@@ -26,12 +26,26 @@ pub fn write(width: i64, height: i64, rgba: &[u8]) -> AppResult<Vec<u8>> {
 /// Like write, enlarged by nearest neighbor. Only one enlarged row is in memory at a time, because a sheet at 16× can
 /// take gigabytes.
 pub fn write_enlarged(width: i64, height: i64, rgba: &[u8], scale: i64) -> AppResult<Vec<u8>> {
+    write_noted(width, height, rgba, scale, None)
+}
+
+/// Like write_enlarged, with a copyright note in the metadata of the file.
+pub fn write_noted(
+    width: i64,
+    height: i64,
+    rgba: &[u8],
+    scale: i64,
+    copyright: Option<&str>,
+) -> AppResult<Vec<u8>> {
     let encode = || -> Result<Vec<u8>, Box<dyn Error>> {
         let mut out = Vec::new();
         let size = |length: i64| u32::try_from(length * scale);
         let mut encoder = Encoder::new(&mut out, size(width)?, size(height)?);
         encoder.set_color(ColorType::Rgba);
         encoder.set_depth(BitDepth::Eight);
+        if let Some(text) = copyright {
+            encoder.add_text_chunk("Copyright".to_string(), text.to_string())?;
+        }
         let mut writer = encoder.write_header()?;
         let mut image = writer.stream_writer()?;
         let mut enlarged = Vec::new();

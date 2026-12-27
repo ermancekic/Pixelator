@@ -6,6 +6,7 @@ use std::sync::Mutex;
 
 use pixelator_engine::AppError;
 use pixelator_engine::rules::MAX_FRAMES;
+use pixelator_render::credit::CREDIT;
 use pixelator_render::export_encode::encode_export;
 use pixelator_render::export_plan::{
     ExportContent, ExportFormat, ExportNaming, ExportOptions, ExportPlace, ExportRequest,
@@ -286,5 +287,6 @@ pub fn export_asset(context: &ToolContext, input: ExportInput) -> Result<Value, 
         out.extend(first.clone());
     }
     out["files"] = json!(written);
+    out["credit"] = json!(CREDIT);
     Ok(out)
 }

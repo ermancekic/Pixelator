@@ -6,7 +6,7 @@ members = ["crates/engine", "crates/render", "crates/server"]
 version = "0.1.1"
 edition = "2024"
 rust-version = "1.89"
-license-file = "LICENSE"
+license = "MIT"
 publish = false
 
 [workspace.dependencies]

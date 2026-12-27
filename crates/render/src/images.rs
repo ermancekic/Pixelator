@@ -36,7 +36,7 @@ impl PreviewImage {
     }
 }
 
-fn valid_scale(scale: f64) -> AppResult<i64> {
+pub(crate) fn valid_scale(scale: f64) -> AppResult<i64> {
     if !scale.is_finite() || scale.fract() != 0.0 || !(1.0..=MAX_ZOOM as f64).contains(&scale) {
         return Err(AppError::new(
             "RENDER_SIZE",

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { getFrame, renderUnchecked } from '../core/engine';
 import { framesFor } from '../core/export-layout';
-import { exportUrl, gifDelayMs, gifScaleFits, planExport } from '../core/export-plan';
+import { CREDIT, exportUrl, gifDelayMs, gifScaleFits, planExport } from '../core/export-plan';
 import type {
   ExportFile,
   ExportFormat,
@@ -476,6 +476,12 @@ export function ExportDialog({
               </li>
             ))}
           </ul>
+          {format !== 'palette' && format !== 'project' && (
+            <p className="export-hint export-credit">
+              {t('Exportierte Pixel-Art steht unter CC BY 4.0. Diese Zeile gehört in die Credits:')}{' '}
+              <code>{CREDIT}</code>
+            </p>
+          )}
           {outputPixels > 16_777_216 && <p className="form-hint">{t('Sehr große Ausgabe; der Export kann dauern.')}</p>}
           <div className="modal-actions">
             <button className="button" type="button" onClick={control.close}>

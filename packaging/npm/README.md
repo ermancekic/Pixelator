@@ -33,4 +33,4 @@ Keep it running and open http://127.0.0.1:4317. Agents and the editor share the 
 
 Runs on Windows x64, macOS (Apple silicon and Intel) and Linux (x64 and ARM) with Node.js 18 or newer.
 
-[Demo](https://ermancekic.github.io/Pixelator/) · [Documentation](https://github.com/ermancekic/Pixelator#documentation) · [MIT License with attribution](https://github.com/ermancekic/Pixelator/blob/main/LICENSE)
+[Demo](https://ermancekic.github.io/Pixelator/) · [Documentation](https://github.com/ermancekic/Pixelator#documentation) · [MIT License](https://github.com/ermancekic/Pixelator/blob/main/LICENSE)

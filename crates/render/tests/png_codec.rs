@@ -1,5 +1,5 @@
 //! Reading every kind of PNG as RGBA, and refusing damaged files.
-use pixelator_render::png_codec::{RgbaImage, read, write, write_enlarged};
+use pixelator_render::png_codec::{RgbaImage, read, write, write_enlarged, write_noted};
 
 const SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 
@@ -326,4 +326,22 @@ fn writes_an_enlarged_file_that_repeats_every_pixel() {
     }
     assert!(write_enlarged(width, height, &rgba[4..], scale).is_err());
     assert!(write_enlarged(0, height, &rgba, scale).is_err());
+}
+
+#[test]
+fn writes_a_copyright_note_beside_the_unchanged_pixels() {
+    let rgba = [1, 2, 3, 255, 4, 5, 6, 0];
+    let noted = write_noted(2, 1, &rgba, 3, Some("Credit (https://example.com)")).unwrap();
+    let plain = write_enlarged(2, 1, &rgba, 3).unwrap();
+    let mut note = Vec::new();
+    chunk(
+        &mut note,
+        b"tEXt",
+        b"Copyright\0Credit (https://example.com)",
+    );
+    let at = data_at(&noted, b"tEXt") - 8;
+    assert_eq!(noted[at..at + note.len()], note);
+    assert!(at < data_at(&noted, b"IDAT"));
+    assert_eq!(read(&noted).unwrap(), read(&plain).unwrap());
+    assert!(!plain.windows(4).any(|window| window == b"tEXt"));
 }

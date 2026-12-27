@@ -5,6 +5,7 @@ use common::*;
 use pixelator_engine::document::composite;
 use pixelator_engine::presets::style_preset;
 use pixelator_engine::types::{CreateDocumentInput, Pivot, PixelDocument, PixelStyle};
+use pixelator_render::credit::CREDIT;
 use pixelator_render::export_encode::encode_export;
 use pixelator_render::export_plan::{
     ExportContent, ExportFile, ExportFormat, ExportKey, ExportNaming, ExportOptions, ExportPlace,
@@ -744,4 +745,21 @@ fn writes_palette_files_under_the_asset_name() {
             .collect::<Vec<_>>(),
         ["JASC-PAL", "0100", "4", "15 56 15"]
     );
+}
+
+#[test]
+fn every_exported_image_carries_the_credit_line() {
+    let document = walk();
+    for format in [ExportFormat::Png, ExportFormat::Sheet, ExportFormat::Gif] {
+        let files = plan_export(
+            ExportSubject::new("asset_1", "Walk", "rev_1", &document),
+            &ExportRequest::new(format, ExportOptions::default()),
+            &ExportNaming::default(),
+        )
+        .unwrap();
+        let bytes = encode_export(&files[0].content().unwrap()).unwrap();
+        let line = CREDIT.as_bytes();
+        let found = bytes.windows(line.len()).filter(|part| *part == line);
+        assert_eq!(found.count(), 1, "{format:?}");
+    }
 }
