@@ -84,7 +84,7 @@ pub struct Images {
     pub summary: Value,
 }
 
-/// A tool that answers images.
+/// A tool that answers images, or JSON alone when there is none to show.
 fn image_tool<I: Input + 'static>(
     name: &'static str,
     description: &'static str,
@@ -154,7 +154,7 @@ static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
             assets::create_asset,
         ),
         tool("get_asset", text::GET_ASSET, Read, assets::get_asset),
-        tool(
+        image_tool(
             "apply_operations",
             text::APPLY_OPERATIONS,
             Repeatable,

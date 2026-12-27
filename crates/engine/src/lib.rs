@@ -4,6 +4,7 @@ pub mod document;
 pub mod edit;
 pub mod errors;
 pub mod json;
+pub mod motion;
 pub mod operations;
 pub mod paint;
 pub mod presets;

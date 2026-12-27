@@ -22,11 +22,14 @@ use super::{Images, ToolContext};
 use crate::contracts::{asset_type, id, input, rect, rgb, search, tag_name};
 use crate::guide::artist_guide_reference;
 use crate::schema::{Schema, choice, int, list, literal, object, union};
+use crate::store::ApplyResult;
 
 /// Zoom factors of one call.
 pub const MAX_SCALES: usize = 3;
 /// Assets of a project that inspect_assets shows.
 const MAX_COMPARED: usize = 32;
+/// Canvas pixels around a change that show how it fits in.
+const CHANGE_MARGIN: i64 = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -43,7 +46,7 @@ enum Layout {
     Sheet,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InspectInput {
     asset_id: String,
@@ -211,6 +214,79 @@ pub fn inspect_asset(context: &ToolContext, input: InspectInput) -> Result<Image
         let revision = store.get_revision(&input.asset_id, input.revision_id.as_deref())?;
         (store.asset_metadata(&input.asset_id)?, revision)
     };
+    let Images {
+        pngs,
+        summary: shown,
+    } = show(context, &input, &revision)?;
+    let mut summary = revision_summary(&revision, false);
+    summary["asset"] = json!({ "id": asset.id, "name": asset.name, "type": asset.kind, "style": art_direction(&asset.style) });
+    summary["artistGuide"] = artist_guide_reference();
+    if let (Value::Object(summary), Value::Object(shown)) = (&mut summary, shown) {
+        summary.extend(shown);
+    }
+    Ok(Images { pngs, summary })
+}
+
+/// What apply_operations shows of its result.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ResultView {
+    /// The changed area in the changed frames.
+    Changes,
+    /// Every frame, like inspect_asset without options.
+    Full,
+}
+
+/// The images of an applied batch. A run records them when they show frames in full.
+pub fn show_result(
+    context: &ToolContext,
+    result: &ApplyResult,
+    view: ResultView,
+    run_id: Option<String>,
+) -> Result<Images, AppError> {
+    let document = &result.revision.document;
+    let mut input = InspectInput {
+        asset_id: result.asset.id.clone(),
+        run_id,
+        ..InspectInput::default()
+    };
+    if let ResultView::Changes = view {
+        let mut frame_ids = result.diff.changed_frames.clone();
+        frame_ids.retain(|id| document.frame(id).is_some());
+        let Some(changed) = result.diff.bounding_box.filter(|_| !frame_ids.is_empty()) else {
+            return Ok(Images {
+                pngs: Vec::new(),
+                summary: json!({ "note": "No pixel changed, so there is nothing to show." }),
+            });
+        };
+        input.frame_ids = Some(frame_ids);
+        let area = with_margin(changed, document.canvas());
+        if area != document.canvas() {
+            input.rect = Some(area);
+            // A detail is not recorded, which the answer need not repeat for every batch.
+            input.run_id = None;
+        }
+    }
+    show(context, &input, &result.revision)
+}
+
+/// The area with CHANGE_MARGIN around it, as far as the canvas goes.
+fn with_margin(area: Rect, canvas: Rect) -> Rect {
+    let (x, y) = (
+        (area.x - CHANGE_MARGIN).max(0),
+        (area.y - CHANGE_MARGIN).max(0),
+    );
+    let right = (area.x + area.width + CHANGE_MARGIN).min(canvas.width);
+    let bottom = (area.y + area.height + CHANGE_MARGIN).min(canvas.height);
+    Rect::new(x, y, right - x, bottom - y)
+}
+
+/// The images of a revision and what they show; with a run, frames shown in full are recorded.
+fn show(
+    context: &ToolContext,
+    input: &InspectInput,
+    revision: &Revision,
+) -> Result<Images, AppError> {
     if input.compare_revision.is_some()
         && (input.preview.is_some() || input.mode() != InspectMode::Color || input.onion.is_some())
     {
@@ -234,16 +310,15 @@ pub fn inspect_asset(context: &ToolContext, input: InspectInput) -> Result<Image
         background: input.background(),
     };
     let shown = match input.preview {
-        Some(preview) => render_preview(&input, &source, preview)?,
-        None => render_frames(context, &input, &source)?,
+        Some(preview) => render_preview(input, &source, preview)?,
+        None => render_frames(context, input, &source)?,
     };
 
-    let mut summary = revision_summary(&revision, false);
-    summary["asset"] = json!({ "id": asset.id, "name": asset.name, "type": asset.kind, "style": art_direction(&asset.style) });
-    summary["artistGuide"] = artist_guide_reference();
-    summary["scale"] = json!(shown.images[0].scale);
-    summary["imageWidth"] = json!(shown.images[0].width);
-    summary["imageHeight"] = json!(shown.images[0].height);
+    let mut summary = json!({
+        "scale": shown.images[0].scale,
+        "imageWidth": shown.images[0].width,
+        "imageHeight": shown.images[0].height,
+    });
     let images = shown.images.iter().map(|image| {
         let mut out = json!({ "scale": image.scale, "width": image.width, "height": image.height });
         if let Some(margin) = image.margin {

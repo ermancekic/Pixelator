@@ -555,3 +555,149 @@ async fn points_to_the_failing_operation_reuses_art_across_assets_and_records_ag
         3
     );
 }
+
+#[tokio::test]
+async fn shows_the_result_with_the_answer_and_records_only_frames_shown_in_full() {
+    let app = TestApp::open();
+    let (project, _) = setup(&app).await;
+    let run = app
+        .ok(
+            "start_run",
+            json!({ "projectId": project.id, "prompt": "Two boxes" }),
+        )
+        .await["data"]["id"]
+        .clone();
+    let created = app
+        .ok(
+            "create_asset",
+            json!({
+                "projectId": project.id, "runId": run, "name": "Boxes", "type": "prop", "width": 32, "height": 32,
+                "frames": [{ "id": "a" }, { "id": "b" }],
+            }),
+        )
+        .await["data"]
+        .clone();
+    let asset_id = created["asset"]["id"].clone();
+    let batch = |revision: &Value, request: &str, view: &str, operations: Value| {
+        json!({
+            "assetId": asset_id, "expectedRevision": revision, "requestId": request, "runId": run, "view": view,
+            "editScope": { "layerIds": ["body"] }, "operations": operations,
+        })
+    };
+    let square = |frame: &str, x: i64| json!({ "op": "rect", "layerId": "body", "frameId": frame, "x": x, "y": 10, "width": 4, "height": 4, "color": 1 });
+
+    // A detail: the square with four pixels around it, in the frame that changed.
+    let first = batch(
+        &created["revision"]["id"],
+        "first",
+        "changes",
+        json!([square("a", 10)]),
+    );
+    let detail = app.ok("apply_operations", first.clone()).await;
+    assert_match(
+        &detail["data"]["shown"],
+        &json!({ "scale": 16, "imageWidth": 192, "view": { "frameIds": ["a"], "rect": { "x": 6, "y": 6, "width": 12, "height": 12 } }, "inspection": ABSENT }),
+    );
+    let images = images_of(&detail);
+    assert_eq!(images.len(), 1);
+    assert_eq!((images[0].width, images[0].height), (192, 192));
+    assert_eq!(at(&images[0], 4 * 16, 4 * 16), [15, 56, 15, 255]);
+    assert_ne!(at(&images[0], 4 * 16 - 1, 4 * 16), [15, 56, 15, 255]);
+
+    // The same request again answers the same, image included.
+    let replayed = app.ok("apply_operations", first).await;
+    assert_eq!(replayed["data"], detail["data"]);
+    assert_eq!(images_of(&replayed), images);
+
+    // In full: both frames, which is what the run asks for before a review.
+    let full = batch(
+        &detail["data"]["revisionId"],
+        "second",
+        "full",
+        json!([square("b", 0)]),
+    );
+    let full = app.ok("apply_operations", full).await;
+    assert_match(
+        &full["data"]["shown"],
+        &json!({ "view": { "layout": "sheet", "frameIds": ["a", "b"] }, "inspection": { "recorded": true, "missingFrameIds": [] } }),
+    );
+    let budget = app.ok("get_run", json!({ "runId": run })).await;
+    assert_eq!(
+        budget["data"]["inspectedRevisionId"],
+        full["data"]["revisionId"]
+    );
+
+    // An image that cannot be recorded any more does not turn the saved batch into a failure.
+    let old = batch(
+        &created["revision"]["id"],
+        "first",
+        "full",
+        json!([square("a", 10)]),
+    );
+    let old = app.ok("apply_operations", old).await;
+    assert_eq!(old["data"]["revisionId"], detail["data"]["revisionId"]);
+    assert!(images_of(&old).is_empty());
+    assert_json_eq(
+        &old["data"]["shown"],
+        &json!({ "error": "Only the current revision can be inspected for completion.", "note": "The batch is saved. Look at it with inspect_asset." }),
+    );
+
+    // Nothing to show, and no image without asking.
+    let same = batch(
+        &full["data"]["revisionId"],
+        "third",
+        "changes",
+        json!([square("b", 0)]),
+    );
+    let same = app.ok("apply_operations", same).await;
+    assert!(images_of(&same).is_empty());
+    assert_match(&same["data"]["shown"], &json!({ "note": ANY_STRING }));
+    let mut silent = batch(
+        &same["data"]["revisionId"],
+        "fourth",
+        "full",
+        json!([square("b", 1)]),
+    );
+    silent.as_object_mut().unwrap().remove("view");
+    let silent = app.ok("apply_operations", silent).await;
+    assert!(images_of(&silent).is_empty());
+    assert!(silent["data"].get("shown").is_none());
+}
+
+#[tokio::test]
+async fn counts_the_motion_of_an_animation_when_it_is_checked() {
+    let app = TestApp::open();
+    let (project, detail) = setup(&app).await;
+    let still = app
+        .ok("validate_asset", json!({ "assetId": detail.asset.id }))
+        .await;
+    assert!(still["data"].get("motion").is_none());
+    let blink = app
+        .ok(
+            "create_asset",
+            json!({
+                "projectId": project.id, "name": "Blink", "type": "item", "width": 8, "height": 8,
+                "frames": [{ "id": "a" }, { "id": "b" }, { "id": "c" }], "animationTags": [{ "name": "blink", "from": 0, "to": 2 }],
+            }),
+        )
+        .await["data"]
+        .clone();
+    app.ok(
+        "apply_operations",
+        json!({
+            "assetId": blink["asset"]["id"], "expectedRevision": blink["revision"]["id"], "requestId": "blink",
+            "editScope": { "layerIds": ["body"] },
+            "operations": [{ "op": "rect", "layerId": "body", "frameIds": ["a", "b"], "x": 0, "y": 0, "width": 2, "height": 3, "color": 1 }],
+        }),
+    )
+    .await;
+    let checked = app
+        .ok("validate_asset", json!({ "assetId": blink["asset"]["id"] }))
+        .await;
+    assert_json_eq(
+        &checked["data"]["motion"],
+        &json!([{ "tag": "blink", "steps": [
+            { "from": "a", "to": "b", "changedPixels": 0 }, { "from": "b", "to": "c", "changedPixels": 6 }, { "from": "c", "to": "a", "changedPixels": 6 },
+        ] }]),
+    );
+}

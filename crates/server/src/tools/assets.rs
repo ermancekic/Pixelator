@@ -1,6 +1,7 @@
 //! Tools that read and change projects, assets and their revisions.
 use pixelator_engine::AppError;
 use pixelator_engine::document::read_indices;
+use pixelator_engine::motion::motion;
 use pixelator_engine::raster_text::{MAX_READ_CELLS, encode_rows, row_encoding_for, row_legend};
 use pixelator_engine::rules::MAX_FRAMES;
 use pixelator_engine::types::*;
@@ -9,12 +10,14 @@ use pixelator_render::export_plan::exported_tags;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use super::ToolContext;
+use super::inspect::{ResultView, show_result};
 use super::runs::Nothing;
+use super::{Images, ToolContext};
 use crate::contracts::{
     ApplyRequest, AssetUpdate, CreateAssetInput, ProjectUpdate, RestoreRequest, asset_tags,
     asset_type, id, input, name, rect, search,
 };
+use crate::errors::{for_client, internal};
 use crate::png_import::PngImport;
 use crate::schema::{boolean, choice, list, object};
 use crate::store::ApplyResult;
@@ -163,6 +166,7 @@ enum Response {
 pub struct ApplyOperations {
     asset_id: String,
     response: Option<Response>,
+    view: Option<ResultView>,
     #[serde(flatten)]
     request: ApplyRequest,
 }
@@ -171,14 +175,21 @@ input!(
     ApplyRequest::schema().clone().omit("actor").extend(vec![
         ("assetId", id()),
         ("response", choice(["compact", "full"]).optional()),
+        (
+            "view",
+            choice(["changes", "full"])
+                .optional()
+                .describe("Return an image of the result with the answer, which saves an inspect_asset call: changes shows the changed area enlarged, in the changed frames; full shows every frame like inspect_asset without options and, with runId, records the inspection."),
+        ),
     ])
 );
 
 pub fn apply_operations(
     context: &ToolContext,
     mut input: ApplyOperations,
-) -> Result<Value, AppError> {
+) -> Result<Images, AppError> {
     input.request.actor = Some(Actor::Agent);
+    let run_id = input.request.run_id.clone();
     let result = context.store().apply(&input.asset_id, input.request)?;
     let mut out = match input.response {
         Some(Response::Full) => {
@@ -191,7 +202,20 @@ pub fn apply_operations(
     if !result.warnings.is_empty() {
         out["warnings"] = json!(result.warnings);
     }
-    Ok(out)
+    let mut pngs = Vec::new();
+    if let Some(view) = input.view {
+        // The batch is saved by now, so an image that cannot be made must not look like a failed batch.
+        match show_result(context, &result, view, run_id) {
+            Ok(shown) => {
+                pngs = shown.pngs;
+                out["shown"] = shown.summary;
+            }
+            Err(error) => {
+                out["shown"] = json!({ "error": for_client(error).message, "note": "The batch is saved. Look at it with inspect_asset." });
+            }
+        }
+    }
+    Ok(Images { pngs, summary: out })
 }
 
 #[derive(Deserialize)]
@@ -262,14 +286,17 @@ input!(
     object(vec![("assetId", id()), ("revisionId", id().optional()),])
 );
 
-pub fn validate_asset(
-    context: &ToolContext,
-    input: ValidateAsset,
-) -> Result<ValidationReport, AppError> {
+pub fn validate_asset(context: &ToolContext, input: ValidateAsset) -> Result<Value, AppError> {
     let revision = context
         .store()
         .get_revision(&input.asset_id, input.revision_id.as_deref())?;
-    Ok(validate_document(&revision.document))
+    let document = &revision.document;
+    let mut out = serde_json::to_value(validate_document(document)).map_err(internal)?;
+    let motion = motion(document);
+    if !motion.is_empty() {
+        out["motion"] = json!(motion);
+    }
+    Ok(out)
 }
 
 #[derive(Deserialize)]
