@@ -2,7 +2,6 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { crc32, deflateRawSync, deflateSync } from 'node:zlib';
 import type { Plugin } from 'vite';
 import { compositeIndices } from '../web/core/engine';
-import { CREDIT } from '../web/core/export-plan';
 import { writePalette } from '../web/core/palette-formats';
 import { godotTileset, tiledTilesetXml, tilesetLayout } from '../web/core/tileset-formats';
 import type { PixelDocument } from '../web/core/types';
@@ -60,7 +59,6 @@ export function indexedPng(width: number, height: number, pixels: Uint8Array): B
     chunk('IHDR', head),
     chunk('PLTE', Buffer.from(colors)),
     chunk('tRNS', Buffer.from([0])),
-    chunk('tEXt', Buffer.from(`Copyright\0${CREDIT}`)),
     chunk('IDAT', deflateSync(lines, { level: 9 })),
     chunk('IEND', Buffer.alloc(0)),
   ]);
@@ -209,15 +207,7 @@ https://ermancekic.github.io/Pixelator/#world
 - The colors "dim" and "glow" are light: draw them as window glass by day (#4d7299, #7fa9cc).
 - polar-harbor.pixelator.json opens the whole pack with all layers in Pixelator: "Import project".
 
-CC BY 4.0, see LICENSE.txt: use it in any project, also commercially, with this line in the credits:
-${CREDIT}
-`;
-
-const LICENSE = `Polar Harbor is licensed under Creative Commons Attribution 4.0 International (CC BY 4.0).
-https://creativecommons.org/licenses/by/4.0/legalcode
-
-You may share and change it, also commercially, as long as you give credit, link the license and say what you changed:
-${CREDIT}
+MIT License, see LICENSE.txt: use it in any project, also commercially.
 `;
 
 /** The pack as a download for other games. */
@@ -238,7 +228,7 @@ export function packDownload(recordings: PieceRecording[]): Buffer {
   const { assets, frames } = packFacts(recordings);
   return zip([
     ['README.txt', README(assets, frames)],
-    ['LICENSE.txt', LICENSE],
+    ['LICENSE.txt', readFileSync(new URL('../LICENSE', import.meta.url))],
     ['polar-harbor.gpl', writePalette(HARBOR, 'gpl', 'Polar Harbor')],
     ['polar-harbor.hex', writePalette(HARBOR, 'hex', 'Polar Harbor')],
     ['polar-harbor.pixelator.json', projectFile(pieces)],

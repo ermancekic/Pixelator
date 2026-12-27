@@ -271,8 +271,6 @@ async fn exports_gifs_and_re_imports_an_exported_sprite_sheet_as_frames() {
         .call("export_asset", json!({ "assetId": id, "format": "gif" }))
         .await;
     assert!(text(&mcp_gif["structuredContent"]["path"]).ends_with(".gif"));
-    let credit = text(&mcp_gif["structuredContent"]["credit"]);
-    assert!(credit.contains("CC BY 4.0"), "{credit}");
     let sheet = base64(
         &app.get(&format!("/api/assets/{id}/export?format=sheet"))
             .await

@@ -1,6 +1,5 @@
 //! Images and files made from Pixelator documents: PNG import and rendering, inspection images, animated GIFs,
 //! sprite sheets, export plans and the tileset and palette file formats.
-pub mod credit;
 pub mod export_encode;
 pub mod export_layout;
 pub mod export_plan;

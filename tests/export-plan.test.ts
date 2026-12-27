@@ -1,7 +1,6 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { composite, createDocument } from '../web/core/engine.js';
-import { CREDIT, exportUrl, gifDelayMs, planExport } from '../web/core/export-plan.js';
+import { exportUrl, gifDelayMs, planExport } from '../web/core/export-plan.js';
 import type { ExportFile, ExportRequest, ExportSubject, ImageContent } from '../web/core/export-plan.js';
 import type { PixelDocument } from '../web/core/types.js';
 import { make, palette, run } from './helpers.js';
@@ -269,11 +268,4 @@ describe('export plan', () => {
     expect(file('hex')).toBe('0F380F\n306230\n8BAC0F\n9BBC0F\n');
     expect(file('pal').split('\r\n').slice(0, 4)).toEqual(['JASC-PAL', '0100', '4', '15 56 15']);
   });
-});
-
-it('names the credit line the same in the editor, the service and the README', () => {
-  const read = (path: string) =>
-    readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replace(/\\\r?\n\s*/g, '');
-  expect(read('crates/render/src/credit.rs')).toContain(`"${CREDIT}"`);
-  expect(read('README.md')).toContain(CREDIT);
 });

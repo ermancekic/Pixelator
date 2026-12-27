@@ -42,7 +42,7 @@ export const DE: Record<string, string> = {
   packDownload: 'Pack herunterladen',
   packMore: 'Alle zeigen',
   packNote:
-    'Ein achter Agent hat jedes Asset geprüft und nachgebessert, was noch nicht gut genug war. Der Download enthält PNG mit Aseprite-JSON, Tilesets für Tiled und Godot und eine Projektdatei für Pixelator. CC BY 4.0.',
+    'Ein achter Agent hat jedes Asset geprüft und nachgebessert, was noch nicht gut genug war. Der Download enthält PNG mit Aseprite-JSON, Tilesets für Tiled und Godot und eine Projektdatei für Pixelator. MIT-Lizenz.',
   artist1: 'Boden und Natur',
   artist2: 'Häuser und Läden',
   artist3: 'Stadt und Verkehr',

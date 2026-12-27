@@ -1,6 +1,5 @@
 import { inflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { CREDIT } from '../web/core/export-plan';
 import { ARTISTS, indexedPng, packDownload, packRecordings } from '../demo/pack';
 import { checksum, frameIndices, replay } from '../demo/src/art/replay';
 import { Camera } from '../demo/src/world/camera';
@@ -243,7 +242,6 @@ describe('download of the pack', () => {
     for (const { key, artist } of recordings) expect(files.has(`${ARTISTS[artist - 1]}/${key}.png`), key).toBe(true);
     for (const name of ['README.txt', 'LICENSE.txt', 'polar-harbor.gpl', 'polar-harbor.hex'])
       expect(files.get(name)?.length, name).toBeGreaterThan(100);
-    for (const name of ['README.txt', 'LICENSE.txt']) expect(files.get(name)?.toString(), name).toContain(CREDIT);
     const project = JSON.parse(files.get('polar-harbor.pixelator.json')!.toString());
     expect(project.assets).toHaveLength(recordings.length);
     expect(project.revisions).toHaveLength(recordings.length);
@@ -261,6 +259,5 @@ describe('download of the pack', () => {
     expect(png.subarray(1, 4).toString()).toBe('PNG');
     expect(png[25]).toBe(3);
     expect(png.readUInt32BE(33)).toBe(33 * 3);
-    expect(png.toString('latin1')).toContain(CREDIT);
   });
 });

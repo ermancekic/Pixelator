@@ -222,8 +222,6 @@ export const EN: Record<string, string> = {
   'Export schließen': 'Close export',
   Exportieren: 'Export',
   'Exportieren …': 'Export …',
-  'Exportierte Pixel-Art steht unter CC BY 4.0. Diese Zeile gehört in die Credits:':
-    'Exported pixel art is under CC BY 4.0. Put this line in your credits:',
   Exportvorschau: 'Export preview',
   'Farbe ersetzt': 'Color replaced',
   'Farbe und Zweitfarbe tauschen': 'Swap color and secondary color',

@@ -9,10 +9,6 @@ import type { PixelDocument } from './types.js';
 // What the export window lists and previews before a download. The service plans the same files in
 // crates/render/src/export_plan.rs and writes them, so names, order and shown contents must match.
 
-/** Goes along with exported pixel art, whoever drew it; the service writes the same line into every PNG and GIF. */
-export const CREDIT =
-  'Pixel art made with Pixelator (https://github.com/ermancekic/Pixelator), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)';
-
 /** The download route's format value. Each key names one kind of file with a fixed extension. */
 export type ExportKey =
   | 'png'

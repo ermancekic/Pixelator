@@ -115,10 +115,10 @@ Then reload the MCP connection in the client and ask for art, for example: *Use 
 
 ## License and credit
 
-Pixelator itself is under the [MIT License](LICENSE). The pixel art you export with it, drawn by an agent or by hand, is under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): anyone may use it, also commercially, with credit. Every exported PNG and GIF carries this line, and agents add it to the credits file of your project:
+[MIT License](LICENSE). The art you make with Pixelator is yours. A credit is optional but appreciated; agents add this line to your existing credits file unless you tell them not to:
 
 ```text
-Pixel art made with Pixelator (https://github.com/ermancekic/Pixelator), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+Pixel art made with Pixelator (https://github.com/ermancekic/Pixelator)
 ```
 
 <p align="center">
