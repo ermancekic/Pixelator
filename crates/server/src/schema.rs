@@ -89,6 +89,8 @@ pub struct Schema {
     optional: bool,
     /// What an object holds when this field is left out.
     default: Option<Value>,
+    /// Whether the JSON Schema leaves the length of a text out; it is checked all the same.
+    unlisted_length: bool,
 }
 
 fn schema(kind: Kind) -> Schema {
@@ -97,6 +99,7 @@ fn schema(kind: Kind) -> Schema {
         description: None,
         optional: false,
         default: None,
+        unlisted_length: false,
     }
 }
 
@@ -186,6 +189,11 @@ impl Schema {
     }
     pub fn default(mut self, value: impl Into<Value>) -> Self {
         self.default = Some(value.into());
+        self
+    }
+    /// Leaves the length of a text out of the JSON Schema, for limits that nobody meets in practice.
+    pub fn unlisted_length(mut self) -> Self {
+        self.unlisted_length = true;
         self
     }
     pub fn nullable(self) -> Self {

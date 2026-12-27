@@ -480,10 +480,7 @@ async fn resizes_the_canvas_through_rest_and_keeps_the_asset_size_and_history_in
             json!({ "assetId": id, "expectedRevision": restored.revision.id, "requestId": "crop", "editScope": scope, "operations": [{ "op": "resize_canvas", "width": 4, "height": 4, "offsetX": -2, "offsetY": -2 }] }),
         )
         .await;
-    assert_match(
-        &compact["structuredContent"],
-        &json!({ "width": 4, "height": 4 }),
-    );
+    assert_match(&compact["data"], &json!({ "width": 4, "height": 4 }));
 }
 
 #[tokio::test]
@@ -498,7 +495,7 @@ async fn renames_and_retags_assets_through_mcp_and_rest_without_adding_a_revisio
         )
         .await;
     assert_match(
-        &renamed["structuredContent"],
+        &renamed["data"],
         &json!({ "asset": { "id": id, "name": "Knight hero", "tags": ["hero", "approved"], "headRevisionId": detail.revision.id } }),
     );
     let found = app
@@ -506,7 +503,7 @@ async fn renames_and_retags_assets_through_mcp_and_rest_without_adding_a_revisio
             "find_assets",
             json!({ "projectId": project.id, "q": "approved" }),
         )
-        .await["structuredContent"]
+        .await["data"]
         .clone();
     assert_eq!(ids(&found["assets"]), [json!(id)]);
     let patched = app

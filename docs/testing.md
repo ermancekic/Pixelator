@@ -18,7 +18,7 @@ The automated checks run with `npm run typecheck`, `npm test` (the editor's test
 | Rendering and export | Nearest-neighbor preview; PNG with correct dimensions and real alpha; JSON and Unity metadata match the revision. |
 | Persistence | After a service restart, projects, assets and revisions are present again. |
 | Artist run | Cancellation and limits keep the last valid state; finishing checks the current state instead of an old review state. |
-| Artist Guide | Current rules consistently available via `get_workflow`, the resource and start/resume; style context with the PNG. |
+| Artist Guide | Current rules consistently available via `get_workflow`, the resource and `resume_run`; `start_run` names their version. Style context with the PNG. |
 | Navigation/hotkeys | Zoom keeps the point under the mouse pointer in place, stays integer and bounded; panning changes no raster data; inputs and dialogs block editor shortcuts. |
 | Panel layout | Drag the width of library/properties and the height of timeline/preview/palette/layers; minimum sizes protect the canvas. Sizes persist after a reload. Double-click or Enter resets the panel; arrow keys and Home/End resize without triggering editor shortcuts. When the window shrinks, panels stay reachable; on mobile, desktop sizes are ignored. |
 | Drawing symmetry | Pencil, eraser, line and shapes mirror across the canvas center; even/odd dimensions and combined axes produce correct, unique points. Selection bounds apply to every target; a stroke stays one revision. |

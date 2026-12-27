@@ -2,13 +2,13 @@
 use super::*;
 
 #[tokio::test]
-async fn delivers_the_same_current_artist_guide_through_workflow_resource_and_new_or_resumed_artist_runs()
- {
+async fn delivers_the_same_current_artist_guide_through_workflow_resource_and_resumed_artist_runs()
+{
     let app = TestApp::open();
     let (project, detail) = setup(&app).await;
     let workflow = app.call("get_workflow", json!({})).await;
     assert_ne!(workflow["isError"], json!(true));
-    let guide = workflow["structuredContent"]["artistGuide"].clone();
+    let guide = workflow["data"]["artistGuide"].clone();
     assert_match(
         &guide,
         &json!({ "version": ANY_STRING, "uri": "pixelator://artist-guide", "text": ANY_STRING }),
@@ -31,17 +31,15 @@ async fn delivers_the_same_current_artist_guide_through_workflow_resource_and_ne
     );
     let run = app.call("start_run", json!({ "projectId": project.id, "assetId": detail.asset.id, "prompt": "Improve the silhouette" })).await;
     assert_ne!(run["isError"], json!(true));
+    // The agent has just read the guide, so a new run names its version only.
     assert_match(
-        &run["structuredContent"],
-        &json!({ "status": "active", "artistGuide": guide }),
+        &run["data"],
+        &json!({ "status": "active", "artistGuide": { "version": guide["version"], "uri": guide["uri"], "text": ABSENT, "note": ANY_STRING } }),
     );
     let stored_run = app
-        .call(
-            "get_run",
-            json!({ "runId": run["structuredContent"]["id"] }),
-        )
+        .call("get_run", json!({ "runId": run["data"]["id"] }))
         .await;
-    assert!(stored_run["structuredContent"].get("artistGuide").is_none());
+    assert!(stored_run["data"].get("artistGuide").is_none());
     let bundle = app
         .get(&format!("/api/projects/{}/export", project.id))
         .await
@@ -54,14 +52,14 @@ async fn delivers_the_same_current_artist_guide_through_workflow_resource_and_ne
     let runs = app
         .call("list_runs", json!({ "projectId": imported_id }))
         .await;
-    let interrupted = runs["structuredContent"]["runs"][0].clone();
+    let interrupted = runs["data"]["runs"][0].clone();
     assert_eq!(interrupted["status"], "interrupted");
     let resumed = app
         .call("resume_run", json!({ "runId": interrupted["id"] }))
         .await;
     assert_ne!(resumed["isError"], json!(true));
     assert_match(
-        &resumed["structuredContent"],
+        &resumed["data"],
         &json!({ "id": interrupted["id"], "status": "active", "artistGuide": guide }),
     );
 }
@@ -75,7 +73,7 @@ async fn creates_inspects_as_one_sheet_reviews_finishes_and_exports_an_animation
             "start_run",
             json!({ "projectId": project.id, "prompt": "Two-frame bounce" }),
         )
-        .await["structuredContent"]
+        .await["data"]
         .clone();
     let created = app
         .ok(
@@ -85,7 +83,7 @@ async fn creates_inspects_as_one_sheet_reviews_finishes_and_exports_an_animation
                 "frames": [{ "id": "up", "durationMs": 150 }, { "id": "down" }], "animationTags": [{ "name": "bounce", "from": 0, "to": 1, "direction": "pingpong" }],
             }),
         )
-        .await["structuredContent"]
+        .await["data"]
         .clone();
     assert_match(
         &created["revision"]["document"],
@@ -101,7 +99,7 @@ async fn creates_inspects_as_one_sheet_reviews_finishes_and_exports_an_animation
                 "editScope": { "layerIds": ["body"], "frameIds": ["up"] }, "operations": [{ "op": "rows", "layerId": "body", "x": 0, "y": 0, "rows": [".11.", "1221", "1111"] }],
             }),
         )
-        .await["structuredContent"]
+        .await["data"]
         .clone();
     assert_match(
         &drawn,
@@ -118,14 +116,14 @@ async fn creates_inspects_as_one_sheet_reviews_finishes_and_exports_an_animation
                 ],
             }),
         )
-        .await["structuredContent"]
+        .await["data"]
         .clone();
     let frame_read = app
         .ok(
             "read_pixels",
             json!({ "assetId": asset_id, "frameId": "down" }),
         )
-        .await["structuredContent"]
+        .await["data"]
         .clone();
     assert_match(
         &frame_read,
@@ -139,7 +137,7 @@ async fn creates_inspects_as_one_sheet_reviews_finishes_and_exports_an_animation
         )
         .await;
     assert_match(
-        &partial["structuredContent"],
+        &partial["data"],
         &json!({ "imageWidth": 4, "imageHeight": 3, "view": { "layout": "frame", "frameIds": ["down"] } }),
     );
     app.ok("record_review", json!({ "runId": run["id"], "revisionId": squashed["revisionId"], "observations": "Only the squashed frame was checked.", "issues": [] })).await;
@@ -164,7 +162,7 @@ async fn creates_inspects_as_one_sheet_reviews_finishes_and_exports_an_animation
         [(9, 3), (36, 12)]
     );
     assert_match(
-        &sheet["structuredContent"],
+        &sheet["data"],
         &json!({ "view": {
             "layout": "sheet", "frameIds": ["up", "down"], "columns": 2, "rows": 1, "gutter": 1, "gutterColor": "#FF00FF",
             "cells": [{ "frameId": "up", "x": 0, "durationMs": 150 }, { "frameId": "down", "x": 5, "durationMs": 100 }], "onion": { "before": 1, "after": 0 },
@@ -182,7 +180,7 @@ async fn creates_inspects_as_one_sheet_reviews_finishes_and_exports_an_animation
             "finish_run",
             json!({ "runId": run["id"], "status": "completed" }),
         )
-        .await["structuredContent"],
+        .await["data"],
         &json!({ "status": "completed", "inspectedFrameIds": ["up", "down"] }),
     );
 
@@ -191,7 +189,7 @@ async fn creates_inspects_as_one_sheet_reviews_finishes_and_exports_an_animation
             "get_asset",
             json!({ "assetId": asset_id, "includePixels": true, "frameIds": ["down"] }),
         )
-        .await["structuredContent"]
+        .await["data"]
         .clone();
     assert_eq!(
         ids(&filtered["revision"]["document"]["frames"]),
@@ -218,7 +216,7 @@ async fn creates_inspects_as_one_sheet_reviews_finishes_and_exports_an_animation
             "export_asset",
             json!({ "assetId": asset_id, "format": "sheet" }),
         )
-        .await["structuredContent"]
+        .await["data"]
         .clone();
     let files = exported["files"].as_array().unwrap();
     let names = files
@@ -264,16 +262,16 @@ async fn creates_inspects_as_one_sheet_reviews_finishes_and_exports_an_animation
 async fn lists_runs_newest_first_with_filters_so_a_new_session_finds_unfinished_work() {
     let app = TestApp::open();
     let (project, detail) = setup(&app).await;
-    let first = app.ok("start_run", json!({ "projectId": project.id, "assetId": detail.asset.id, "prompt": "Polish the knight" })).await["structuredContent"].clone();
+    let first = app.ok("start_run", json!({ "projectId": project.id, "assetId": detail.asset.id, "prompt": "Polish the knight" })).await["data"].clone();
     let second = app
         .ok(
             "start_run",
             json!({ "projectId": project.id, "prompt": "x".repeat(300) }),
         )
-        .await["structuredContent"]
+        .await["data"]
         .clone();
     app.ok("cancel_run", json!({ "runId": second["id"] })).await;
-    let listed = app.ok("list_runs", json!({})).await["structuredContent"].clone();
+    let listed = app.ok("list_runs", json!({})).await["data"].clone();
     assert_eq!(listed["total"], 2);
     assert_eq!(
         ids(&listed["runs"]),
@@ -290,16 +288,16 @@ async fn lists_runs_newest_first_with_filters_so_a_new_session_finds_unfinished_
             "list_runs",
             json!({ "status": "active", "assetId": detail.asset.id }),
         )
-        .await["structuredContent"]
+        .await["data"]
         .clone();
     assert_eq!(ids(&active["runs"]), [first["id"].clone()]);
     assert_json_eq(
         &app.ok("list_runs", json!({ "projectId": "project_missing" }))
-            .await["structuredContent"],
+            .await["data"],
         &json!({ "total": 0, "runs": [] }),
     );
     assert_match(
-        &app.ok("list_runs", json!({ "limit": 1 })).await["structuredContent"],
+        &app.ok("list_runs", json!({ "limit": 1 })).await["data"],
         &json!({ "total": 2, "runs": [{ "id": second["id"] }] }),
     );
 }
@@ -345,10 +343,10 @@ async fn describes_operations_in_the_tool_schema_and_publishes_the_quality_budge
     }
     let workflow = app.call("get_workflow", json!({})).await;
     assert_match(
-        &workflow["structuredContent"],
+        &workflow["data"],
         &json!({ "limits": { "runQuality": { "draft": { "reviews": 2 }, "standard": { "reviews": 4, "batches": 120 }, "polished": { "reviews": 8, "batches": 400, "targetMinutes": null } }, "inspectImageEdge": 1568 } }),
     );
-    let presets = &workflow["structuredContent"]["presets"];
+    let presets = &workflow["data"]["presets"];
     assert_eq!(count(&presets["16-bit"]["palette"]), 33);
     assert_eq!(count(&presets["16-bit"]["paletteNames"]), 33);
     assert!(count(&presets["8-bit"]["ramps"]) > 0);

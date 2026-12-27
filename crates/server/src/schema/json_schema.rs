@@ -1,5 +1,6 @@
-//! The JSON Schema that MCP clients see of a tool's input.
-use pixelator_engine::json::number_value;
+//! The JSON Schema that MCP clients see of a tool's input. Every agent pays for it before its first pixel, so it leaves out
+//! limits that say nothing: those of a whole number without a range and the length of IDs.
+use pixelator_engine::json::{MAX_SAFE_INTEGER, number_value};
 use serde_json::{Map, Value, json};
 
 use super::{Kind, Schema};
@@ -36,10 +37,10 @@ impl Schema {
                 length, pattern, ..
             } => {
                 set("type", json!("string"));
-                if let Some(min) = length.min {
+                if let Some(min) = length.min.filter(|_| !self.unlisted_length) {
                     set("minLength", json!(min));
                 }
-                if let Some(max) = length.max {
+                if let Some(max) = length.max.filter(|_| !self.unlisted_length) {
                     set("maxLength", json!(max));
                 }
                 if let Some((pattern, _)) = pattern {
@@ -48,10 +49,10 @@ impl Schema {
             }
             Kind::Number { whole, range } => {
                 set("type", json!(if *whole { "integer" } else { "number" }));
-                if let Some(min) = range.min {
+                if let Some(min) = range.min.filter(|min| *min > -MAX_SAFE_INTEGER) {
                     set("minimum", number_value(min));
                 }
-                if let Some(max) = range.max {
+                if let Some(max) = range.max.filter(|max| *max < MAX_SAFE_INTEGER) {
                     set("maximum", number_value(max));
                 }
             }

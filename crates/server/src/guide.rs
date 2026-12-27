@@ -8,6 +8,12 @@ pub const ARTIST_GUIDE_TEXT: &str =
 pub const ARTIST_GUIDE_VERSION: &str = "2026-12-21.1";
 pub const ARTIST_GUIDE_URI: &str = "pixelator://artist-guide";
 
+/// Names the guide without its text, for answers to agents that have just read it.
+pub fn artist_guide_reference() -> Value {
+    json!({ "version": ARTIST_GUIDE_VERSION, "uri": ARTIST_GUIDE_URI })
+}
+
+/// The guide with its text.
 pub fn artist_guide() -> Value {
     json!({ "version": ARTIST_GUIDE_VERSION, "uri": ARTIST_GUIDE_URI, "text": ARTIST_GUIDE_TEXT })
 }

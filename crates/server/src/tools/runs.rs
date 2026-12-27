@@ -15,7 +15,7 @@ use super::ToolContext;
 use super::inspect::MAX_SCALES;
 use crate::contracts::{ReviewInput, RunInput, id, input, run_status};
 use crate::errors::internal;
-use crate::guide::{WORKFLOW, artist_guide};
+use crate::guide::{WORKFLOW, artist_guide, artist_guide_reference};
 use crate::run_limits::{run_budget, run_limits, run_limits_json};
 use crate::schema::{choice, int, object};
 
@@ -66,15 +66,14 @@ fn with_budget(run: &ArtistRun) -> Result<Value, AppError> {
     Ok(out)
 }
 
-/// A run that begins or goes on comes with the guide to apply throughout.
-fn with_guide(run: &ArtistRun) -> Result<Value, AppError> {
-    let mut out = with_budget(run)?;
-    out["artistGuide"] = artist_guide();
-    Ok(out)
-}
-
+/// get_workflow has just delivered the guide, so a new run only names the version to apply.
 pub fn start_run(context: &ToolContext, input: RunInput) -> Result<Value, AppError> {
-    with_guide(&context.store().start_run(input)?)
+    let mut out = with_budget(&context.store().start_run(input)?)?;
+    out["artistGuide"] = artist_guide_reference();
+    out["artistGuide"]["note"] = json!(
+        "Apply the Artist Guide from get_workflow throughout this run. Call get_workflow first if you have not read this version."
+    );
+    Ok(out)
 }
 
 #[derive(Deserialize)]
@@ -88,8 +87,11 @@ pub fn get_run(context: &ToolContext, input: RunId) -> Result<Value, AppError> {
     with_budget(&context.store().get_run(&input.run_id)?)
 }
 
+/// A run goes on in a session that may not have read the guide, so it comes along in full.
 pub fn resume_run(context: &ToolContext, input: RunId) -> Result<Value, AppError> {
-    with_guide(&context.store().resume_run(&input.run_id)?)
+    let mut out = with_budget(&context.store().resume_run(&input.run_id)?)?;
+    out["artistGuide"] = artist_guide();
+    Ok(out)
 }
 
 pub fn cancel_run(context: &ToolContext, input: RunId) -> Result<ArtistRun, AppError> {

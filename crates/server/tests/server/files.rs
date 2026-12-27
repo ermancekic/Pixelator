@@ -235,7 +235,7 @@ async fn serves_each_export_file_under_its_download_name_and_type() {
             json!({ "assetId": id, "format": "png", "scale": 2 }),
         )
         .await;
-    assert!(text(&mcp_png["structuredContent"]["downloadUrl"]).contains("scale=2"));
+    assert!(text(&mcp_png["data"]["downloadUrl"]).contains("scale=2"));
 }
 
 #[tokio::test]
@@ -270,7 +270,7 @@ async fn exports_gifs_and_re_imports_an_exported_sprite_sheet_as_frames() {
     let mcp_gif = app
         .call("export_asset", json!({ "assetId": id, "format": "gif" }))
         .await;
-    assert!(text(&mcp_gif["structuredContent"]["path"]).ends_with(".gif"));
+    assert!(text(&mcp_gif["data"]["path"]).ends_with(".gif"));
     let sheet = base64(
         &app.get(&format!("/api/assets/{id}/export?format=sheet"))
             .await
@@ -327,7 +327,7 @@ async fn imports_pngs_from_a_local_path_or_base64_cuts_sheets_and_rejects_unclea
     let file = file.to_string_lossy().into_owned();
     let imported = app
         .ok("import_png", json!({ "projectId": project.id, "name": "Strip", "type": "character", "tags": ["imported"], "path": file, "frameWidth": 2, "frameHeight": 2, "durationMs": 80 }))
-        .await["structuredContent"]
+        .await["data"]
         .clone();
     assert_match(
         &imported["asset"],
@@ -342,10 +342,10 @@ async fn imports_pngs_from_a_local_path_or_base64_cuts_sheets_and_rejects_unclea
             "read_pixels",
             json!({ "assetId": imported["asset"]["id"], "frameId": "frame-2" }),
         )
-        .await["structuredContent"],
+        .await["data"],
         &json!({ "rows": ["..", ".2"] }),
     );
-    let inline = app.ok("import_png", json!({ "projectId": project.id, "name": "Inline", "type": "item", "pngBase64": base64(&png) })).await["structuredContent"].clone();
+    let inline = app.ok("import_png", json!({ "projectId": project.id, "name": "Inline", "type": "item", "pngBase64": base64(&png) })).await["data"].clone();
     assert_match(
         &inline["revision"]["document"],
         &json!({ "width": 4, "height": 2, "pivot": { "x": 2, "y": 1 } }),
@@ -361,7 +361,7 @@ async fn imports_pngs_from_a_local_path_or_base64_cuts_sheets_and_rejects_unclea
             "import_png",
             merged(base.clone(), json!({ "pngBase64": data_url })),
         )
-        .await["structuredContent"]
+        .await["data"]
         .clone();
     assert_match(
         &pasted["revision"]["document"],
@@ -438,7 +438,7 @@ async fn failed_sheet_replacement_preserves_both_files_and_old_links_use_the_sam
     let dir = TempDir::new("pixelator-export-");
     let input = json!({"assetId": id, "format":"sheet","outputDir":dir.path(),"fileName":"hero"});
     let first = app.ok("export_asset", input.clone()).await;
-    let files = &first["structuredContent"]["files"];
+    let files = &first["data"]["files"];
     let image = dir.join("hero.sheet.png");
     let manifest = dir.join("hero.sheet.json");
     let old_image = fs::read(&image).unwrap();
@@ -490,7 +490,7 @@ async fn exports_stable_file_names_into_a_chosen_folder_ships_the_unity_texture_
             "export_asset",
             json!({ "assetId": id, "format": "png", "outputDir": folder }),
         )
-        .await["structuredContent"]
+        .await["data"]
         .clone();
     assert_eq!(
         text(&first["path"]),
@@ -503,7 +503,7 @@ async fn exports_stable_file_names_into_a_chosen_folder_ships_the_unity_texture_
             "export_asset",
             json!({ "assetId": id, "format": "png", "outputDir": folder }),
         )
-        .await["structuredContent"]
+        .await["data"]
         .clone();
     assert_eq!(again["path"], first["path"]);
     assert_eq!(
@@ -516,7 +516,7 @@ async fn exports_stable_file_names_into_a_chosen_folder_ships_the_unity_texture_
     );
     let unity = app
         .ok("export_asset", json!({ "assetId": id, "format": "unity", "outputDir": folder, "fileName": "knight_v2", "pixelsPerUnit": 16, "scale": 4 }))
-        .await["structuredContent"]
+        .await["data"]
         .clone();
     let files = unity["files"].as_array().unwrap();
     assert_eq!(

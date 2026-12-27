@@ -8,7 +8,7 @@ async fn creates_and_edits_canvases_beyond_4096_pixels_per_axis_and_inspects_the
     let (project, _) = setup(&app).await;
     let created = app.call("create_asset", json!({ "projectId": project.id, "name": "Wide prop", "type": "prop", "width": 5000, "height": 2 })).await;
     assert_ne!(created["isError"], json!(true));
-    let detail = &created["structuredContent"];
+    let detail = &created["data"];
     let points = (0..5000).map(|x| json!([x, 1, 1])).collect::<Vec<_>>();
     let edited = app
         .call(
@@ -22,7 +22,7 @@ async fn creates_and_edits_canvases_beyond_4096_pixels_per_axis_and_inspects_the
         .await;
     assert_ne!(edited["isError"], json!(true));
     assert_match(
-        &edited["structuredContent"],
+        &edited["data"],
         &json!({ "diff": { "changedPixels": 5000 } }),
     );
     let inspected = app
@@ -30,7 +30,7 @@ async fn creates_and_edits_canvases_beyond_4096_pixels_per_axis_and_inspects_the
         .await;
     assert_ne!(inspected["isError"], json!(true));
     assert_match(
-        &inspected["structuredContent"],
+        &inspected["data"],
         &json!({ "scale": 1, "imageWidth": 5000, "imageHeight": 2 }),
     );
     let png = image_of(&inspected);
@@ -95,12 +95,15 @@ async fn initializes_advertises_agent_tools_and_delivers_the_actual_inspected_re
     );
     assert_match(&hints("record_review"), &json!({ "idempotentHint": false }));
     let inspected = app
-        .rpc("tools/call", json!({ "name": "inspect_asset", "arguments": { "assetId": detail.asset.id, "revisionId": painted.revision.id, "scale": 2 } }), 3)
+        .call(
+            "inspect_asset",
+            json!({ "assetId": detail.asset.id, "revisionId": painted.revision.id, "scale": 2 }),
+        )
         .await;
     assert_ne!(inspected["isError"], json!(true));
     assert_match(
-        &inspected["structuredContent"],
-        &json!({ "id": painted.revision.id, "asset": { "id": detail.asset.id, "name": "Knight", "style": json_of(&detail.asset.style) }, "artistGuide": { "uri": "pixelator://artist-guide" }, "scale": 2, "imageWidth": 16, "imageHeight": 16 }),
+        &inspected["data"],
+        &json!({ "id": painted.revision.id, "asset": { "id": detail.asset.id, "name": "Knight", "style": { "preset": "game-boy", "perspective": "side", "lighting": "upper-left", "palette": ABSENT, "ramps": ABSENT } }, "artistGuide": { "uri": "pixelator://artist-guide" }, "scale": 2, "imageWidth": 16, "imageHeight": 16 }),
     );
     let image = inspected["content"]
         .as_array()
@@ -116,7 +119,7 @@ async fn initializes_advertises_agent_tools_and_delivers_the_actual_inspected_re
     // Transparency shows on a checkerboard unless the agent asks for something else.
     assert_eq!(at(&png, 0, 0), [180, 180, 180, 255]);
     assert_match(
-        &inspected["structuredContent"],
+        &inspected["data"],
         &json!({ "view": { "background": "checker" } }),
     );
 }
@@ -138,7 +141,7 @@ async fn returns_native_and_enlarged_inspection_images_in_one_call_and_rejects_o
         .collect::<Vec<_>>();
     assert_eq!(sizes, [(8, 8), (64, 64)]);
     assert_match(
-        &inspected["structuredContent"],
+        &inspected["data"],
         &json!({ "scale": 1, "imageWidth": 8, "images": [{ "scale": 1, "width": 8, "height": 8 }, { "scale": 8, "width": 64, "height": 64 }] }),
     );
     let huge: AssetDetail = app.post("/api/assets", json!({ "projectId": detail.asset.project_id, "name": "Huge", "type": "prop", "width": 130, "height": 130 })).await.parse();
@@ -167,10 +170,7 @@ async fn inspects_on_a_chosen_background_and_keeps_tile_gutters_distinct_from_it
             json!({ "assetId": id, "scale": 1, "background": "none" }),
         )
         .await;
-    assert_match(
-        &plain["structuredContent"],
-        &json!({ "view": { "background": "none" } }),
-    );
+    assert_match(&plain["data"], &json!({ "view": { "background": "none" } }));
     assert_eq!(at(&image_of(&plain), 0, 0), [0, 0, 0, 0]);
     let backed = app
         .ok(
@@ -179,7 +179,7 @@ async fn inspects_on_a_chosen_background_and_keeps_tile_gutters_distinct_from_it
         )
         .await;
     assert_match(
-        &backed["structuredContent"],
+        &backed["data"],
         &json!({ "view": { "layout": "frame", "background": "#203040" } }),
     );
     assert_eq!(at(&image_of(&backed), 0, 0), [32, 48, 64, 255]);
@@ -199,7 +199,7 @@ async fn inspects_on_a_chosen_background_and_keeps_tile_gutters_distinct_from_it
         .parse();
     let sheet = app.ok("inspect_asset", json!({ "assetId": tiles.asset.id, "preview": "tiles", "scale": 1, "background": "#ff00ff" })).await;
     assert_match(
-        &sheet["structuredContent"],
+        &sheet["data"],
         &json!({ "view": { "preview": "tiles", "gutterColor": "#00FFFF", "background": "#FF00FF" } }),
     );
     let png = image_of(&sheet);
@@ -220,7 +220,7 @@ async fn shows_what_changed_since_an_earlier_revision_with_erased_pixels_marked(
             json!({ "assetId": id, "expectedRevision": detail.revision.id, "requestId": "base", "editScope": { "layerIds": ["body"] },
                 "operations": [{ "op": "rect", "layerId": "body", "x": 1, "y": 1, "width": 3, "height": 1, "color": 1 }] }),
         )
-        .await["structuredContent"]["revisionId"]
+        .await["data"]["revisionId"]
         .clone();
     let after = app
         .ok(
@@ -229,7 +229,7 @@ async fn shows_what_changed_since_an_earlier_revision_with_erased_pixels_marked(
                 "operations": [{ "op": "pixels", "layerId": "body", "points": [[2, 1, 2], [3, 1, 0]] }] }),
         )
         .await;
-    assert_eq!(after["structuredContent"]["validation"]["valid"], true);
+    assert_eq!(after["data"]["validation"]["valid"], true);
     let compared = app
         .ok(
             "inspect_asset",
@@ -237,7 +237,7 @@ async fn shows_what_changed_since_an_earlier_revision_with_erased_pixels_marked(
         )
         .await;
     assert_match(
-        &compared["structuredContent"],
+        &compared["data"],
         &json!({ "view": { "compare": { "revisionId": before, "changedPixels": 2, "changedFrameIds": ["frame-1"], "boundingBox": { "x": 2, "y": 1, "width": 2, "height": 1 }, "erasedColor": "#FF00FF" } } }),
     );
     let png = image_of(&compared);
@@ -263,7 +263,7 @@ async fn shows_what_changed_since_an_earlier_revision_with_erased_pixels_marked(
         )
         .await;
     assert_match(
-        &zoomed["structuredContent"],
+        &zoomed["data"],
         &json!({ "view": { "compare": { "changedPixels": 2, "boundingBox": { "x": 2, "y": 1, "width": 2, "height": 1 } } } }),
     );
     let combined = app
@@ -299,10 +299,10 @@ async fn zooms_to_about_1024_pixels_by_default_and_warns_about_square_images_a_c
         .ok("inspect_asset", json!({ "assetId": large.asset.id }))
         .await;
     assert_match(
-        &fit["structuredContent"],
+        &fit["data"],
         &json!({ "scale": 3, "imageWidth": 900, "imageHeight": 900, "view": { "background": "checker" } }),
     );
-    assert!(fit["structuredContent"].get("notes").is_none());
+    assert!(fit["data"].get("notes").is_none());
     // 1200×1200 stays below 1568 px per edge but above about 1.2 megapixels.
     let square = app
         .ok(
@@ -310,9 +310,7 @@ async fn zooms_to_about_1024_pixels_by_default_and_warns_about_square_images_a_c
             json!({ "assetId": large.asset.id, "scale": 4 }),
         )
         .await;
-    assert!(
-        text(&square["structuredContent"]["notes"][0]).starts_with("An image is 1200×1200 px.")
-    );
+    assert!(text(&square["data"]["notes"][0]).starts_with("An image is 1200×1200 px."));
 }
 
 #[tokio::test]
@@ -320,7 +318,7 @@ async fn zooms_into_a_region_with_rulers_shows_shape_and_brightness_and_records_
     let app = TestApp::open();
     let (project, detail) = setup(&app).await;
     let id = &detail.asset.id;
-    let run = app.ok("start_run", json!({ "projectId": project.id, "assetId": id, "prompt": "Check details", "quality": "polished" })).await["structuredContent"].clone();
+    let run = app.ok("start_run", json!({ "projectId": project.id, "assetId": id, "prompt": "Check details", "quality": "polished" })).await["data"].clone();
     assert_match(
         &run,
         &json!({ "quality": "polished", "budget": { "quality": "polished", "reviews": { "used": 0, "max": 8 }, "batches": { "used": 0, "max": 400 }, "targetMinutes": null } }),
@@ -330,14 +328,14 @@ async fn zooms_into_a_region_with_rulers_shows_shape_and_brightness_and_records_
             "apply_operations",
             json!({ "assetId": id, "expectedRevision": detail.revision.id, "requestId": "detail", "runId": run["id"], "editScope": { "layerIds": ["body"] }, "operations": [{ "op": "rows", "layerId": "body", "x": 2, "y": 2, "rows": ["12", "34"] }] }),
         )
-        .await["structuredContent"]
+        .await["data"]
         .clone();
 
     let zoom = app
         .ok("inspect_asset", json!({ "assetId": id, "runId": run["id"], "rect": { "x": 2, "y": 2, "width": 4, "height": 2 }, "scales": [8], "grid": 2, "background": "#102030" }))
         .await;
     assert_match(
-        &zoom["structuredContent"],
+        &zoom["data"],
         &json!({
             "imageWidth": 46, "imageHeight": 32, "images": [{ "scale": 8, "width": 46, "height": 32, "margin": { "left": 14, "top": 16 } }],
             "view": { "layout": "frame", "rect": { "x": 2, "y": 2, "width": 4, "height": 2 }, "background": "#102030", "grid": { "spacing": 2, "color": "#00FFFF", "originX": 2, "originY": 2 } },
@@ -362,7 +360,7 @@ async fn zooms_into_a_region_with_rulers_shows_shape_and_brightness_and_records_
         )
         .await;
     assert_match(
-        &shape["structuredContent"],
+        &shape["data"],
         &json!({ "view": { "mode": "silhouette" }, "inspection": { "recorded": false } }),
     );
     assert_eq!(
@@ -376,10 +374,7 @@ async fn zooms_into_a_region_with_rulers_shows_shape_and_brightness_and_records_
             json!({ "assetId": id, "mode": "silhouette", "scale": 1, "background": "none" }),
         )
         .await;
-    assert_eq!(
-        transparent["structuredContent"]["view"]["background"],
-        "none"
-    );
+    assert_eq!(transparent["data"]["view"]["background"], "none");
     let png = image_of(&transparent);
     assert_eq!(at(&png, 0, 0)[3], 0);
     assert_eq!(at(&png, 2, 2), [0, 0, 0, 255]);
@@ -392,18 +387,18 @@ async fn zooms_into_a_region_with_rulers_shows_shape_and_brightness_and_records_
     assert!(image_of(&body).data.iter().all(|&value| value == 0));
     let full = app.ok("inspect_asset", json!({ "assetId": id, "runId": run["id"], "scales": [1, 8], "grid": 4, "background": "checker" })).await;
     assert_match(
-        &full["structuredContent"],
+        &full["data"],
         &json!({ "inspection": { "recorded": true, "inspectedFrameIds": ["frame-1"], "missingFrameIds": [] } }),
     );
     let reviewed = app
         .ok("record_review", merged(review, json!({ "observations": "The four pixels sit at (2,2); checked with rulers.", "reviewer": "independent" })))
         .await;
     assert_match(
-        &reviewed["structuredContent"],
+        &reviewed["data"],
         &json!({ "reviews": [{ "reviewer": "independent" }] }),
     );
     assert_match(
-        &app.ok("get_run", json!({ "runId": run["id"] })).await["structuredContent"],
+        &app.ok("get_run", json!({ "runId": run["id"] })).await["data"],
         &json!({ "budget": { "reviews": { "used": 1, "max": 8 }, "batches": { "used": 1, "max": 400 } } }),
     );
 
@@ -433,7 +428,7 @@ async fn zooms_into_a_region_with_rulers_shows_shape_and_brightness_and_records_
     );
     let tile = app.ok("inspect_asset", json!({ "assetId": id, "preview": "wrap", "rect": { "x": 2, "y": 2, "width": 2, "height": 2 }, "scale": 1 })).await;
     assert_match(
-        &tile["structuredContent"],
+        &tile["data"],
         &json!({ "imageWidth": 6, "imageHeight": 6, "view": { "preview": "wrap", "rect": { "x": 2, "y": 2, "width": 2, "height": 2 } } }),
     );
 }
@@ -455,11 +450,11 @@ async fn adds_up_partial_inspections_of_a_long_animation_and_warns_about_images_
             "start_run",
             json!({ "projectId": project.id, "prompt": "Wide banner animation" }),
         )
-        .await["structuredContent"]
+        .await["data"]
         .clone();
     let created = app
         .ok("create_asset", json!({ "projectId": project.id, "runId": run["id"], "name": "Banner", "type": "prop", "width": 400, "height": 40, "frames": frames }))
-        .await["structuredContent"]
+        .await["data"]
         .clone();
     let asset_id = created["asset"]["id"].clone();
     let drawn = app
@@ -467,7 +462,7 @@ async fn adds_up_partial_inspections_of_a_long_animation_and_warns_about_images_
             "apply_operations",
             json!({ "assetId": asset_id, "expectedRevision": created["revision"]["id"], "requestId": "banner", "runId": run["id"], "editScope": { "layerIds": ["body"] }, "operations": [{ "op": "rect", "layerId": "body", "frameIds": "all", "x": 10, "y": 10, "width": 20, "height": 4, "color": 2 }] }),
         )
-        .await["structuredContent"]
+        .await["data"]
         .clone();
     assert_match(
         &drawn,
@@ -478,10 +473,10 @@ async fn adds_up_partial_inspections_of_a_long_animation_and_warns_about_images_
         .ok("inspect_asset", json!({ "assetId": asset_id, "scale": 2 }))
         .await;
     assert_match(
-        &whole["structuredContent"],
+        &whole["data"],
         &json!({ "view": { "layout": "sheet", "columns": 3, "rows": 4 }, "imageWidth": 2404 }),
     );
-    assert!(text(&whole["structuredContent"]["notes"][0]).contains("2404×"));
+    assert!(text(&whole["data"]["notes"][0]).contains("2404×"));
     let first = app
         .ok(
             "inspect_asset",
@@ -489,10 +484,10 @@ async fn adds_up_partial_inspections_of_a_long_animation_and_warns_about_images_
         )
         .await;
     assert_match(
-        &first["structuredContent"],
+        &first["data"],
         &json!({ "imageWidth": 1202, "inspection": { "recorded": true, "missingFrameIds": frame_ids[6..] } }),
     );
-    assert!(first["structuredContent"].get("notes").is_none());
+    assert!(first["data"].get("notes").is_none());
     app.ok("record_review", json!({ "runId": run["id"], "revisionId": drawn["revisionId"], "observations": "First half checked.", "issues": [] })).await;
     let failure = app
         .error(
@@ -512,7 +507,7 @@ async fn adds_up_partial_inspections_of_a_long_animation_and_warns_about_images_
         )
         .await;
     assert_match(
-        &second["structuredContent"],
+        &second["data"],
         &json!({ "inspection": { "recorded": true, "inspectedFrameIds": frame_ids, "missingFrameIds": [] } }),
     );
     assert_match(
@@ -520,7 +515,7 @@ async fn adds_up_partial_inspections_of_a_long_animation_and_warns_about_images_
             "finish_run",
             json!({ "runId": run["id"], "status": "completed" }),
         )
-        .await["structuredContent"],
+        .await["data"],
         &json!({ "status": "completed" }),
     );
 }
@@ -532,7 +527,7 @@ async fn shows_a_family_of_assets_side_by_side_over_mcp_and_rest() {
     let id = &detail.asset.id;
     app.post(&operations_url(id), paint(&detail.revision.id, "paint"))
         .await;
-    let tall = app.ok("create_asset", json!({ "projectId": project.id, "name": "Tower", "type": "prop", "width": 4, "height": 16 })).await["structuredContent"].clone();
+    let tall = app.ok("create_asset", json!({ "projectId": project.id, "name": "Tower", "type": "prop", "width": 4, "height": 16 })).await["data"].clone();
     let sheet = app
         .ok(
             "inspect_assets",
@@ -540,7 +535,7 @@ async fn shows_a_family_of_assets_side_by_side_over_mcp_and_rest() {
         )
         .await;
     assert_match(
-        &sheet["structuredContent"],
+        &sheet["data"],
         &json!({
             "scale": 2, "imageWidth": 48, "imageHeight": 64, "background": "#204060",
             "assets": [
@@ -561,7 +556,7 @@ async fn shows_a_family_of_assets_side_by_side_over_mcp_and_rest() {
         )
         .await;
     assert_eq!(
-        by_project["structuredContent"]["assets"]
+        by_project["data"]["assets"]
             .as_array()
             .unwrap()
             .iter()
@@ -619,7 +614,7 @@ async fn an_inspection_of_a_revision_that_is_no_longer_current_is_not_recorded()
             "start_run",
             json!({ "projectId": project.id, "assetId": id, "prompt": "Look" }),
         )
-        .await["structuredContent"]["id"]
+        .await["data"]["id"]
         .clone();
     app.post(&operations_url(id), paint(&detail.revision.id, "paint"))
         .await;
@@ -631,5 +626,5 @@ async fn an_inspection_of_a_revision_that_is_no_longer_current_is_not_recorded()
         .await;
     assert_eq!(refused["code"], "REVISION_CONFLICT");
     let run = app.ok("get_run", json!({ "runId": run })).await;
-    assert!(run["structuredContent"].get("inspectedFrameIds").is_none());
+    assert!(run["data"].get("inspectedFrameIds").is_none());
 }

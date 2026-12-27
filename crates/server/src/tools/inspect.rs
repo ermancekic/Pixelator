@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use super::assets::revision_summary;
 use super::{Images, ToolContext};
 use crate::contracts::{asset_type, id, input, rect, rgb, search, tag_name};
-use crate::guide::{ARTIST_GUIDE_URI, ARTIST_GUIDE_VERSION};
+use crate::guide::artist_guide_reference;
 use crate::schema::{Schema, choice, int, list, literal, object, union};
 
 /// Zoom factors of one call.
@@ -239,9 +239,8 @@ pub fn inspect_asset(context: &ToolContext, input: InspectInput) -> Result<Image
     };
 
     let mut summary = revision_summary(&revision, false);
-    summary["asset"] =
-        json!({ "id": asset.id, "name": asset.name, "type": asset.kind, "style": asset.style });
-    summary["artistGuide"] = json!({ "version": ARTIST_GUIDE_VERSION, "uri": ARTIST_GUIDE_URI });
+    summary["asset"] = json!({ "id": asset.id, "name": asset.name, "type": asset.kind, "style": art_direction(&asset.style) });
+    summary["artistGuide"] = artist_guide_reference();
     summary["scale"] = json!(shown.images[0].scale);
     summary["imageWidth"] = json!(shown.images[0].width);
     summary["imageHeight"] = json!(shown.images[0].height);
@@ -280,6 +279,19 @@ pub fn inspect_asset(context: &ToolContext, input: InspectInput) -> Result<Image
     Ok(Images {
         pngs: shown.images.into_iter().map(|image| image.png).collect(),
         summary,
+    })
+}
+
+/// The style to judge an image by. Its colors stay out: they are the palette the asset began with, and the document beside
+/// it names the current one.
+fn art_direction(style: &ProjectStyle) -> Value {
+    json!({
+        "preset": style.preset,
+        "perspective": style.perspective,
+        "lighting": style.lighting,
+        "outline": style.outline,
+        "theme": style.theme,
+        "paletteLocked": style.palette_locked,
     })
 }
 

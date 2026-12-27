@@ -53,6 +53,7 @@ Other clients take the same as `"command"` and `"args": ["stdio"]`. With Node.js
 
 ## Tools for agents
 
+- Every answer is one JSON text, after the images if there are any. It is not repeated as `structuredContent`, because some clients hand both copies to the model.
 - `rows` (operation) and `read_pixels`: write and read rasters compactly as character rows (`.` transparent, `1`–`9`, `a`–`w` = palette index 1–32). The legend shows each color with its role name.
 - `inspect_asset` with `scales: [1, 8]`: native and enlarged view in one call; without `scale`/`scales` the zoom aims at about 1024 px. Animations show as one sprite sheet, optionally with `onion`. Transparent pixels show on a checkerboard; `background: "#RRGGBB"` paints the game background instead and `"none"` keeps real transparency, which clients show as white or black.
 - Inspection aids: `rect` zooms into a region, `layerIds` isolates layers, `grid` adds a coordinate grid with numbered rulers, `mode: "silhouette" | "values"` shows shape or brightness only, `compareRevision` fades what stayed the same since an earlier revision and marks erased pixels. The response notes images that many vision clients shrink: above about 1568 px on the long edge or about 1.2 megapixels (1092×1092).

@@ -39,7 +39,7 @@ async fn creates_a_tileset_completes_an_autotile_template_previews_it_and_export
             json!({ "assetId": id, "projectId": project.id, "prompt": "Review tiles" }),
         )
         .await;
-    let run_id = &run["structuredContent"]["id"];
+    let run_id = &run["data"]["id"];
     let terrain = app
         .call(
             "inspect_asset",
@@ -51,7 +51,7 @@ async fn creates_a_tileset_completes_an_autotile_template_previews_it_and_export
         &json!({ "type": "image", "mimeType": "image/png" }),
     );
     assert_match(
-        &terrain["structuredContent"],
+        &terrain["data"],
         &json!({ "inspection":{"recorded":false}, "view": { "preview": "terrain", "terrain": 1, "columns": 14, "rows": 9, "missingCells": 0 }, "imageWidth": 56, "imageHeight": 36 }),
     );
     let tiles = app
@@ -61,7 +61,7 @@ async fn creates_a_tileset_completes_an_autotile_template_previews_it_and_export
         )
         .await;
     assert_match(
-        &tiles["structuredContent"],
+        &tiles["data"],
         &json!({ "inspection":{"recorded":true}, "view": { "preview": "tiles", "gutterColor": "#FF00FF" } }),
     );
     let wrap = app
@@ -71,7 +71,7 @@ async fn creates_a_tileset_completes_an_autotile_template_previews_it_and_export
         )
         .await;
     assert_match(
-        &wrap["structuredContent"],
+        &wrap["data"],
         &json!({ "imageWidth": 48, "imageHeight": 36 }),
     );
     assert_match(
@@ -107,7 +107,7 @@ async fn creates_a_tileset_completes_an_autotile_template_previews_it_and_export
     let exported = app
         .call("export_asset", json!({ "assetId": id, "format": "godot" }))
         .await;
-    let names = exported["structuredContent"]["files"]
+    let names = exported["data"]["files"]
         .as_array()
         .unwrap()
         .iter()
@@ -123,7 +123,7 @@ async fn creates_a_tileset_completes_an_autotile_template_previews_it_and_export
             json!({ "assetId": id, "format": "tiled", "extrude": 1 }),
         )
         .await;
-    let files = tiled["structuredContent"]["files"].as_array().unwrap();
+    let files = tiled["data"]["files"].as_array().unwrap();
     assert_eq!(
         files
             .iter()

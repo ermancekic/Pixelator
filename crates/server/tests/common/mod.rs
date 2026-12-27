@@ -371,14 +371,10 @@ impl TestApp {
         body["result"].clone()
     }
 
-    /// tools/call, the raw tool result.
+    /// tools/call, the raw tool result, with the JSON of its text as "data".
     pub async fn call(&self, name: &str, arguments: Value) -> Value {
-        self.rpc(
-            "tools/call",
-            json!({ "name": name, "arguments": arguments }),
-            1,
-        )
-        .await
+        let params = json!({ "name": name, "arguments": arguments });
+        with_data(self.rpc("tools/call", params, 1).await)
     }
 
     /// tools/call that must succeed.
@@ -399,6 +395,24 @@ impl TestApp {
     pub async fn listen(&self) -> Server {
         listen(self.router.clone(), self.state.clone()).await
     }
+}
+
+/// A tool result with the JSON it wrote as text under "data"; images come before the text.
+#[track_caller]
+pub fn with_data(mut result: Value) -> Value {
+    let content = result["content"].as_array().expect("content");
+    let texts: Vec<&Value> = content
+        .iter()
+        .filter(|item| item["type"] == "text")
+        .collect();
+    assert_eq!(texts.len(), 1, "one text in {result}");
+    let data = serde_json::from_str(texts[0]["text"].as_str().expect("text")).expect("JSON text");
+    assert!(
+        result.get("structuredContent").is_none(),
+        "the answer comes once"
+    );
+    result["data"] = data;
+    result
 }
 
 /// The JSON a failed tool wrote into its first text content.

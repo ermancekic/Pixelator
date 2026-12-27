@@ -83,7 +83,7 @@ fn color() -> Schema {
     int(0..=MAX_COLORS)
 }
 pub fn id() -> Schema {
-    text(1..=MAX_ID)
+    text(1..=MAX_ID).unlisted_length()
 }
 pub fn name() -> Schema {
     trimmed(1..=MAX_NAME)

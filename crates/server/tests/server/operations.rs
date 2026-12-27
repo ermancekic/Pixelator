@@ -24,25 +24,25 @@ async fn reads_compact_rows_that_the_rows_operation_reproduces_exactly_and_bound
         )
         .await;
     assert_match(
-        &composite["structuredContent"],
+        &composite["data"],
         &json!({ "source": "composite", "x": 0, "y": 2, "width": 4, "height": 2, "rows": [".121", "..4."], "legend": { ".": "transparent", "1": "#0F380F darkest" } }),
     );
     let layer = app
         .call("read_pixels", json!({ "assetId": id, "layerId": "body" }))
         .await;
     assert_json_eq(
-        &layer["structuredContent"]["rows"],
+        &layer["data"]["rows"],
         &json!([
             "........", "........", ".121....", "..3.....", "........", "........", "........",
             "........"
         ]),
     );
-    let copy = app.call("create_asset", json!({ "projectId": project.id, "name": "Copy", "type": "item", "width": 8, "height": 8 })).await["structuredContent"].clone();
+    let copy = app.call("create_asset", json!({ "projectId": project.id, "name": "Copy", "type": "item", "width": 8, "height": 8 })).await["data"].clone();
     app.call(
         "apply_operations",
         json!({
             "assetId": copy["asset"]["id"], "expectedRevision": copy["revision"]["id"], "requestId": "replay-rows", "editScope": { "layerIds": ["body"] },
-            "operations": [{ "op": "rows", "layerId": "body", "x": 0, "y": 0, "rows": layer["structuredContent"]["rows"] }],
+            "operations": [{ "op": "rows", "layerId": "body", "x": 0, "y": 0, "rows": layer["data"]["rows"] }],
         }),
     )
     .await;
@@ -59,7 +59,7 @@ async fn reads_compact_rows_that_the_rows_operation_reproduces_exactly_and_bound
         .revision
         .document;
     assert_eq!(cel(&copied, 0, 0), cel(&original, 0, 0));
-    let wide = app.call("create_asset", json!({ "projectId": project.id, "name": "Wide", "type": "prop", "width": 200, "height": 100 })).await["structuredContent"].clone();
+    let wide = app.call("create_asset", json!({ "projectId": project.id, "name": "Wide", "type": "prop", "width": 200, "height": 100 })).await["data"].clone();
     let too_large = app
         .call("read_pixels", json!({ "assetId": wide["asset"]["id"] }))
         .await;
@@ -97,7 +97,7 @@ async fn creates_assets_with_up_to_255_colors_and_round_trips_them_through_hex_r
         .call("create_asset", json!({ "projectId": project.id, "name": "Many", "type": "prop", "width": 3, "height": 1, "palette": palette, "maxColors": 255, "layers": [{ "id": "base", "name": "Base" }] }))
         .await;
     assert_ne!(created["isError"], json!(true), "{}", created["content"]);
-    let many = created["structuredContent"].clone();
+    let many = created["data"].clone();
     assert_eq!(many["revision"]["document"]["maxColors"], 255);
     let drawn = app
         .call(
@@ -113,7 +113,7 @@ async fn creates_assets_with_up_to_255_colors_and_round_trips_them_through_hex_r
         .call("read_pixels", json!({ "assetId": many["asset"]["id"] }))
         .await;
     assert_match(
-        &read["structuredContent"],
+        &read["data"],
         &json!({ "encoding": "hex", "rows": ["..80ff"], "legend": { "..": "transparent", "ff": "#0000FF" } }),
     );
     let gif = app
@@ -141,7 +141,7 @@ async fn answers_apply_operations_compactly_by_default_and_in_full_on_request() 
         .await;
     let current: AssetDetail = app.get(&format!("/api/assets/{id}")).await.parse();
     assert_json_eq(
-        &compact["structuredContent"],
+        &compact["data"],
         &json!({
             "assetId": id, "revisionId": current.revision.id, "parentId": detail.revision.id, "label": "Pixels edited", "width": 8, "height": 8,
             "diff": { "changedPixels": 2, "changedLayers": ["body"], "changedFrames": ["frame-1"], "boundingBox": { "x": 1, "y": 1, "width": 2, "height": 1 } },
@@ -153,7 +153,7 @@ async fn answers_apply_operations_compactly_by_default_and_in_full_on_request() 
             "frames": [{ "id": "frame-1", "durationMs": 100 }], "tags": [],
         }),
     );
-    assert!(!compact["structuredContent"].to_string().contains("palette"));
+    assert!(!compact["data"].to_string().contains("palette"));
     let full = app
         .call(
             "apply_operations",
@@ -164,7 +164,7 @@ async fn answers_apply_operations_compactly_by_default_and_in_full_on_request() 
         )
         .await;
     assert_match(
-        &full["structuredContent"],
+        &full["data"],
         &json!({ "asset": { "id": id }, "revision": { "parentId": current.revision.id, "document": { "palette": current.revision.document.palette } }, "diff": { "changedPixels": 1 } }),
     );
 }
@@ -176,7 +176,7 @@ async fn requires_a_frame_for_drawing_in_animations_and_rejects_a_frame_layout_f
     let (project, _) = setup(&app).await;
     let created = app
         .call("create_asset", json!({ "projectId": project.id, "name": "Coin", "type": "item", "width": 2, "height": 2, "frames": [{ "id": "a" }, { "id": "b" }] }))
-        .await["structuredContent"]
+        .await["data"]
         .clone();
     let missing = app
         .call(
@@ -265,7 +265,7 @@ async fn raises_the_color_budget_of_an_existing_asset_with_the_palette_operation
         json!({ "assetId": id, "expectedRevision": detail.revision.id, "requestId": "budget", "editScope": scope, "operations": [{ "op": "palette", "colors": colors, "maxColors": 8 }] }),
     )
     .await;
-    let current = app.ok("get_asset", json!({ "assetId": id })).await["structuredContent"].clone();
+    let current = app.ok("get_asset", json!({ "assetId": id })).await["data"].clone();
     assert_match(
         &current["revision"]["document"],
         &json!({ "maxColors": 8, "palette": colors }),
@@ -297,7 +297,7 @@ async fn revision_listing_reads_cached_validation_and_falls_back_for_older_rows(
         .unwrap();
     }
     let history = app.ok("list_revisions", json!({"assetId":id})).await;
-    let revisions = &history["structuredContent"]["revisions"];
+    let revisions = &history["data"]["revisions"];
     assert_eq!(
         ids(revisions),
         [json!(edited.revision.id), json!(detail.revision.id)]
@@ -334,7 +334,7 @@ async fn filtered_tags_only_reference_the_frames_returned_by_get_asset() {
             json!({"assetId":created.asset.id,"frameIds":["c","b"]}),
         )
         .await;
-    let doc = &result["structuredContent"]["revision"]["document"];
+    let doc = &result["data"]["revision"]["document"];
     assert_eq!(ids(&doc["frames"]), [json!("b"), json!("c")]);
     assert_eq!(
         doc["tags"],
@@ -353,23 +353,14 @@ async fn clips_shapes_on_request_and_repeats_the_warning_when_a_request_is_repla
     });
     let first = app.ok("apply_operations", request.clone()).await;
     let warning = "operations[0] (ellipse): 17 opaque pixels beyond the 8×8 canvas were clipped.";
-    assert_match(
-        &first["structuredContent"],
-        &json!({ "warnings": [warning] }),
-    );
+    assert_match(&first["data"], &json!({ "warnings": [warning] }));
     let replayed = app.ok("apply_operations", request).await;
-    assert_eq!(
-        replayed["structuredContent"]["revisionId"],
-        first["structuredContent"]["revisionId"]
-    );
-    assert_match(
-        &replayed["structuredContent"],
-        &json!({ "warnings": [warning] }),
-    );
+    assert_eq!(replayed["data"]["revisionId"], first["data"]["revisionId"]);
+    assert_match(&replayed["data"], &json!({ "warnings": [warning] }));
     let refused = app
         .error(
             "apply_operations",
-            json!({ "assetId": id, "expectedRevision": first["structuredContent"]["revisionId"], "requestId": "unclipped", "editScope": { "layerIds": ["body"] },
+            json!({ "assetId": id, "expectedRevision": first["data"]["revisionId"], "requestId": "unclipped", "editScope": { "layerIds": ["body"] },
                 "operations": [{ "op": "ellipse", "layerId": "body", "x": -2, "y": 4, "width": 6, "height": 6, "color": 1 }] }),
         )
         .await;
@@ -511,31 +502,31 @@ async fn points_to_the_failing_operation_reuses_art_across_assets_and_records_ag
                 { "op": "palette_names", "names": [{ "index": 1, "name": "outline" }], "ramps": [{ "name": "leaf", "indices": [1, 2, 3] }] },
             ] }),
         )
-        .await["structuredContent"]
+        .await["data"]
         .clone();
     let read = app
         .ok(
             "read_pixels",
             json!({ "assetId": id, "rect": { "x": 1, "y": 1, "width": 2, "height": 2 } }),
         )
-        .await["structuredContent"]
+        .await["data"]
         .clone();
     assert_match(
         &read,
         &json!({ "rows": ["12", "21"], "legend": { "1": "#0F380F outline", "2": "#306230 dark" } }),
     );
     assert_match(
-        &app.ok("get_asset", json!({ "assetId": id })).await["structuredContent"],
+        &app.ok("get_asset", json!({ "assetId": id })).await["data"],
         &json!({ "revision": { "document": { "ramps": [{ "name": "leaf", "indices": [1, 2, 3] }] } } }),
     );
 
-    let scene = app.ok("create_asset", json!({ "projectId": project.id, "name": "Scene", "type": "prop", "width": 8, "height": 8 })).await["structuredContent"].clone();
+    let scene = app.ok("create_asset", json!({ "projectId": project.id, "name": "Scene", "type": "prop", "width": 8, "height": 8 })).await["data"].clone();
     let reused = app
         .ok(
             "apply_operations",
             json!({ "assetId": scene["asset"]["id"], "expectedRevision": scene["revision"]["id"], "requestId": "reuse", "editScope": { "layerIds": ["body"] }, "operations": [{ "op": "stamp", "layerId": "body", "sourceAssetId": id, "rect": { "x": 1, "y": 1, "width": 2, "height": 2 }, "dx": 4, "dy": 5 }] }),
         )
-        .await["structuredContent"]
+        .await["data"]
         .clone();
     assert_match(
         &reused,
@@ -544,7 +535,7 @@ async fn points_to_the_failing_operation_reuses_art_across_assets_and_records_ag
 
     let restored = app
         .ok("restore_revision", json!({ "assetId": id, "revisionId": detail.revision.id, "expectedRevision": painted["revisionId"], "requestId": "undo" }))
-        .await["structuredContent"]
+        .await["data"]
         .clone();
     assert_match(
         &restored["revision"],

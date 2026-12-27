@@ -7,7 +7,7 @@ description: Create, inspect and precisely edit game sprites in local Pixelator 
 
 Use the connected Pixelator MCP tools. Pixelator stores and draws pixels; you make the artistic decisions. It contains no model or agent runner. Discover the available tool schemas rather than guessing arguments. If the tools are unavailable, report the connection problem; do not substitute an unrelated image generator.
 
-Before every artist task, call `get_workflow` and apply its current `artistGuide` throughout drawing and review. The same guide is available as `pixelator://artist-guide` and in [references/artist-guide.md](references/artist-guide.md). It covers silhouettes, clusters, palette/value control, lighting, edges and game readability with primary-source links, plus working recipes per sprite size and worked examples. The service supplies it again when starting or resuming a run, including when a locally installed copy of this skill is older.
+Before every artist task, call `get_workflow` and apply its current `artistGuide` throughout drawing and review. The same guide is available as `pixelator://artist-guide` and in [references/artist-guide.md](references/artist-guide.md). It covers silhouettes, clusters, palette/value control, lighting, edges and game readability with primary-source links, plus working recipes per sprite size and worked examples. `get_workflow` always delivers the version that fits the service, also when a locally installed copy of this skill is older; `resume_run` delivers it again, because a new session may not have read it.
 
 ## Create and improve
 

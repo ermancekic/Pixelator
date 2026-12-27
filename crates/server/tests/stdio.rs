@@ -412,10 +412,10 @@ impl Agent {
         result
     }
 
-    /// The structured content of tools/call.
+    /// The JSON that tools/call answers.
     #[track_caller]
     fn data(&mut self, name: &str, arguments: Value) -> Value {
-        self.call(name, arguments)["structuredContent"].clone()
+        with_data(self.call(name, arguments))["data"].clone()
     }
 
     #[track_caller]

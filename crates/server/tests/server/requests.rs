@@ -180,3 +180,30 @@ async fn an_error_names_the_path_what_was_expected_and_what_came() {
         &json!({ "error": { "code": "INVALID_INPUT", "message": message } }),
     );
 }
+
+#[tokio::test]
+async fn lists_only_limits_that_tell_an_agent_something() {
+    let app = TestApp::open();
+    let listed = app.rpc("tools/list", json!({}), 1).await;
+    let schema = |name: &str| {
+        let tools = listed["tools"].as_array().unwrap();
+        let tool = tools.iter().find(|tool| tool["name"] == name).unwrap();
+        tool["inputSchema"]["properties"].clone()
+    };
+    let read = schema("read_pixels");
+    assert_json_eq(&read["assetId"], &json!({ "type": "string" }));
+    assert_json_eq(
+        &read["rect"]["properties"],
+        &json!({
+            "x": { "type": "integer", "minimum": 0 }, "y": { "type": "integer", "minimum": 0 },
+            "width": { "type": "integer", "minimum": 1 }, "height": { "type": "integer", "minimum": 1 },
+        }),
+    );
+    assert_match(
+        &schema("create_project")["name"],
+        &json!({ "minLength": 1, "maxLength": 160 }),
+    );
+    // What is not listed is still checked.
+    let error = invalid_input(&app, "read_pixels", json!({ "assetId": "a".repeat(101) })).await;
+    assert!(error.contains("text of 1 to 100 characters"), "{error}");
+}

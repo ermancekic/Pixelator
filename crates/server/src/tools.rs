@@ -56,7 +56,8 @@ struct Tool {
     run: Run,
 }
 
-/// A tool that answers JSON.
+/// A tool that answers JSON, once and as text, which every client passes on. No tool lists an output schema, so a second
+/// copy as structuredContent would tell nothing new, and some clients hand both to the model.
 fn tool<I: Input + 'static, O: Serialize + 'static>(
     name: &'static str,
     description: &'static str,
@@ -66,7 +67,7 @@ fn tool<I: Input + 'static, O: Serialize + 'static>(
     let run = move |context: &ToolContext, arguments: &Value| {
         let output = handler(context, contracts::parse(arguments)?)?;
         let output = serde_json::to_value(output).map_err(internal)?;
-        Ok(json!({ "content": [text_content(&output)], "structuredContent": output }))
+        Ok(json!({ "content": [text_content(&output)] }))
     };
     Tool {
         name,
@@ -101,7 +102,7 @@ fn image_tool<I: Input + 'static>(
             })
             .collect();
         content.push(text_content(&summary));
-        Ok(json!({ "content": content, "structuredContent": summary }))
+        Ok(json!({ "content": content }))
     };
     Tool {
         name,
