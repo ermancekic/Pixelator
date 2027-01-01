@@ -303,7 +303,8 @@ export class Renderer {
     this.shades.draw();
     gl.blendEquation(gl.FUNC_ADD);
     this.clear(light);
-    this.bind(programs.light, light);
+    u = this.bind(programs.light, light);
+    gl.uniform2f(u.u_cam, this.left, this.top);
     this.lights.draw();
     gl.disable(gl.BLEND);
 

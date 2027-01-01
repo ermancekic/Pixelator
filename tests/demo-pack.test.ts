@@ -7,6 +7,7 @@ import { Life, WALKS } from '../demo/src/world/life';
 import { SIGHTS, START, TERRAINS, TILE, WORLD, standable } from '../demo/src/world/plan';
 import type { Renderer } from '../demo/src/world/renderer';
 import { type Thing, Town, thing } from '../demo/src/world/town';
+import { skyAt } from '../demo/src/world/sky';
 import { Walker } from '../demo/src/world/walker';
 import type { Piece } from '../demo/src/world/worker';
 import { missingCombinations } from '../web/core/tiles';
@@ -47,6 +48,33 @@ describe('recordings of the asset pack', () => {
   it.each([...TERRAINS])('%s has a tile for every neighbor combination', key => {
     expect(missingCombinations(docs.get(key)!.tileset!, 1)).toEqual([]);
   });
+});
+
+it.each([
+  ['dusk', 15, 19, 1],
+  ['dawn', 6.8, 10.6, -1],
+] as const)('lets the lights of a moving car change only in one direction at %s', (_, from, to, way) => {
+  const lamps: number[] = [];
+  const town = new Town({
+    ...{ left: 0, top: 0, width: 4000, height: 300 },
+    sprite: (_x: number, _y: number, _spot: unknown, look: { lamp?: number }) => lamps.push(look.lamp!),
+    ...Object.fromEntries(
+      ['uploadIndices', 'uploadPalettes', 'shadow', 'block', 'light'].map(name => [name, () => {}]),
+    ),
+  } as unknown as Renderer);
+  const cel = { ms: 100, x: 0, y: 0, width: 1, height: 1, pixels: new Uint8Array(1), lamps: [] };
+  town.add({ key: 'car', width: 1, height: 1, tags: [], frames: [cel] } as unknown as Piece);
+  const car = thing('car', 0, 100);
+  town.fixed.length = 0;
+  Object.assign(town, { moving: [car], planned: false });
+  for (let hour = from; hour < to; hour += 0.01) {
+    car.x += 1;
+    town.draw(skyAt(hour, 0, 0), 0, 0);
+  }
+  const steps = lamps.slice(1).map((lamp, index) => (lamp - lamps[index]) * way);
+  expect(Math.min(...steps)).toBeGreaterThanOrEqual(0);
+  expect(Math.max(...steps)).toBeLessThan(0.05);
+  expect(Math.abs(lamps.at(-1)! - lamps[0])).toBe(1);
 });
 
 describe('the town', () => {

@@ -35,6 +35,8 @@ export interface Thing {
   plan?: number;
   /** Does not react to the pointer. */
   ghost?: boolean;
+  /** When its lights go on at dusk compared to the others, 0 to 1. */
+  late?: number;
 }
 /** A footprint: a tile of the sheet "tracks". */
 export interface Print {
@@ -257,16 +259,14 @@ export class Town {
     }
     if (item.sketch) {
       const { slot } = item.sketch;
-      renderer.sprite(x, y, slot, { flip: item.flip, lamp: sky.lamps, row: item.coat });
+      renderer.sprite(x, y, slot, { flip: item.flip, lamp: this.lit(item, sky.lamps), row: item.coat });
       return;
     }
     // Whoever is not out yet throws no shadow either.
     if (!item.alpha) return;
     const index = this.frame(item, piece);
     const cell = this.atlas.cells.get(item.key)![index];
-    // Lights do not go on everywhere at the same moment.
-    const late = ((item.x * 7 + item.y * 13) % 97) / 97;
-    const lamp = Math.max(0, Math.min(1, (sky.lamps - late * 0.55) / 0.3));
+    const lamp = this.lit(item, sky.lamps);
     const look: Look = {
       flip: item.flip,
       row: item.coat,
@@ -303,6 +303,15 @@ export class Town {
       const [sx, sy] = piece.smoke;
       this.puff('smoke', x + (item.flip ? piece.width - sx : sx), y + sy, item.time);
     }
+  }
+  /**
+   * How far the lights of a thing are on. They do not go on everywhere at the same moment, but what drives or walks keeps
+   * the moment of the place where it was first seen: a new one with every step would make its lights flicker.
+   */
+  private lit(item: Thing, lamps: number): number {
+    item.late ??= dice(Math.round(item.x), Math.round(item.y), 41);
+    const share = Math.max(0, Math.min(1, (lamps - item.late * 0.5) / 0.5));
+    return share * share * (3 - 2 * share);
   }
   /** Now and then ice catches the light in one of its white spots. */
   private sparkle(item: Thing, piece: Piece, x: number, y: number, time: number): void {

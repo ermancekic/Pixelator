@@ -132,12 +132,14 @@ export const LIGHT_FS =
   HEAD +
   BAYER +
   `
-in vec2 v_p; flat in vec4 v_color; flat in float v_strength; out vec4 o_color;
+in vec2 v_p; flat in vec4 v_color; flat in float v_strength; uniform vec2 u_view, u_cam; out vec4 o_color;
 void main(){
+  // The dither belongs to the ground: bound to the screen, every pool of light would shimmer while the camera moves.
+  ivec2 w = ivec2(floor(vec2(gl_FragCoord.x, u_view.y - gl_FragCoord.y)) + u_cam);
   float r = length(v_p); if (r >= 1.) discard;
   float v = (1. - r) * (1. - r);
   if (v_color.w < 0.) { float a = abs(mod(atan(v_p.y, v_p.x) + v_color.w + 9.42478, 6.28319) - 3.14159); v = smoothstep(.15, .02, a) * (1. - r) * smoothstep(.0, .05, r); }
-  v = floor(v * 7. + bayer(ivec2(gl_FragCoord.xy))) / 7.;
+  v = floor(v * 7. + bayer(w)) / 7.;
   // The beam also hangs in the air, which alpha carries.
   o_color = vec4(v_color.rgb * v * v_strength, v_color.w < 0. ? v * v_strength : 0.);
 }`;
