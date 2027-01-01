@@ -10,6 +10,7 @@ import { Intro, PAINT_ORDER } from './game/intro';
 import { ROWS, TILE, WATER_Y, autotile, buildLevel } from './game/level';
 import { Type } from './game/scenery';
 import { Closing } from './closing';
+import { Colossus } from './colossus/colossus';
 import { wireConnect } from './connect';
 import { Dab } from './dab';
 import { takeScreen } from './fullscreen';
@@ -37,6 +38,7 @@ const pictures = new Pictures(arts);
 const dab = new Dab(calm, rows => game?.renderer.uploadPalettes(rows));
 const terrain = new Terrain(pictures, calm);
 const closing = new Closing(pictures, () => dab.rows, calm);
+const colossus = new Colossus(calm);
 const world = new World(calm);
 const sheet = new PackSheet(world, calm);
 
@@ -325,6 +327,7 @@ function frame(now: number): void {
     dab.update(now / 1000);
     terrain.update(dt);
     closing.update(dt);
+    colossus.update(dt);
     world.update(dt);
     sheet.update(dt);
   }
@@ -344,4 +347,4 @@ function frame(now: number): void {
 }
 requestAnimationFrame(frame);
 if (import.meta.env.DEV || location.hash === '#probe')
-  Object.assign(window, { probe: { game, audio, studio, world, PALETTE } });
+  Object.assign(window, { probe: { game, audio, studio, colossus, world, PALETTE } });

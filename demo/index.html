@@ -22,6 +22,7 @@
       <a class="brand" href="#game" aria-label="Pixelator"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span>pixelator<span class="brand-dot">.</span></span></a>
       <nav class="bar-links" id="menu" popover aria-label="Pixelator">
         <a href="#about" data-t="navAbout">About</a>
+        <a href="#colossus">Colossus</a>
         <a href="#world" data-t="navWorld">Town</a>
         <a href="#studio" data-t="navStudio">Drawing</a>
         <a href="#horses" data-t="navHorses">Benchmark</a>
@@ -109,6 +110,20 @@
         </div>
         <div class="editor-shot">
           <img src="../docs/assets/editor.png" width="2160" height="1290" loading="lazy" alt="The Pixelator editor with an animated robot sprite: asset library on the left, drawing tools and canvas in the middle, frames below, palette and layers on the right" />
+        </div>
+      </section>
+
+      <section class="colossus" id="colossus">
+        <div class="block split-head">
+          <h2><img class="colossus-logo" src="./colossus/logo.png" width="288" height="88" alt="Colossus" /></h2>
+          <p data-t="colossusText">A whole game with every sprite, tile and icon drawn in Pixelator. Build a town on a walking giant and outrun the winter.</p>
+        </div>
+        <div class="colossus-scene"><canvas id="colossus-view" role="img"></canvas></div>
+        <div class="block world-bar">
+          <a class="button primary" href="https://ermancekic.github.io/colossus/" data-t="colossusPlay">Play Colossus</a>
+          <div class="segmented" id="colossus-lands" role="group" aria-label="Lands"><button type="button" data-land="meadow" aria-pressed="true" data-t="landMeadow">Meadowlands</button><button type="button" data-land="highland" aria-pressed="false" data-t="landHighland">High Fells</button><button type="button" data-land="ruins" aria-pressed="false" data-t="landRuins">Fallen City</button><button type="button" data-land="desert" aria-pressed="false" data-t="landDesert">Dune Sea</button><button type="button" data-land="fungal" aria-pressed="false" data-t="landFungal">Sporewood</button><button type="button" data-land="sea" aria-pressed="false" data-t="landSea">Shallow Sea</button></div>
+          <span class="colossus-note" data-t="colossusNote">Free in the browser, with mouse and keyboard.</span>
+          <a class="button" href="https://github.com/ermancekic/colossus">GitHub</a>
         </div>
       </section>
 

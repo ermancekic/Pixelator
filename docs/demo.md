@@ -1,6 +1,6 @@
 # Demo: Paint It Back and Polar Harbor
 
-[Open it](https://ermancekic.github.io/Pixelator/). The page has a game and a [town](https://ermancekic.github.io/Pixelator/#world) to walk through. The art of both is not stored as images. `demo/art/` and `demo/pack/` hold the recorded MCP calls, and the browser replays them with `web/core`, the engine of the editor.
+[Open it](https://ermancekic.github.io/Pixelator/). The page has a game, a [town](https://ermancekic.github.io/Pixelator/#world) to walk through and a scene from [Colossus](https://ermancekic.github.io/Pixelator/#colossus), a game made with Pixelator. The art of the first two is not stored as images. `demo/art/` and `demo/pack/` hold the recorded MCP calls, and the browser replays them with `web/core`, the engine of the editor.
 
 ```powershell
 npm run demo           # development server
@@ -20,6 +20,7 @@ npm run demo:publish   # puts main online
 | `demo/pack/` | One recording per asset of the town, in the same format, with its name in English and German, the agent who drew it, and where it stands on the ground (`foot`) |
 | `demo/pack.ts` | Bundles the recordings of the town, one file per agent, and writes the download `polar-harbor.zip` |
 | `demo/src/world/` | The town: its plan, WebGL 2 renderer with time of day and weather, everything that moves, and the sheet of all assets |
+| `demo/colossus/`, `demo/src/colossus/` | Pictures from the game Colossus, and the scene in which its beast walks through the six lands |
 | `demo/src/scene.ts`, `demo/src/closing.ts` | Scenes on a 2D canvas outside the game, and the one at the end of the page |
 | `demo/prerender.ts` | Writes the horse gallery, the questions and the structured data into the HTML, so search engines and agents read them without running scripts |
 | `demo/public/llms.txt` | Short description of Pixelator for language models |
@@ -47,5 +48,11 @@ Seven agents (Claude Sonnet 5.6) drew the asset pack Polar Harbor in one go, eac
 - What stands on the ground stands on the last row of its canvas; `floating` marks the rest.
 
 `demo/src/world/plan.ts` says what stands where, in tiles of 16 pixels. The woods plant themselves where nothing else is.
+
+## Colossus
+
+`demo/colossus/` holds PNG files from `web/public/assets/` of [Colossus](https://github.com/ermancekic/colossus), copied without changes: `beast/`, buildings and people in `town/`, and one folder per land with the same file names in each. To update them, copy them again. They are under the license of that game, MIT with attribution: Copyright (c) 2026 Erman Cekic.
+
+`demo/src/colossus/beast.ts` and `land.ts` follow the walk and the planes of the game (`web/src/world/beast/`, `web/src/world/land/`) in a smaller form.
 
 `.github/workflows/pages.yml` checks every push that touches the demo or the engine. The page changes only at a release or with `npm run demo:publish`, which needs the GitHub CLI.

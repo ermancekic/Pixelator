@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { ARTISTS } from '../demo/pack';
 import { FAQ, horsePrompt, horseRuns } from '../demo/prerender';
+import { LANDS } from '../demo/src/colossus/land';
 import { takeScreen } from '../demo/src/fullscreen';
 import { DE } from '../demo/src/i18n';
 import { recall, remember } from '../demo/src/memory';
@@ -72,6 +73,14 @@ it('lets no tap zoom into a full screen, and fits it into a page that is zoomed 
   giveBack();
   expect(scene.style.transform).toBe('');
   expect(free()).toBe(true);
+});
+
+it('has the same pictures for every land of Colossus', () => {
+  const files = (land: string) => readdirSync(new URL(`../demo/colossus/${land}/`, import.meta.url)).sort();
+  const page = readFileSync(new URL('../demo/index.html', import.meta.url), 'utf8');
+  const lands = [...page.matchAll(/data-land="(\w+)"/g)].map(match => match[1]);
+  expect(lands).toEqual(Object.keys(LANDS));
+  for (const land of lands) expect(files(land), land).toEqual(files('meadow'));
 });
 
 it('llms.txt only links to files that exist', () => {
